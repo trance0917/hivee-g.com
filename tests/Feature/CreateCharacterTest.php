@@ -23,6 +23,7 @@ class CreateCharacterTest extends TestCase
             $table->softDeletes();
             $table->timestamps();
         });
+        (require database_path('migrations/2026_11_26_000000_add_village_joined_at_to_users_table.php'))->up();
         // 村名のフォールバックと初期滞在村を、異なる2つのセルで検証する。
         Schema::create('terrains', function (Blueprint $table) {
             $table->string('code')->primary();
@@ -90,13 +91,19 @@ class CreateCharacterTest extends TestCase
         $this->assertNull($user->fresh()->village_id);
         // 未所属のときは梅田を使い、入村後の初期データからは選んだ村の座標を取得できる。
         $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('user.village', null);
+        $this->assertNull($user->fresh()->village_joined_at);
+        $joinedAt = $this->freezeSecond();
         $response = $this->postJson($other.'/join')->assertOk()->assertJsonPath('user.village_id', 9)
+            ->assertJsonPath('user.village.hex_id', '882e60eaa3fffff')
             ->assertJsonPath('user.village.latitude', 34.72)
             ->assertJsonPath('user.village.longitude', 135.52);
         $this->assertSame($this->getJson('/api/initial-data')->json(), $response->json());
+        $this->assertEquals($joinedAt, $user->fresh()->village_joined_at);
+        $this->travel(1)->minute();
         $this->postJson($other.'/join')->assertOk();
         $this->postJson($village.'/join')->assertConflict();
         $this->assertSame(9, $user->fresh()->village_id);
+        $this->assertEquals($joinedAt, $user->fresh()->village_joined_at);
     }
 
     public function test_join_rechecks_terrain_permission_after_preview(): void
@@ -111,6 +118,7 @@ class CreateCharacterTest extends TestCase
             DB::table('terrains')->where('code', 'plain')->update(['is_developable' => $flag]);
             $this->postJson($village.'/join')->assertUnprocessable()->assertJsonPath('message', 'この村は入村できません');
             $this->assertNull($user->fresh()->village_id);
+            $this->assertNull($user->fresh()->village_joined_at);
             $this->getJson($village)->assertOk()->assertJsonPath('name', '若葉村')->assertJsonPath('can_join', false);
         }
     }

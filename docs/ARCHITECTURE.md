@@ -45,7 +45,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 - `routes/web.php`: Google / X（twitter-oauth-2）/ LINEのSocialiteログイン・callbackを定義。
 - `app/Http/Controllers/LoginController.php`: SNSログイン後にユーザー・連携アカウントを取得／作成し、Laravel認証ログインする。
 - `app/Services/UserService.php`: SNS新規アカウントの生成、アバター保存の処理。
-- `GET /api/initial-data` は `user` と枠順の所有妖精一覧 `characters[]` を返す。所属村があれば `User::village()` から `user.village` に `id`、`latitude`、`longitude` を含める。ゲストの場合は `user: null` と空の一覧を返す。
+- `GET /api/initial-data` は `user` と枠順の所有妖精一覧 `characters[]` を返す。所属村があれば `User::village()` から `user.village` に `id`、`hex_id`、`latitude`、`longitude` を含める。ゲストの場合は `user: null` と空の一覧を返す。
 - `resources/js/stores/useInitialDataStore.ts` の `fetchInitialData()` は初回取得を担当する。同時に呼ばれても進行中のリクエストを共有する。`setInitialData(data)` は取得済みの応答を受け取り、全体の `initData` と画面が読む `user`・`characters` を一度に更新する。入村・妖精作成でも同じ関数を使うため、保存成功後に初期データをGETし直す必要はない。
 - `resources/js/App.tsx`: 初期データ取得完了まで画面遷移先の描画を待ち、スプラッシュを表示。
 
@@ -65,7 +65,7 @@ SNSログイン成功時、所属村が未設定なら `LoginController` が `/w
 | 認証が必要なAPI | サーバーの処理 |
 |---|---|
 | `GET /api/villages/{hex_id}` | [VillageMembershipController](../app/Http/Controllers/Api/VillageMembershipController.php) が候補の名前を返す。`villages.name` がNULLなら `Village::terrain()`（`villages.terrain_code → terrains.code`）を経由して `terrains.name` を使う。未登録セルは404 |
-| `POST /api/villages/{hex_id}/join` | 認証ユーザーの行をロックし、選んだ村のIDを `users.village_id` に保存する。同じ村への再送は成功扱い。別の村に所属済みなら409 |
+| `POST /api/villages/{hex_id}/join` | 認証ユーザーの行をロックし、所属村IDと初回入村日時（`users.village_joined_at`）を同時に保存する。同じ村への再送は日時を保持して成功扱い。別の村に所属済みなら409。導入前の入村日時はNULL |
 | `POST /api/characters` | [CreateCharacterController](../app/Http/Controllers/Api/CreateCharacterController.php) が `name` と `specialty` を検証し、ユーザー行をロックして所有の有無を再確認する。所有済みなら追加せず、未所属のユーザーが新規作成しようとした場合は409 |
 
 両方のPOSTは保存後に [InitialDataController](../app/Http/Controllers/Api/InitialDataController.php) を呼ぶ。フロントが応答を `setInitialData` に渡すと、同じ `/world` 上で所属村・所有数の条件が再評価されて次の画面に切り替わる。
@@ -105,7 +105,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 - 現在のH3解像度設定は `8`（`config.ts`）。
 - 所属村がなければ梅田（緯度 `34.699549`、経度 `135.486715`）、あれば初期データの所属村座標を中心に開く。視点リセットも同じ中心に戻る。入村で中心が変わると `useWorldMap` が既存の地図の視点を更新する。
-- 初回の選択集合は空で、登録済みセルには地形色だけが付く。クリック座標からH3セルIDを求め、初回入村中は確認用の候補、通常時はZustandのセル選択として扱う。
+- 初回の選択集合は空。所属村がある場合だけ、登録済みセルの地形色の上に `user.village.hex_id` と一致する村を半透明の紫で強調する。入村確定時にも反映する。クリック座標からH3セルIDを求め、初回入村中は確認用の候補、通常時は独立した選択レイヤーで扱う。
 - 選択したセルはGeoJSONソース `hex-grid`、レイヤー `hex-fill` で表示される。
 - 登録済みセルは `GET /api/get-registed-villages` を使い、ソース `registered-hex` と塗り・輪郭レイヤーを追加する。**`registed` の綴りは現行のAPI契約に存在するので勝手に変更しない。**
 - 地図が破棄されるときにイベント解除・API abort・`map.remove()` の処理がある。

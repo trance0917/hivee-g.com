@@ -4,6 +4,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 maplibregl.setWorkerUrl(workerUrl);
 import { latLngToCell } from 'h3-js';
+import { useUser } from '@/stores/useInitialDataStore';
 import { useWorldMapController } from '@/pages/world/context/WorldMapContext';
 import { useWorldStore } from '@/pages/world/stores/useWorldStore';
 import { useWorldUIStore } from '@/pages/world/stores/useWorldUIStore';
@@ -12,12 +13,13 @@ import {
     MAP_MIN_ZOOM, MAP_PITCH, MAP_STYLE_URL, MAP_ZOOM,
 } from '@/pages/world/map/config';
 import { addH3Layers, updateSelectedGrid, updateVisibleGrid } from '@/pages/world/map/h3Grid';
-import { attachRegisteredHexLayer } from '@/pages/world/map/registeredHexLayer';
+import { attachRegisteredHexLayer, updateHomeVillageHighlight } from '@/pages/world/map/registeredHexLayer';
 
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
 export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVillagePick?: (hex: string) => void): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
-    const { registerMap, homeCenter } = useWorldMapController();
+    const { registerMap, homeCenter, ready } = useWorldMapController();
+    const homeHex: string | null = useUser()?.village?.hex_id ?? null;
     const centerRef = useRef(homeCenter);
     const selectedHexes = useWorldStore((state) => state.selectedHexes);
 
@@ -85,6 +87,11 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             mapRef.current = null;
         };
     }, [container, registerMap]);
+
+    useEffect(() => {
+        // レイヤー作成後と入村確定時に対象だけを切り替える。地図や登録済みセルは再取得しない。
+        if (ready && mapRef.current) updateHomeVillageHighlight(mapRef.current, homeHex);
+    }, [ready, homeHex]);
 
     useEffect(() => {
         const map = mapRef.current;

@@ -36,6 +36,8 @@ class VillageMembershipController extends Controller
             abort_unless($village->allowsInitialMembership(), 422, 'この村は入村できません');
 
             $user->village()->associate($village);
+            // 初回の所属確定と同時に記録する。同じ村への再送は上で処理済み。
+            $user->village_joined_at = now();
             $user->save();
         });
 
