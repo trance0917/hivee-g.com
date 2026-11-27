@@ -18,7 +18,7 @@ import { attachRegisteredHexLayer, updateHomeVillageHighlight } from '@/pages/wo
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
 export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVillagePick?: (hex: string) => void): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
-    const { registerMap, homeCenter, ready } = useWorldMapController();
+    const { registerMap, homeCenter, ready, bottomPanelRef } = useWorldMapController();
     const homeHex: string | null = useUser()?.village?.hex_id ?? null;
     const centerRef = useRef(homeCenter);
     const selectedHexes = useWorldStore((state) => state.selectedHexes);
@@ -87,6 +87,30 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             mapRef.current = null;
         };
     }, [container, registerMap]);
+
+    useEffect(() => {
+        const map = mapRef.current;
+        const panel = bottomPanelRef.current;
+        if (!map || !homeHex || !panel) return;
+
+        // チャット欄の上端までを地図の表示領域として、その中央に所属村を置く。
+        // paddingは緯度経度を変えずに視点をずらすので、視点リセット時にも同じ位置に戻る。
+        const mapElement = map.getContainer();
+        const updatePadding = () => {
+            const bounds = mapElement.getBoundingClientRect();
+            const covered = bounds.bottom - panel.getBoundingClientRect().top;
+            const bottom = Math.max(0, Math.min(Math.round(covered), bounds.height - 1));
+            if (map.getPadding().bottom !== bottom) map.setPadding({ bottom });
+        };
+        updatePadding();
+        const observer = new ResizeObserver(updatePadding);
+        observer.observe(mapElement);
+        observer.observe(panel);
+        return () => {
+            observer.disconnect();
+            if (mapRef.current === map) map.setPadding({ bottom: 0 });
+        };
+    }, [bottomPanelRef, homeHex]);
 
     useEffect(() => {
         // レイヤー作成後と入村確定時に対象だけを切り替える。地図や登録済みセルは再取得しない。
