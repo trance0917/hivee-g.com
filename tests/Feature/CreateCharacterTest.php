@@ -111,6 +111,13 @@ class CreateCharacterTest extends TestCase
             ->assertJsonPath('characters.0.stay_village.hex_id', '882e60eaa3fffff')
             ->assertJsonPath('characters.0.stay_village.latitude', 34.72)
             ->assertJsonPath('characters.0.stay_village.longitude', 135.52);
+
+        $this->getJson('/api/villages/882e60eaa1fffff')->assertOk()
+            ->assertJsonPath('id', 8)->assertJsonPath('name', '若葉村')
+            ->assertJsonPath('residents_count', 1)->assertJsonPath('stationed_characters_count', 0);
+        $this->getJson('/api/villages/882e60eaa3fffff')->assertOk()
+            ->assertJsonPath('id', 9)->assertJsonPath('name', '平地')->assertJsonPath('level', 1)
+            ->assertJsonPath('residents_count', 1)->assertJsonPath('stationed_characters_count', 2);
     }
 
     public function test_first_village_selection_uses_terrain_name_and_cannot_transfer_membership(): void

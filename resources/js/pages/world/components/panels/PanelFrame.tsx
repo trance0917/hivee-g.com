@@ -4,13 +4,14 @@ import { PanelLoadingScope, useApiLoading } from '@/stores/useApiLoading';
 
 type Props = PropsWithChildren<{
     title?: string;
+    titleTooltip?: string;
     onClose?: () => void;
     isCenterDecoration?: boolean;
     loadingScope?: string;
 }>;
 
 /** 各パネルでスタイルを統一するための共通枠。配置位置は親コンポーネントで決定。 */
-export default function PanelFrame({ title, onClose, isCenterDecoration = false, loadingScope, children }: Props) {
+export default function PanelFrame({ title, titleTooltip, onClose, isCenterDecoration = false, loadingScope, children }: Props) {
     // 親が通信する場合はそのIDを受け取り、子からの通信にはContextで同じIDを渡す。
     const frameId = useId();
     const scope = loadingScope ?? frameId;
@@ -34,7 +35,7 @@ export default function PanelFrame({ title, onClose, isCenterDecoration = false,
                 <div inert={loading} aria-busy={loading} className={loading ? 'opacity-80' : undefined}>
                     {title && (
                         <header className="mb-[10px] flex items-center justify-between gap-[10px] border-b border-amber-200/70 pb-[8px]">
-                            <h2 className="text-sm font-semibold">{title}</h2>
+                            <h2 className="text-sm font-semibold" title={titleTooltip}>{title}</h2>
                         </header>
                     )}
 

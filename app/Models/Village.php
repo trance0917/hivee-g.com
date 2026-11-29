@@ -72,6 +72,18 @@ class Village extends Model
         return $this->belongsTo(Terrain::class, 'terrain_code', 'code');
     }
 
+    /** ユーザーの所属村から村人を数える。 */
+    public function residents(): HasMany
+    {
+        return $this->hasMany(User::class, 'village_id');
+    }
+
+    /** 妖精の滞在村から駐屯数を数える。 */
+    public function stationedCharacters(): HasMany
+    {
+        return $this->hasMany(Character::class, 'village_id');
+    }
+
     /** 村選択と所属村の表示で、村名が未設定のときだけ地形名を使う。 */
     protected function displayName(): Attribute
     {

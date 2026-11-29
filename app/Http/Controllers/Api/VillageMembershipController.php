@@ -13,10 +13,15 @@ class VillageMembershipController extends Controller
 {
     public function show(Village $village): JsonResponse
     {
+        $village->loadCount(['residents', 'stationedCharacters']);
         // 名前のない村だけ、地形マスタから表示名を取得する。
         return response()->json([
+            'id' => $village->id,
             'name' => $village->display_name,
             'can_join' => $village->allowsInitialMembership(),
+            'residents_count' => $village->residents_count,
+            'stationed_characters_count' => $village->stationed_characters_count,
+            'level' => $village->level,
         ]);
     }
 
