@@ -38,6 +38,11 @@ class Character extends Model
     // characters.village_id は現状カラム名を維持し、ゲーム上は滞在村を表す。
     public function villages(): BelongsTo
     {
+        return $this->stayVillage();
+    }
+
+    public function stayVillage(): BelongsTo
+    {
         return $this->belongsTo(Village::class, 'village_id');
     }
 }

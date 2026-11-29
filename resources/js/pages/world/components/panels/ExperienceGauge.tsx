@@ -1,19 +1,22 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 const fillColors = {
     character: 'linear-gradient(180deg, #d9ba80, #b69153 32%, #a27e48 72%, #926d3b)',
     spiritTree: 'linear-gradient(180deg, #afc991, #7f9f66 32%, #5e814e 72%, #4e6d43)',
 };
 
-type Props = { name: string; level: number; percent: number; kind: keyof typeof fillColors };
+type Props = { name: string; level: number; percent: number; kind: keyof typeof fillColors; action?: ReactNode };
 
 /** 到達判定・切り捨てはサーバーで共通化し、画面では末尾の0を含めて2桁表示する。 */
-export default function ExperienceGauge({ name, level, percent, kind }: Props) {
+export default function ExperienceGauge({ name, level, percent, kind, action }: Props) {
     const percentage = `${percent.toFixed(2)}%`;
 
     return (
         <div>
-            <p className="break-words font-semibold">{name}</p>
+            <div className="mb-[3px] flex items-center justify-between gap-1">
+                <p className="min-w-0 break-words font-semibold">{name}</p>
+                {action}
+            </div>
             <div className="relative overflow-hidden rounded border border-stone-300 bg-slate-500/25 ">
                 {/* ブラウザーごとの塗り部分に同じ縦グラデーションを適用する。 */}
                 <progress

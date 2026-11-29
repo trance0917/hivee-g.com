@@ -76,7 +76,8 @@ class CreateCharacterTest extends TestCase
         $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk()->assertJsonPath('user.village_id', 8);
         $response = $this->postJson('/api/characters', ['name' => str_repeat('あ', 16), 'specialty' => 1, 'user_id' => 999, 'village_id' => 999]);
         $response->assertOk()->assertJsonCount(1, 'characters')->assertJsonPath('characters.0.user_id', $user->id)
-            ->assertJsonPath('characters.0.village_id', 8);
+            ->assertJsonPath('characters.0.village_id', 8)
+            ->assertJsonPath('characters.0.stay_village.hex_id', '882e60eaa1fffff');
         $this->assertSame($this->getJson('/api/initial-data')->json(), $response->json());
         $this->postJson('/api/characters', ['name' => '変更', 'specialty' => 2])->assertOk();
         $this->assertDatabaseCount('characters', 1);
@@ -85,6 +86,15 @@ class CreateCharacterTest extends TestCase
         $this->postJson('/api/villages/882e60eaa3fffff/join')->assertOk();
         $this->postJson('/api/characters', ['name' => str_repeat('あ', 16), 'specialty' => 2])->assertOk();
         $this->assertDatabaseCount('characters', 2);
+
+        // 所属村と妖精の滞在村が異なっても、所有妖精だけの滞在座標を返す。
+        DB::table('characters')->where('user_id', $user->id)->update(['village_id' => 9]);
+        $this->actingAs($user)->getJson('/api/initial-data')->assertOk()
+            ->assertJsonCount(1, 'characters')
+            ->assertJsonPath('user.village.hex_id', '882e60eaa1fffff')
+            ->assertJsonPath('characters.0.stay_village.hex_id', '882e60eaa3fffff')
+            ->assertJsonPath('characters.0.stay_village.latitude', 34.72)
+            ->assertJsonPath('characters.0.stay_village.longitude', 135.52);
     }
 
     public function test_first_village_selection_uses_terrain_name_and_cannot_transfer_membership(): void

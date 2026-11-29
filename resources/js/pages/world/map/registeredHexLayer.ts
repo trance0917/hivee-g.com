@@ -14,7 +14,6 @@ export type RegisteredHex = {
 
 const SOURCE_ID = 'registered-hex';
 const FILL_ID = 'registered-hex-fill';
-const HOME_FILL_ID = 'home-village-fill';
 const BORDER_ID = 'registered-hex-border';
 // テスト用 MapSample3 と同じURL（registed という綴りもそのまま）。
 const API_URL = '/api/get-registed-villages';
@@ -47,11 +46,6 @@ function createPolygon(item: RegisteredHex): Feature<Polygon> {
     };
 }
 
-/** 地形色を残しながら、所属村と同じH3 IDのポリゴンだけに色を重ねる。空文字はどのH3にも一致しない。 */
-export function updateHomeVillageHighlight(map: MapLibreMap, hexId: string | null): void {
-    map.setFilter(HOME_FILL_ID, ['==', ['get', 'hex_id'], hexId ?? '']);
-}
-
 /**
  * map の load イベント後、addH3Layers(map) を呼んだ後に実行する。
  * 既存の選択マス (hex-fill) は消さず、登録済みマスをその下に追加する。
@@ -78,15 +72,6 @@ export function attachRegisteredHexLayer(map: MapLibreMap): () => void {
             },
         }, beforeId);
     }
-    if (!map.getLayer(HOME_FILL_ID)) {
-        map.addLayer({
-            id: HOME_FILL_ID,
-            type: 'fill',
-            source: SOURCE_ID,
-            filter: ['==', ['get', 'hex_id'], ''],
-            paint: { 'fill-color': '#9333c9', 'fill-opacity': 0.36 },
-        }, beforeId);
-    }
     if (!map.getLayer(BORDER_ID)) {
         map.addLayer({
             id: BORDER_ID,
@@ -99,7 +84,6 @@ export function attachRegisteredHexLayer(map: MapLibreMap): () => void {
             },
         }, beforeId);
     }
-
     void (async () => {
         try {
             // 初回のセル取得中も地図を表示し、その上に全画面スピナーを重ねない。

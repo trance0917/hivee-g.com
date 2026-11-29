@@ -12,6 +12,7 @@ type MapController = {
     registerMap: (map: Map | null) => void;
     zoomIn: () => void;
     zoomOut: () => void;
+    focusVillage: (center: [number, number]) => void;
     resetView: () => void;
 };
 
@@ -32,19 +33,20 @@ export function WorldMapProvider({ children }: PropsWithChildren) {
     }, []);
     const zoomIn = useCallback(() => mapRef.current?.zoomIn({ duration: 300 }), []);
     const zoomOut = useCallback(() => mapRef.current?.zoomOut({ duration: 300 }), []);
-    const resetView = useCallback(() => {
+    const focusVillage = useCallback((center: [number, number]) => {
         mapRef.current?.flyTo({
-            center: homeCenter,
+            center,
             zoom: MAP_ZOOM,
             pitch: MAP_PITCH,
             bearing: MAP_BEARING,
             duration: 800,
         });
-    }, [homeCenter]);
+    }, []);
+    const resetView = useCallback(() => focusVillage(homeCenter), [focusVillage, homeCenter]);
 
     const value = useMemo(
-        () => ({ ready, registerMap, zoomIn, zoomOut, resetView, homeCenter }),
-        [ready, registerMap, zoomIn, zoomOut, resetView, homeCenter],
+        () => ({ ready, registerMap, zoomIn, zoomOut, focusVillage, resetView, homeCenter }),
+        [ready, registerMap, zoomIn, zoomOut, focusVillage, resetView, homeCenter],
     );
 
     return <Context.Provider value={value}>{children}</Context.Provider>;

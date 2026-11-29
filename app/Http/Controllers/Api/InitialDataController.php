@@ -27,6 +27,8 @@ class InitialDataController extends Controller
         $characters = $user
             ? Character::query()
                 ->where('user_id', $user->id)
+                // 地図に使う滞在先は妖精ごとに取得する。ユーザーの所属村とは別の座標になる。
+                ->with('stayVillage:id,hex_id,latitude,longitude')
                 ->orderBy('slot')
                 ->get(['id', 'user_id', 'slot', 'village_id', 'name', 'specialty', 'avatar', 'level', 'exp'])
                 ->append('exp_progress_percent')

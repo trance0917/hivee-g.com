@@ -2,7 +2,8 @@
 // 所属村を選ぶまでは梅田を中心に表示する。
 export const MAP_CENTER = { lng: 135.486715, lat: 34.699549 } as const;
 export const MAP_ZOOM = 13;
-export const MAP_PITCH = 30;
+// MapLibreのpitchは真上からの角度。値を増やすと地面に近い目線になる。
+export const MAP_PITCH = 35;
 export const MAP_BEARING = -15;
 export const MAP_MIN_ZOOM = 8;
 export const MAP_MAX_ZOOM = 14;

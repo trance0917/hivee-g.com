@@ -1,10 +1,10 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 maplibregl.setWorkerUrl(workerUrl);
-import { latLngToCell } from 'h3-js';
-import { useUser } from '@/stores/useInitialDataStore';
+import { isValidCell, latLngToCell } from 'h3-js';
+import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { useWorldMapController } from '@/pages/world/context/WorldMapContext';
 import { useWorldStore } from '@/pages/world/stores/useWorldStore';
 import { useWorldUIStore } from '@/pages/world/stores/useWorldUIStore';
@@ -13,13 +13,28 @@ import {
     MAP_MIN_ZOOM, MAP_PITCH, MAP_STYLE_URL, MAP_ZOOM,
 } from '@/pages/world/map/config';
 import { addH3Layers, updateSelectedGrid, updateVisibleGrid } from '@/pages/world/map/h3Grid';
-import { attachRegisteredHexLayer, updateHomeVillageHighlight } from '@/pages/world/map/registeredHexLayer';
+import { attachRegisteredHexLayer } from '@/pages/world/map/registeredHexLayer';
+import { attachVillageHighlights } from '@/pages/world/map/villageHighlightLayer';
+import type { createStationedCharacterLayer, StationedCharacter } from '@/pages/world/map/stationedCharacterLayer';
 
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
 export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVillagePick?: (hex: string) => void): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
+    const stationedLayer = useRef<ReturnType<typeof createStationedCharacterLayer> | null>(null);
+    const updateVillageHighlights = useRef<ReturnType<typeof attachVillageHighlights> | null>(null);
     const { registerMap, homeCenter, ready } = useWorldMapController();
     const homeHex: string | null = useUser()?.village?.hex_id ?? null;
+    const characters = useCharacters();
+    const stationed = useMemo(() => {
+        const locations: StationedCharacter[] = [];
+        for (const character of characters) {
+            const hexId = character.stay_village?.hex_id;
+            if (typeof hexId === 'string' && isValidCell(hexId)) {
+                locations.push({ id: character.id, hexId, specialty: character.specialty });
+            }
+        }
+        return locations;
+    }, [characters]);
     const centerRef = useRef(homeCenter);
     const selectedHexes = useWorldStore((state) => state.selectedHexes);
 
@@ -69,6 +84,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             addH3Layers(map);
             // H3選択マスの下に登録済みマスを描画（DBデータをAPIから一度取得）。
             cleanupRegisteredHexes = attachRegisteredHexLayer(map);
+            updateVillageHighlights.current = attachVillageHighlights(map);
             updateVisibleGrid(map);
             updateSelectedGrid(map, useWorldStore.getState().selectedHexes);
             map.on('moveend', onMoveEnd);
@@ -84,6 +100,8 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             map.off('click', onMapClick);
             registerMap(null);
             map.remove();  // 再表示時の二重初期化やWebGLリソース漏れを防ぐ。
+            stationedLayer.current = null;
+            updateVillageHighlights.current = null;
             mapRef.current = null;
         };
     }, [container, registerMap]);
@@ -95,8 +113,32 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
 
     useEffect(() => {
         // レイヤー作成後と入村確定時に対象だけを切り替える。地図や登録済みセルは再取得しない。
-        if (ready && mapRef.current) updateHomeVillageHighlight(mapRef.current, homeHex);
-    }, [ready, homeHex]);
+        if (ready) updateVillageHighlights.current?.(homeHex, stationed.map(({ hexId }) => hexId));
+    }, [ready, homeHex, stationed]);
+
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!ready || !map) return;
+
+        if (stationedLayer.current) {
+            stationedLayer.current.setCharacters(stationed);
+            return;
+        }
+        if (stationed.length === 0) return;
+
+        // 妖精がいるときにだけ3D描画を読み込む。離脱時やデータ更新後の古い読み込み結果は破棄する。
+        let cancelled = false;
+        void import('@/pages/world/map/stationedCharacterLayer').then(({ createStationedCharacterLayer }) => {
+            if (cancelled || mapRef.current !== map) return;
+            const layer = createStationedCharacterLayer(map);
+            map.addLayer(layer);
+            stationedLayer.current = layer;
+            layer.setCharacters(stationed);
+        }).catch((error) => {
+            if (!cancelled) console.error('[WorldMap] 妖精の3Dレイヤーを追加できませんでした', error);
+        });
+        return () => { cancelled = true; };
+    }, [ready, stationed]);
 
     useEffect(() => {
         const map = mapRef.current;
