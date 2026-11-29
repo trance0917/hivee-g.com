@@ -1,0 +1,187 @@
+import { cellToLatLng } from 'h3-js';
+import { MercatorCoordinate } from 'maplibre-gl';
+import type { CustomLayerInterface, Map as MapLibreMap } from 'maplibre-gl';
+import {
+    Box3, Camera, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, Scene,
+    SkinnedMesh, Texture, Vector3, WebGLRenderer,
+} from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+
+const modelUrls: Readonly<Record<number, string | undefined>> = {
+    1: '/assets/images/characters/map-hunter.glb',
+    2: '/assets/images/characters/map-gatherer.glb',
+};
+const MODEL_SIZE_METERS = 300;
+const EAST_OFFSET_METERS = 235;
+const SOUTH_OFFSET_METERS = 205;
+const GROUP_SPREAD_METERS = 400;
+const MODEL_TILT_RADIANS = -Math.PI / 9;
+
+export type StationedCharacter = { id: number; hexId: string; specialty: number };
+type Placement = { model: Group; transform: Matrix4 };
+
+/** GLBごとに原点と縮尺が異なるため、底面の中心を地面にそろえる。 */
+function fitModelToCell(model: Group): Group {
+    const bounds = new Box3().setFromObject(model);
+    const size = bounds.getSize(new Vector3());
+
+    // 斜め上から顔が見えるように上向きにし、傾けた後の底面を地面に合わせる。
+    const pose = new Group();
+    pose.add(model);
+    pose.rotation.x = MODEL_TILT_RADIANS;
+    const posedBounds = new Box3().setFromObject(pose);
+    const center = posedBounds.getCenter(new Vector3());
+    pose.position.set(-center.x, -posedBounds.min.y, -center.z);
+
+    const fitted = new Group();
+    fitted.add(pose);
+    fitted.scale.setScalar(MODEL_SIZE_METERS / Math.max(size.x, size.y, size.z));
+    return fitted;
+}
+
+function disposeModel(model: Group, sharedAssets: boolean): void {
+    model.traverse((object) => {
+        if (object instanceof SkinnedMesh) object.skeleton.dispose();
+        if (!sharedAssets || !(object instanceof Mesh)) return;
+        object.geometry.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+            for (const value of Object.values(material)) {
+                if (value instanceof Texture) value.dispose();
+            }
+            material.dispose();
+        }
+    });
+}
+
+/** MapLibreと同じWebGLコンテキストを使い、静止モデルは地図の再描画時だけ描く。 */
+export function createStationedCharacterLayer(map: MapLibreMap): CustomLayerInterface & {
+    setCharacters: (characters: StationedCharacter[]) => void;
+} {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const controller = new AbortController();
+    const models = new Map<string, Group>();
+    const requested = new Set<string>();
+    const placements: Placement[] = [];
+    const scene = new Scene();
+    const camera = new Camera();
+    const projection = new Matrix4();
+    const upright = new Matrix4().makeRotationX(Math.PI / 2);
+    const light = new DirectionalLight(0xfff0dc, 2);
+    light.position.set(-1, 3, 2);
+    const faceLight = new DirectionalLight(0xfff9f2, 1.3);
+    scene.add(new HemisphereLight(0xfff8ec, 0xa69e92, 2), light, faceLight);
+    let renderer: WebGLRenderer | undefined;
+    let characters: StationedCharacter[] = [];
+    let lastPositions = '';
+
+    function clearPlacements(): void {
+        for (const { model } of placements) {
+            scene.remove(model);
+            // 個体の骨格だけを解放し、メッシュとテクスチャーはGLB単位で共有する。
+            disposeModel(model, false);
+        }
+        placements.length = 0;
+    }
+
+    function rebuildPlacements(): void {
+        clearPlacements();
+        const byHex = new Map<string, StationedCharacter[]>();
+        for (const character of characters) {
+            const residents = byHex.get(character.hexId) ?? [];
+            residents.push(character);
+            byHex.set(character.hexId, residents);
+        }
+
+        for (const [hexId, residents] of byHex) {
+            const [lat, lng] = cellToLatLng(hexId);
+            const center = MercatorCoordinate.fromLngLat([lng, lat]);
+            const meter = center.meterInMercatorCoordinateUnits();
+
+            residents.forEach((character, index) => {
+                const url = modelUrls[character.specialty];
+                const source = url ? models.get(url) : undefined;
+                if (!source) return;
+
+                // 精霊樹用の中央を空け、1体目は南東に置く。追加の妖精はセル内で北へ並べる。
+                const east = EAST_OFFSET_METERS + (index % 2) * 100;
+                const spacing = GROUP_SPREAD_METERS / Math.max(2, residents.length - 1);
+                const south = SOUTH_OFFSET_METERS - index * spacing;
+                const transform = new Matrix4()
+                    .makeTranslation(center.x + east * meter, center.y + south * meter, 0)
+                    .scale(new Vector3(meter, -meter, meter))
+                    .multiply(upright);
+                const model = clone(source);
+                model.visible = false;
+                scene.add(model);
+                placements.push({ model, transform });
+            });
+        }
+        map.triggerRepaint();
+    }
+
+    async function loadModel(url: string): Promise<void> {
+        requested.add(url);
+        try {
+            const response = await fetch(url, { signal: controller.signal });
+            if (!response.ok) throw new Error(`GLBの読み込みに失敗しました (${response.status})`);
+            const { scene: source } = await loader.parseAsync(await response.arrayBuffer(), '');
+            if (controller.signal.aborted) {
+                disposeModel(source, true);
+                return;
+            }
+            models.set(url, fitModelToCell(source));
+            rebuildPlacements();
+        } catch (error) {
+            if (!controller.signal.aborted) console.error('[WorldMap] 妖精の3Dモデルを読み込めませんでした', url, error);
+        }
+    }
+
+    return {
+        id: 'stationed-character-models',
+        type: 'custom',
+        renderingMode: '3d',
+        onAdd(_map, gl) {
+            renderer = new WebGLRenderer({ canvas: map.getCanvas(), context: gl as WebGL2RenderingContext });
+            renderer.autoClear = false;
+        },
+        setCharacters(next) {
+            const positions = JSON.stringify(next);
+            if (positions === lastPositions) return;
+            lastPositions = positions;
+            characters = next;
+            for (const { specialty } of next) {
+                const url = modelUrls[specialty];
+                if (url && !requested.has(url)) void loadModel(url);
+            }
+            rebuildPlacements();
+        },
+        render(gl, args) {
+            if (!renderer || placements.length === 0) return;
+            projection.fromArray(args.defaultProjectionData.mainMatrix);
+            renderer.resetState();
+            renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+            // 地図を回しても、モデルの正面が画面の手前を向くようにする。
+            const facing = -map.getBearing() * Math.PI / 180;
+            // 正面の補助光も同じ方角に合わせ、地図を回したときに顔が暗くならないようにする。
+            faceLight.position.set(Math.sin(facing), 0.8, Math.cos(facing));
+            for (const { model, transform } of placements) {
+                // 緯度経度の平行移動を先にカメラ行列へ合成し、GPU上の丸めによる位置ぶれを防ぐ。
+                camera.projectionMatrix.multiplyMatrices(projection, transform);
+                model.rotation.y = facing;
+                model.visible = true;
+                renderer.render(scene, camera);
+                model.visible = false;
+            }
+        },
+        onRemove() {
+            controller.abort();
+            clearPlacements();
+            for (const model of models.values()) disposeModel(model, true);
+            models.clear();
+            renderer?.dispose();
+        },
+    };
+}
