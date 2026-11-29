@@ -115,6 +115,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 所属村がなければ梅田（緯度 `34.699549`、経度 `135.486715`）を中心に開く。所属村は画面中央から100 CSS px上（初期ズームで約1マス）に表示する。入村直後・視点リセットも同じ配置。下部パネルの開閉・拡大・縮小では地図の視点を維持する。
 - 初回の選択集合は空。所属村は明るい緑、妖精の滞在セルは明るい青で、縁に近い範囲にグラデーションを重ねる。同じセルが両方に該当する場合は緑の縁から内側の青へつなげて表示する。クリック座標からH3セルIDを求め、初回入村中は確認用の候補、通常時は独立した選択レイヤーで扱う。
 - 所有妖精の `characters[].stay_village` に滞在村のH3 IDと座標を含める。狩猟・採集に対応するGLBはセルの南東側から配置し、精霊樹を置く中央を空ける。同じセルの追加個体は東側で北へずらして描画する。下部パネルの各ボタンは妖精の滞在村またはユーザーの所属村へ地図の視点を移動する。
+- `GET /api/get-registed-villages` が返す実効 `is_developable` が真のセルの中央に精霊樹を配置する。地図のズーム11以上で表示し、GLBは段階ごとに1回読み込む。所属村のレベルは経験値通知で更新された初期データを反映する。
 - 選択したセルはGeoJSONソース `hex-grid`、レイヤー `hex-fill` で表示される。
 - 登録済みセルは `GET /api/get-registed-villages` を使い、ソース `registered-hex` と塗り・輪郭レイヤーを追加する。**`registed` の綴りは現行のAPI契約に存在するので勝手に変更しない。**
 - 地図が破棄されるときにイベント解除・API abort・`map.remove()` の処理がある。
@@ -129,7 +130,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - `VillageController::getRegistedVillages()` が登録済みマスを描画用JSONに整形して返す。
 - `VillageController::saveVillages()` は存在するが、**このZIPのroutes/api.phpにはルート登録が見当たらない**。DB登録画面・動作中の書込APIがあるとは断定しない。
 
-H3セル1個を村1つの単位とし、登録済みセルの地形で初回入村の可否を判定する。候補取得APIは `terrains.is_developable` が真のときだけ `can_join: true` を返す。入村APIも保存前に再判定し、入村不可なら422を返す。村の移籍、精霊樹の更新は今後の対応。
+H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可否 `is_developable` は `Village` のアクセサで村の設定を優先し、NULLのときだけ地形を参照する。候補取得APIは実効 `is_developable` が真のときだけ `can_join: true` を返す。入村APIも保存前に再判定し、入村不可なら422を返す。
 
 ## 4. チャット機能の構造
 

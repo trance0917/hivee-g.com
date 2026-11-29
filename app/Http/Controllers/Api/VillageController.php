@@ -17,8 +17,8 @@ class VillageController extends Controller
     private function getRegisteredVillagesResponse()
     {
         return Village::query()
-            ->with(['terrain:code,name,color']) // 地形名を取得
-            ->select(['id', 'hex_id', 'terrain_code', 'name'])
+            ->with(['terrain:code,name,color,can_pass,is_developable']) // 地形名・色と村設定の既定値を取得
+            ->select(['id', 'hex_id', 'terrain_code', 'name', 'can_pass', 'is_developable', 'level'])
 //            ->where('prefecture_id', 28)
             ->get()
             ->map(function ($village) {
@@ -28,6 +28,9 @@ class VillageController extends Controller
                     'terrain_name' => $village->terrain?->name,
                     'terrain_color' => $village->terrain?->color,
                     'name' => $village->name ?? '',
+                    'can_pass' => $village->can_pass,
+                    'is_developable' => $village->hasSpiritTree(),
+                    'level' => $village->level,
                 ];
             });
     }

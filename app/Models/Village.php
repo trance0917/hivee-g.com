@@ -63,8 +63,6 @@ class Village extends Model
             'level' => 'integer',
             'exp' => 'integer',
             'longitude' => 'float',
-            'can_pass' => 'boolean',
-            'is_developable' => 'boolean',
         ];
     }
 
@@ -80,26 +78,28 @@ class Village extends Model
         return Attribute::get(fn () => $this->name ?? $this->terrain?->name);
     }
 
-    /** 初回入村には地形マスタの明示的な許可が必要。村個別の開発フラグは参照しない。 */
-    public function allowsInitialMembership(): bool
-    {
-        return $this->terrain?->is_developable === true;
-    }
-
     // ★モダンなアクセサ定義（Attribute クラスを使用）
     // getXxxAttribute() は古い書き方なのでこちらが推奨
+    // 管理者が村単位で設定した false も優先し、NULL のときだけ地形の既定値を使う。
     protected function canPass(): Attribute
     {
-        return Attribute::make(
-            get: fn (?bool $value) => $value ?? $this->terrain?->can_pass,
-        );
+        return Attribute::get(fn ($value): ?bool => $value === null ? $this->terrain?->can_pass : (bool) $value);
     }
 
     protected function isDevelopable(): Attribute
     {
-        return Attribute::make(
-            get: fn (?bool $value) => $value ?? $this->terrain?->is_developable,
-        );
+        return Attribute::get(fn ($value): ?bool => $value === null ? $this->terrain?->is_developable : (bool) $value);
+    }
+
+    /** 村として所属できるセルに精霊樹がある。地形でも許可が未設定なら false。 */
+    public function hasSpiritTree(): bool
+    {
+        return $this->is_developable === true;
+    }
+
+    public function allowsInitialMembership(): bool
+    {
+        return $this->hasSpiritTree();
     }
 
     /**

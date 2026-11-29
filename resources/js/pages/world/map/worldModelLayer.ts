@@ -8,6 +8,8 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { createSpiritTreeModels } from './spiritTreeModels';
+import type { SpiritTree } from './spiritTreeModels';
 
 const modelUrls: Readonly<Record<number, string | undefined>> = {
     1: '/assets/images/characters/map-hunter.glb',
@@ -18,6 +20,7 @@ const EAST_OFFSET_METERS = 235;
 const SOUTH_OFFSET_METERS = 205;
 const GROUP_SPREAD_METERS = 400;
 const MODEL_TILT_RADIANS = -Math.PI / 9;
+const TREE_MIN_ZOOM = 11;
 
 export type StationedCharacter = { id: number; hexId: string; specialty: number };
 type Placement = { model: Group; transform: Matrix4 };
@@ -57,12 +60,14 @@ function disposeModel(model: Group, sharedAssets: boolean): void {
 }
 
 /** MapLibreと同じWebGLコンテキストを使い、静止モデルは地図の再描画時だけ描く。 */
-export function createStationedCharacterLayer(map: MapLibreMap): CustomLayerInterface & {
+export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & {
     setCharacters: (characters: StationedCharacter[]) => void;
+    setTrees: (trees: SpiritTree[]) => void;
 } {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const controller = new AbortController();
-    const models = new Map<string, Group>();
+    const assets = new Map<string, Group>();
+    const charactersByUrl = new Map<string, Group>();
     const requested = new Set<string>();
     const placements: Placement[] = [];
     const scene = new Scene();
@@ -73,6 +78,8 @@ export function createStationedCharacterLayer(map: MapLibreMap): CustomLayerInte
     light.position.set(-1, 3, 2);
     const faceLight = new DirectionalLight(0xfff9f2, 1.3);
     scene.add(new HemisphereLight(0xfff8ec, 0xa69e92, 2), light, faceLight);
+    const trees = createSpiritTreeModels((url, onLoad) => { void loadModel(url, onLoad); }, () => map.triggerRepaint());
+    scene.add(trees.group);
     let renderer: WebGLRenderer | undefined;
     let characters: StationedCharacter[] = [];
     let lastPositions = '';
@@ -102,7 +109,7 @@ export function createStationedCharacterLayer(map: MapLibreMap): CustomLayerInte
 
             residents.forEach((character, index) => {
                 const url = modelUrls[character.specialty];
-                const source = url ? models.get(url) : undefined;
+                const source = url ? charactersByUrl.get(url) : undefined;
                 if (!source) return;
 
                 // 精霊樹用の中央を空け、1体目は南東に置く。追加の妖精はセル内で北へ並べる。
@@ -122,7 +129,8 @@ export function createStationedCharacterLayer(map: MapLibreMap): CustomLayerInte
         map.triggerRepaint();
     }
 
-    async function loadModel(url: string): Promise<void> {
+    async function loadModel(url: string, onLoad: (model: Group) => void): Promise<void> {
+        if (requested.has(url)) return;
         requested.add(url);
         try {
             const response = await fetch(url, { signal: controller.signal });
@@ -132,21 +140,22 @@ export function createStationedCharacterLayer(map: MapLibreMap): CustomLayerInte
                 disposeModel(source, true);
                 return;
             }
-            models.set(url, fitModelToCell(source));
-            rebuildPlacements();
+            assets.set(url, source);
+            onLoad(source);
         } catch (error) {
-            if (!controller.signal.aborted) console.error('[WorldMap] 妖精の3Dモデルを読み込めませんでした', url, error);
+            if (!controller.signal.aborted) console.error('[WorldMap] 3Dモデルを読み込めませんでした', url, error);
         }
     }
 
     return {
-        id: 'stationed-character-models',
+        id: 'world-models',
         type: 'custom',
         renderingMode: '3d',
         onAdd(_map, gl) {
             renderer = new WebGLRenderer({ canvas: map.getCanvas(), context: gl as WebGL2RenderingContext });
             renderer.autoClear = false;
         },
+        setTrees: trees.setTrees,
         setCharacters(next) {
             const positions = JSON.stringify(next);
             if (positions === lastPositions) return;
@@ -154,12 +163,17 @@ export function createStationedCharacterLayer(map: MapLibreMap): CustomLayerInte
             characters = next;
             for (const { specialty } of next) {
                 const url = modelUrls[specialty];
-                if (url && !requested.has(url)) void loadModel(url);
+                if (url) void loadModel(url, (source) => {
+                    charactersByUrl.set(url, fitModelToCell(source));
+                    rebuildPlacements();
+                });
             }
             rebuildPlacements();
         },
         render(gl, args) {
-            if (!renderer || placements.length === 0) return;
+            if (!renderer) return;
+            const drawTrees = trees.group.children.length > 0 && map.getZoom() >= TREE_MIN_ZOOM;
+            if (!drawTrees && placements.length === 0) return;
             projection.fromArray(args.defaultProjectionData.mainMatrix);
             renderer.resetState();
             renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -167,6 +181,13 @@ export function createStationedCharacterLayer(map: MapLibreMap): CustomLayerInte
             const facing = -map.getBearing() * Math.PI / 180;
             // 正面の補助光も同じ方角に合わせ、地図を回したときに顔が暗くならないようにする。
             faceLight.position.set(Math.sin(facing), 0.8, Math.cos(facing));
+            if (drawTrees) {
+                // 精霊樹は地面に固定し、まとめて描画してから個別に向きを変える妖精を描く。
+                camera.projectionMatrix.multiplyMatrices(projection, trees.transform);
+                trees.group.visible = true;
+                renderer.render(scene, camera);
+            }
+            trees.group.visible = false;
             for (const { model, transform } of placements) {
                 // 緯度経度の平行移動を先にカメラ行列へ合成し、GPU上の丸めによる位置ぶれを防ぐ。
                 camera.projectionMatrix.multiplyMatrices(projection, transform);
@@ -179,8 +200,10 @@ export function createStationedCharacterLayer(map: MapLibreMap): CustomLayerInte
         onRemove() {
             controller.abort();
             clearPlacements();
-            for (const model of models.values()) disposeModel(model, true);
-            models.clear();
+            trees.clearInstances();
+            for (const model of assets.values()) disposeModel(model, true);
+            assets.clear();
+            charactersByUrl.clear();
             renderer?.dispose();
         },
     };

@@ -34,6 +34,8 @@ class CreateCharacterTest extends TestCase
             $table->string('code')->primary();
             $table->string('name');
             $table->boolean('is_developable')->nullable();
+            $table->boolean('can_pass')->default(true);
+            $table->string('color')->default('#aaccee');
         });
         Schema::create('villages', function (Blueprint $table) {
             $table->id();
@@ -43,6 +45,7 @@ class CreateCharacterTest extends TestCase
             $table->string('name')->nullable();
             $table->string('terrain_code');
             $table->boolean('is_developable')->nullable();
+            $table->boolean('can_pass')->nullable();
             $table->decimal('latitude', 10, 7);
             $table->decimal('longitude', 10, 7);
             $table->timestamps();
@@ -132,7 +135,6 @@ class CreateCharacterTest extends TestCase
         $user = User::create(['name' => 'test']);
         $this->actingAs($user);
         $village = '/api/villages/882e60eaa1fffff';
-        DB::table('villages')->where('id', 8)->update(['is_developable' => true]);
         $this->getJson($village)->assertOk()->assertJsonPath('can_join', true);
 
         foreach ([false, null] as $flag) {
@@ -142,6 +144,25 @@ class CreateCharacterTest extends TestCase
             $this->assertNull($user->fresh()->village_joined_at);
             $this->getJson($village)->assertOk()->assertJsonPath('name', '若葉村')->assertJsonPath('can_join', false);
         }
+
+        DB::table('villages')->where('id', 8)->update(['is_developable' => true]);
+        $this->getJson($village)->assertOk()->assertJsonPath('can_join', true);
+        $this->postJson($village.'/join')->assertOk()->assertJsonPath('user.village_id', 8);
+    }
+
+    public function test_registered_villages_use_cell_overrides_and_include_tree_levels(): void
+    {
+        $this->actingAs(User::create(['name' => 'test']));
+        DB::table('villages')->where('id', 8)->update(['is_developable' => false, 'can_pass' => false]);
+        DB::table('villages')->where('id', 9)->update(['level' => 2]);
+
+        $villages = collect($this->getJson('/api/get-registed-villages')->assertOk()->json())->keyBy('hex_id');
+        $this->assertFalse($villages['882e60eaa1fffff']['is_developable']);
+        $this->assertFalse($villages['882e60eaa1fffff']['can_pass']);
+        $this->assertTrue($villages['882e60eaa3fffff']['is_developable']);
+        $this->assertTrue($villages['882e60eaa3fffff']['can_pass']);
+        $this->assertSame(2, $villages['882e60eaa3fffff']['level']);
+        $this->postJson('/api/villages/882e60eaa1fffff/join')->assertUnprocessable();
     }
 
     public function test_authentication_and_validation_are_required(): void

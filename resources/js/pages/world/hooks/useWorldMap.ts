@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -14,16 +14,21 @@ import {
 } from '@/pages/world/map/config';
 import { addH3Layers, updateSelectedGrid, updateVisibleGrid } from '@/pages/world/map/h3Grid';
 import { attachRegisteredHexLayer } from '@/pages/world/map/registeredHexLayer';
+import type { RegisteredHex } from '@/pages/world/map/registeredHexLayer';
 import { attachVillageHighlights } from '@/pages/world/map/villageHighlightLayer';
-import type { createStationedCharacterLayer, StationedCharacter } from '@/pages/world/map/stationedCharacterLayer';
+import type { createWorldModelLayer, StationedCharacter } from '@/pages/world/map/worldModelLayer';
+import type { SpiritTree } from '@/pages/world/map/spiritTreeModels';
 
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
 export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVillagePick?: (hex: string) => void): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
-    const stationedLayer = useRef<ReturnType<typeof createStationedCharacterLayer> | null>(null);
+    const modelLayer = useRef<ReturnType<typeof createWorldModelLayer> | null>(null);
+    const [registered, setRegistered] = useState<RegisteredHex[]>([]);
     const updateVillageHighlights = useRef<ReturnType<typeof attachVillageHighlights> | null>(null);
     const { registerMap, homeCenter, ready } = useWorldMapController();
-    const homeHex: string | null = useUser()?.village?.hex_id ?? null;
+    const home = useUser()?.village;
+    const homeHex: string | null = home?.hex_id ?? null;
+    const homeLevel: number | undefined = home?.level;
     const characters = useCharacters();
     const stationed = useMemo(() => {
         const locations: StationedCharacter[] = [];
@@ -35,6 +40,15 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         }
         return locations;
     }, [characters]);
+    const spiritTrees = useMemo(() => {
+        const trees: SpiritTree[] = [];
+        for (const { hex_id: hexId, is_developable, level } of registered) {
+            if (is_developable !== true || typeof level !== 'number') continue;
+            // 所属村のレベルは既存の経験値通知で初期データが更新される。
+            trees.push({ hexId, level: hexId === homeHex ? homeLevel ?? level : level });
+        }
+        return trees;
+    }, [registered, homeHex, homeLevel]);
     const centerRef = useRef(homeCenter);
     const selectedHexes = useWorldStore((state) => state.selectedHexes);
 
@@ -83,7 +97,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         const onLoad = () => {
             addH3Layers(map);
             // H3選択マスの下に登録済みマスを描画（DBデータをAPIから一度取得）。
-            cleanupRegisteredHexes = attachRegisteredHexLayer(map);
+            cleanupRegisteredHexes = attachRegisteredHexLayer(map, setRegistered);
             updateVillageHighlights.current = attachVillageHighlights(map);
             updateVisibleGrid(map);
             updateSelectedGrid(map, useWorldStore.getState().selectedHexes);
@@ -100,7 +114,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             map.off('click', onMapClick);
             registerMap(null);
             map.remove();  // 再表示時の二重初期化やWebGLリソース漏れを防ぐ。
-            stationedLayer.current = null;
+            modelLayer.current = null;
             updateVillageHighlights.current = null;
             mapRef.current = null;
         };
@@ -120,25 +134,27 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         const map = mapRef.current;
         if (!ready || !map) return;
 
-        if (stationedLayer.current) {
-            stationedLayer.current.setCharacters(stationed);
+        if (modelLayer.current) {
+            modelLayer.current.setCharacters(stationed);
+            modelLayer.current.setTrees(spiritTrees);
             return;
         }
-        if (stationed.length === 0) return;
+        if (stationed.length === 0 && spiritTrees.length === 0) return;
 
-        // 妖精がいるときにだけ3D描画を読み込む。離脱時やデータ更新後の古い読み込み結果は破棄する。
+        // 3D表示対象があるときだけ読み込む。離脱時やデータ更新後の古い読み込み結果は破棄する。
         let cancelled = false;
-        void import('@/pages/world/map/stationedCharacterLayer').then(({ createStationedCharacterLayer }) => {
+        void import('@/pages/world/map/worldModelLayer').then(({ createWorldModelLayer }) => {
             if (cancelled || mapRef.current !== map) return;
-            const layer = createStationedCharacterLayer(map);
+            const layer = createWorldModelLayer(map);
             map.addLayer(layer);
-            stationedLayer.current = layer;
+            modelLayer.current = layer;
             layer.setCharacters(stationed);
+            layer.setTrees(spiritTrees);
         }).catch((error) => {
-            if (!cancelled) console.error('[WorldMap] 妖精の3Dレイヤーを追加できませんでした', error);
+            if (!cancelled) console.error('[WorldMap] 3Dレイヤーを追加できませんでした', error);
         });
         return () => { cancelled = true; };
-    }, [ready, stationed]);
+    }, [ready, stationed, spiritTrees]);
 
     useEffect(() => {
         const map = mapRef.current;

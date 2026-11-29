@@ -10,6 +10,8 @@ export type RegisteredHex = {
     terrain_name: string;
     terrain_color: string;
     name?: string | null;
+    is_developable?: boolean;
+    level?: number;
 };
 
 const SOURCE_ID = 'registered-hex';
@@ -51,7 +53,7 @@ function createPolygon(item: RegisteredHex): Feature<Polygon> {
  * 既存の選択マス (hex-fill) は消さず、登録済みマスをその下に追加する。
  * 返り値の関数でAPI通信を中断できる。
  */
-export function attachRegisteredHexLayer(map: MapLibreMap): () => void {
+export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (hexes: RegisteredHex[]) => void): () => void {
     const controller = new AbortController();
     const empty: FeatureCollection<Polygon> = { type: 'FeatureCollection', features: [] };
 
@@ -106,6 +108,7 @@ export function attachRegisteredHexLayer(map: MapLibreMap): () => void {
                 features: [...unique.values()].map(createPolygon),
             };
             if (controller.signal.aborted) return;
+            onRegisteredHexes([...unique.values()]);
             const source = map.getSource(SOURCE_ID) as GeoJSONSource | undefined;
             if (source) {
                 await source.setData(data);
