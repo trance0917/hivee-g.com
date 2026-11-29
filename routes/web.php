@@ -56,6 +56,8 @@ Route::get('', function () {
     return view('app');
 })->name('index');
 
+require __DIR__.'/settings.php';
+
 Route::get('/{any}', function () {
     return view('app');
 })->where('any', '^(?!api).*$');

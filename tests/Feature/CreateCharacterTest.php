@@ -37,6 +37,18 @@ class CreateCharacterTest extends TestCase
             $table->boolean('can_pass')->default(true);
             $table->string('color')->default('#aaccee');
         });
+        Schema::create('prefectures', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->integer('order_sort')->default(0);
+            $table->softDeletes();
+        });
+        Schema::create('village_neighbors', function (Blueprint $table) {
+            $table->id();
+            $table->string('hex_id');
+            $table->string('neighbor_hex_id');
+            $table->unique(['hex_id', 'neighbor_hex_id']);
+        });
         Schema::create('villages', function (Blueprint $table) {
             $table->id();
             $table->unsignedInteger('level')->default(1);
@@ -44,6 +56,7 @@ class CreateCharacterTest extends TestCase
             $table->string('hex_id')->unique();
             $table->string('name')->nullable();
             $table->string('terrain_code');
+            $table->unsignedInteger('prefecture_id')->nullable();
             $table->boolean('is_developable')->nullable();
             $table->boolean('can_pass')->nullable();
             $table->decimal('latitude', 10, 7);
@@ -163,6 +176,34 @@ class CreateCharacterTest extends TestCase
         $this->assertTrue($villages['882e60eaa3fffff']['can_pass']);
         $this->assertSame(2, $villages['882e60eaa3fffff']['level']);
         $this->postJson('/api/villages/882e60eaa1fffff/join')->assertUnprocessable();
+    }
+
+    public function test_settings_editor_registers_and_deletes_a_village_with_its_neighbors(): void
+    {
+        $this->withoutVite();
+        config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
+        DB::table('prefectures')->insert(['id' => 27, 'name' => '大阪府']);
+        $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
+
+        $this->get('/settings/villages', $headers)->assertOk()
+            ->assertViewHas('prefectures', fn ($items) => $items->first()->name === '大阪府')
+            ->assertViewHas('terrains', fn ($items) => $items->first()->name === '平地');
+        $hex = '882e60eaa5fffff';
+        $otherHex = '882e60eaa1fffff';
+        $payload = [
+            'prefecture_id' => 27,
+            'terrain_code' => 'plain',
+            'villages' => [['hex_id' => $hex, 'latitude' => 34.7, 'longitude' => 135.5]],
+            'neighbors' => [[$hex, $otherHex]],
+        ];
+        $url = '/settings/api/villages';
+        $this->postJson($url, ['mode' => 'save'] + $payload, $headers)->assertOk()->assertJsonCount(3);
+        $this->assertDatabaseHas('villages', ['hex_id' => $hex, 'prefecture_id' => 27]);
+        $this->assertDatabaseHas('village_neighbors', ['hex_id' => $hex, 'neighbor_hex_id' => $otherHex]);
+        $this->assertDatabaseHas('village_neighbors', ['hex_id' => $otherHex, 'neighbor_hex_id' => $hex]);
+        $this->postJson($url, ['mode' => 'delete'] + $payload, $headers)->assertOk()->assertJsonCount(2);
+        $this->assertDatabaseMissing('villages', ['hex_id' => $hex]);
+        $this->assertDatabaseCount('village_neighbors', 0);
     }
 
     public function test_authentication_and_validation_are_required(): void

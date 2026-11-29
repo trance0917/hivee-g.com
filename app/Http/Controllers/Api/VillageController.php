@@ -54,7 +54,8 @@ class VillageController extends Controller
             'villages.*.latitude' => ['required', 'numeric'],
             'villages.*.longitude' => ['required', 'numeric'],
             'neighbors' => ['nullable', 'array'],
-            'neighbors.*' => ['array', 'size:2'],
+            'neighbors.*' => ['array', 'list', 'size:2'],
+            'neighbors.*.*' => ['required', 'string', 'max:32'],
         ]);
 
         $mode = $validated['mode'];
@@ -88,14 +89,8 @@ class VillageController extends Controller
             ];
         })->toArray();
 
-        // 重複した hex_id が送られてきてもエラーで落ちないように upsert か insertOrIgnore を使う
-        Village::upsert(
-            $insertData,
-            ['hex_id'], // 重複判定キー（ユニークインデックスが必要）
-        );
-
-        DB::transaction(function () use ($insertData, $validated) {
-            // マス本体の upsert
+        DB::transaction(function () use ($insertData, $validated, $hexIds) {
+            // 重複した hex_id は更新し、マスと隣接関係を同じトランザクションで保存する。
             Village::upsert($insertData, ['hex_id']);
 
             // 隣接関係の登録
@@ -112,7 +107,7 @@ class VillageController extends Controller
                 // 実在するペアのみ抽出
                 $neighborInserts = [];
                 foreach ($neighbors as [$fromHex, $toHex]) {
-                    if (isset($existingHexIds[$toHex])) {
+                    if ($fromHex !== $toHex && $hexIds->containsStrict($fromHex) && isset($existingHexIds[$toHex])) {
                         $neighborInserts[] = [
                             'hex_id' => $fromHex,
                             'neighbor_hex_id' => $toHex,

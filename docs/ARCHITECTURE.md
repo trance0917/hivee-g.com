@@ -42,6 +42,12 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 ### 認証・初期データ
 
+#### 管理用の設定画面
+
+`/settings` はゲームSPAから独立したBladeの設定トップ。村の登録・削除は `/settings/villages` で行い、従来案の `/settings/map-setting` はそこへ転送する。地図エディターは `setting.hivee-g.com` の `MapSample2.tsx` を移植し、専用のReactエントリーポイントから起動する。
+
+`routes/settings.php` にこの配下の画面とAPIを追加する。管理画面を使う環境の `.env` に `SETTINGS_BASIC_USERNAME` と `SETTINGS_BASIC_PASSWORD` を設定し、HTTPSで開く。設定をキャッシュしている環境ではキャッシュを作り直す。村の読み込みと登録・削除は `/settings/api/villages` を使い、書き込みはBasic認証とCSRFトークンを検証する。
+
 - `routes/web.php`: Google / X（twitter-oauth-2）/ LINEのSocialiteログイン・callbackを定義。
 - `app/Http/Controllers/LoginController.php`: SNSログイン後にユーザー・連携アカウントを取得／作成し、Laravel認証ログインする。
 - `app/Services/UserService.php`: SNS新規アカウントの生成、アバター保存の処理。

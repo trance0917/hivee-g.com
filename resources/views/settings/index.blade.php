@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>設定 | Hivee</title>
+    @vite('resources/css/app.css')
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900">
+    <main class="mx-auto max-w-xl px-6 py-12">
+        <h1 class="mb-6 text-2xl font-bold">Hivee 設定</h1>
+        <a class="block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
+           href="{{ route('settings.villages') }}">村の登録・削除</a>
+    </main>
+</body>
+</html>

@@ -10,7 +10,7 @@ const domain = 'local.hivee-g.com';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/main.tsx'],
+            input: ['resources/css/app.css', 'resources/js/main.tsx', 'resources/js/settings/villages.tsx'],
             refresh: true,
         }),
         react(),
