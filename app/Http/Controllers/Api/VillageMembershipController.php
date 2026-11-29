@@ -15,7 +15,7 @@ class VillageMembershipController extends Controller
     {
         // 名前のない村だけ、地形マスタから表示名を取得する。
         return response()->json([
-            'name' => $village->name ?? $village->terrain?->name,
+            'name' => $village->display_name,
             'can_join' => $village->allowsInitialMembership(),
         ]);
     }

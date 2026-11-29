@@ -16,16 +16,20 @@ class InitialDataController extends Controller
         $user = User::select(['id', 'text_id', 'village_id', 'name', 'avatar'])
             // 地図の初期位置にはユーザーの所属村の座標を使う。入村直後にも同じ形式で返す。
             // 強調するセルは座標から推測せず、所属村のH3 IDで特定する。
-            ->with('village:id,hex_id,latitude,longitude')
+            ->with(['village:id,hex_id,name,terrain_code,latitude,longitude,level,exp', 'village.terrain:code,name'])
             ->selectAccessor(['avatar_url'])
             ->find($request->user()?->id)
             ?->makeHidden(['avatar']);
 
+        // 村選択と同じ表示名を返す。地形のリレーションはアクセサでの計算に使う。
+        $user?->village?->append(['display_name', 'exp_progress_percent'])
+            ->makeHidden(['name', 'terrain_code', 'terrain']);
         $characters = $user
             ? Character::query()
                 ->where('user_id', $user->id)
                 ->orderBy('slot')
-                ->get(['id', 'user_id', 'slot', 'village_id', 'name', 'specialty', 'avatar'])
+                ->get(['id', 'user_id', 'slot', 'village_id', 'name', 'specialty', 'avatar', 'level', 'exp'])
+                ->append('exp_progress_percent')
             : collect();
 
         return response()->json([

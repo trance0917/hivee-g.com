@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Traits\HasExperience;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -48,6 +49,10 @@ use Illuminate\Support\Carbon;
  */
 class Village extends Model
 {
+    use HasExperience;
+
+    protected const PROGRESSION_TABLE = 'spirit_tree';
+
     protected $guarded = [];
 
     // ★Laravel 11以降の推奨：casts() メソッド
@@ -55,6 +60,8 @@ class Village extends Model
     {
         return [
             'latitude' => 'float',
+            'level' => 'integer',
+            'exp' => 'integer',
             'longitude' => 'float',
             'can_pass' => 'boolean',
             'is_developable' => 'boolean',
@@ -65,6 +72,12 @@ class Village extends Model
     public function terrain(): BelongsTo
     {
         return $this->belongsTo(Terrain::class, 'terrain_code', 'code');
+    }
+
+    /** 村選択と所属村の表示で、村名が未設定のときだけ地形名を使う。 */
+    protected function displayName(): Attribute
+    {
+        return Attribute::get(fn () => $this->name ?? $this->terrain?->name);
     }
 
     /** 初回入村には地形マスタの明示的な許可が必要。村個別の開発フラグは参照しない。 */

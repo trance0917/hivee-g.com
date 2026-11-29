@@ -1,11 +1,17 @@
 import { useId, useState } from 'react';
 import PanelFrame from '@/pages/world/components/panels/PanelFrame';
 import ChatPanel from '@/pages/world/components/panels/ChatPanel';
+import { useCharacters, useUser } from '@/stores/useInitialDataStore';
+import { useExperienceSync } from '../../hooks/useExperienceSync';
+import ExperienceGauge from './ExperienceGauge';
 
 const controlClass = 'rounded border border-amber-300/80 bg-amber-50/95 px-[7px] py-[2px] font-bold text-amber-950 shadow-sm hover:bg-white focus-visible:outline-2 focus-visible:outline-amber-700';
 
 /** ワールド画面下部のUI。チャット75% + キャラクター情報25%。 */
 export default function BottomPanel() {
+    useExperienceSync();
+    const village = useUser()?.village;
+    const characters = useCharacters();
     const panelId = useId();
     // 表示と高さを別々に持ち、拡大中に閉じても同じ高さで開き直せるようにする。
     const [isOpen, setIsOpen] = useState(true);
@@ -22,20 +28,14 @@ export default function BottomPanel() {
                             <ChatPanel isVisible={isOpen} />
                         </div>
 
-                        {/* 右側：キャラクターの状態。現時点では画面の仮置きのみ */}
+                        {/* 右側：妖精と精霊樹の成長は初期データを表示。HP・体力は仮置き。 */}
                         <aside className="flex min-w-0 flex-col gap-[8px] overflow-y-auto border-l border-white/20 p-[10px] text-xs">
-                            <h2 className="text-sm font-semibold">キャラクター</h2>
-                            <div className="space-y-[5px] text-slate-300">
-                                <p>名前：―</p>
-                                <p>職業：―</p>
-                                <p>Lv：―</p>
-                            </div>
-                            <div className="mt-auto space-y-[5px]">
-                                <div className="flex items-center justify-between gap-[8px]"><span>HP</span><span>― / ―</span></div>
-                                <div className="h-[8px] rounded bg-white/15" />
-                                <div className="flex items-center justify-between gap-[8px]"><span>体力</span><span>― / ―</span></div>
-                                <div className="h-[8px] rounded bg-white/15" />
-                            </div>
+                            {village && <ExperienceGauge name={village.display_name} level={village.level}
+                                percent={village.exp_progress_percent} kind="spiritTree" />}
+                            {characters.map((character) => (
+                                <ExperienceGauge key={character.id} name={character.name} level={character.level}
+                                    percent={character.exp_progress_percent} kind="character" />
+                            ))}
                         </aside>
 
                     </div>

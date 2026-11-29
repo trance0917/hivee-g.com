@@ -2,7 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Events\ExperienceUpdated;
+use App\Models\Character;
 use App\Models\User;
+use App\Models\Village;
+use App\Services\ExperienceService;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -32,12 +37,15 @@ class CreateCharacterTest extends TestCase
         });
         Schema::create('villages', function (Blueprint $table) {
             $table->id();
+            $table->unsignedInteger('level')->default(1);
+            $table->unsignedBigInteger('exp')->default(0);
             $table->string('hex_id')->unique();
             $table->string('name')->nullable();
             $table->string('terrain_code');
             $table->boolean('is_developable')->nullable();
             $table->decimal('latitude', 10, 7);
             $table->decimal('longitude', 10, 7);
+            $table->timestamps();
         });
         DB::table('terrains')->insert(['code' => 'plain', 'name' => '平地', 'is_developable' => true]);
         DB::table('villages')->insert([
@@ -46,6 +54,8 @@ class CreateCharacterTest extends TestCase
         ]);
         Schema::create('characters', function (Blueprint $table) {
             $table->id();
+            $table->unsignedInteger('level')->default(1);
+            $table->unsignedBigInteger('exp')->default(0);
             $table->foreignId('user_id')->constrained();
             $table->unsignedTinyInteger('slot');
             $table->string('name');
@@ -94,6 +104,7 @@ class CreateCharacterTest extends TestCase
         $this->assertNull($user->fresh()->village_joined_at);
         $joinedAt = $this->freezeSecond();
         $response = $this->postJson($other.'/join')->assertOk()->assertJsonPath('user.village_id', 9)
+            ->assertJsonPath('user.village.display_name', '平地')
             ->assertJsonPath('user.village.hex_id', '882e60eaa3fffff')
             ->assertJsonPath('user.village.latitude', 34.72)
             ->assertJsonPath('user.village.longitude', 135.52);
@@ -132,6 +143,50 @@ class CreateCharacterTest extends TestCase
         $this->postJson('/api/characters', ['name' => '   ', 'specialty' => 1])
             ->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->assertDatabaseCount('characters', 0);
+    }
+
+    public function test_initial_data_reflects_committed_experience_for_each_curve(): void
+    {
+        Event::fake([ExperienceUpdated::class]);
+        $this->actingAs(User::create(['name' => 'test']));
+        $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $this->postJson('/api/characters', ['name' => 'こはる', 'specialty' => 1])
+            ->assertOk();
+        $character = Character::firstOrFail();
+        $service = app(ExperienceService::class);
+        $service->award($character, 250);
+        $service->award(Village::findOrFail(8), 250);
+        $this->getJson('/api/initial-data')->assertOk()
+            ->assertJsonPath('user.village.display_name', '若葉村')
+            ->assertJsonPath('characters.0.level', 2)->assertJsonPath('characters.0.exp_progress_percent', 50)
+            ->assertJsonPath('user.village.level', 1)->assertJsonPath('user.village.exp_progress_percent', 50);
+        Event::assertDispatchedTimes(ExperienceUpdated::class, 2);
+        Event::assertDispatched(ExperienceUpdated::class, fn ($event) =>
+            $event->broadcastOn()->name === 'private-progress.user.'.$character->user_id);
+        Event::assertDispatched(ExperienceUpdated::class, fn ($event) =>
+            $event->broadcastOn()->name === 'private-progress.village.8');
+        $service->award($character, 100);
+        $this->getJson('/api/initial-data')->assertJsonPath('characters.0.level', 3)
+            ->assertJsonPath('characters.0.exp_progress_percent', 0);
+        $service->award($character, 1000000);
+        $this->getJson('/api/initial-data')->assertJsonPath('characters.0.level', 30)
+            ->assertJsonPath('characters.0.exp_progress_percent', 100);
+
+        // 目標達成側の外側のトランザクションが取り消されたら、保存も通知も取り消す。
+        $village = Village::findOrFail(8);
+        DB::beginTransaction();
+        try {
+            $service->award($village, 350);
+        } finally {
+            DB::rollBack();
+        }
+        Event::assertDispatchedTimes(ExperienceUpdated::class, 4);
+        $this->assertSame(250, $village->refresh()->exp);
+        $service->award($village, 350);
+        $this->getJson('/api/initial-data')->assertJsonPath('user.village.exp_progress_percent', 16.66);
+        $service->award($village, 1000000);
+        $this->getJson('/api/initial-data')->assertJsonPath('user.village.level', 100)
+            ->assertJsonPath('user.village.exp_progress_percent', 100);
     }
 
     public function test_names_made_entirely_of_decimal_digits_are_rejected(): void

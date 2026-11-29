@@ -49,6 +49,14 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 - `resources/js/stores/useInitialDataStore.ts` の `fetchInitialData()` は初回取得を担当する。同時に呼ばれても進行中のリクエストを共有する。`setInitialData(data)` は取得済みの応答を受け取り、全体の `initData` と画面が読む `user`・`characters` を一度に更新する。入村・妖精作成でも同じ関数を使うため、保存成功後に初期データをGETし直す必要はない。
 - `resources/js/App.tsx`: 初期データ取得完了まで画面遷移先の描画を待ち、スプラッシュを表示。
 
+#### 精霊樹と妖精の経験値
+
+- 下部パネルは精霊樹のゲージを妖精より先に表示する。見出しの `user.village.display_name` は村選択画面と同じモデルのアクセサを使い、村名が未設定なら地形名を返す。
+
+- 初期データの `user.village` と `characters[]` の各要素は `level`、累計 `exp`、現在レベル内の進捗率 `exp_progress_percent` を返す。進捗率はモデルの読み取り用アクセサで算出する。必要EXPの仮表と表示例は [ゲームルール](GAME_RULES.md#精霊樹の成長段階) を参照。
+- 今後の目標達成・奉納処理は、サーバーで達成条件と未受領を確認し、報酬の受領記録と同じトランザクションで `ExperienceService::award($target, $amount)` を呼ぶ。対象には妖精または村を渡す。サービスは対象行をロックして累計EXPとレベルを一緒に保存する。個別目標の達成条件・報酬額・二重受領防止は目標側が担当する。
+- 保存確定後、`experience.updated` を妖精の所有者または所属村の住民にプライベート配信する。ワールド画面は通知・再接続・タブ復帰時に初期データをバックグラウンドで再取得する。下部パネルを閉じている間も購読を維持する。
+
 **実装上の注意:** `resources/js/hooks/useInitialData.ts` にReact Queryを使う別フックが残っているが、`resources/js/main.tsx` の `QueryClientProvider` はコメントアウトされている。**React Queryがアプリ全体ですでに稼働しているとは言わないこと。**
 
 ### 初回入村と妖精作成

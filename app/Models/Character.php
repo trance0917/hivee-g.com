@@ -3,11 +3,16 @@
 namespace App\Models;
 
 use App\Enums\CharacterSpecialty;
+use App\Models\Traits\HasExperience;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Character extends Model
 {
+    use HasExperience;
+
+    protected const PROGRESSION_TABLE = 'character';
+
     protected $fillable = [
         'slot',
         'name',
@@ -19,6 +24,8 @@ class Character extends Model
     {
         return [
             'slot' => 'integer',
+            'exp' => 'integer',
+            'level' => 'integer',
             'specialty' => CharacterSpecialty::class,
         ];
     }
