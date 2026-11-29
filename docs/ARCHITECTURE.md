@@ -104,7 +104,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 ### 観測済みの挙動
 
 - 現在のH3解像度設定は `8`（`config.ts`）。
-- 所属村がなければ梅田（緯度 `34.699549`、経度 `135.486715`）を中心に開く。所属村があるときは下部パネルの上端までを表示領域として、その中央に所属村を配置する。入村直後・視点リセットでも同じ配置を使い、画面サイズの変更に合わせて地図下側の余白を調整する。
+- 所属村がなければ梅田（緯度 `34.699549`、経度 `135.486715`）を中心に開く。所属村は画面中央から100 CSS px上（初期ズームで約1マス）に表示する。入村直後・視点リセットも同じ配置。下部パネルの開閉・拡大・縮小では地図の視点を維持する。
 - 初回の選択集合は空。所属村がある場合だけ、登録済みセルの地形色の上に `user.village.hex_id` と一致する村を半透明の紫で強調する。入村確定時にも反映する。クリック座標からH3セルIDを求め、初回入村中は確認用の候補、通常時は独立した選択レイヤーで扱う。
 - 選択したセルはGeoJSONソース `hex-grid`、レイヤー `hex-fill` で表示される。
 - 登録済みセルは `GET /api/get-registed-villages` を使い、ソース `registered-hex` と塗り・輪郭レイヤーを追加する。**`registed` の綴りは現行のAPI契約に存在するので勝手に変更しない。**
@@ -134,6 +134,7 @@ H3セル1個を村1つの単位とし、登録済みセルの地形で初回入�
 | `app/Events/ChatMessage.php` | Reverb向けブロードキャストイベント、イベント名 `chat-message` |
 | `routes/channels.php` | DMの非公開チャネル購読権限 |
 | `resources/js/pages/world/components/panels/ChatPanel.tsx` | 履歴・フィルタ・リアルタイム受信・送信UI |
+| `resources/js/pages/world/components/panels/BottomPanel.tsx` | 左にチャット、右にコントローラ用領域を3対1で配置。右下でパネル全体を開閉し、通常の高さと画面高の約80%を切り替える。閉じている間も受信・下書き・フィルターを保持する |
 | `resources/js/bootstrap.ts` | AxiosとLaravel Echoの初期化 |
 | `resources/js/ChatTest.tsx` | 独立した試作画面（全体チャネル `chat.global` に合わせた） |
 
@@ -161,7 +162,7 @@ H3セル1個を村1つの単位とし、登録済みセルの地形で初回入�
 | `User` | アカウント、Socialite連携、**所属村ID**、複数妖精の所有者、アバター、公開ID |
 | `UserSocialAccount` | SNSプロバイダーと外部IDの紐付け |
 | `Character` | ユーザー所有の妖精、枠番号、狩猟/採集、暫定 `village_id`（滞在村として扱う） |
-| `Village` | H3セルID、地形、座標、level/points、隣接セル |
+| `Village` | H3セルID、地形、座標、精霊樹のレベル（`level`）と累計経験値（`exp`）、隣接セル |
 | `Terrain` | 地形コード・色・移動コスト・通行/開拓可否等 |
 | `Prefecture` | 都道府県マスタ（soft delete・表示順） |
 | `VillageNeighbor` | H3セル同士の隣接レコード |
@@ -184,7 +185,7 @@ H3セル1個を村1つの単位とし、登録済みセルの地形で初回入�
 
 - `characters`: `id`（内部ID）、`user_id`、`slot`（ユーザー×枠にunique）、`specialty`、`village_id`（妖精の**滞在村**）。今回の差分migrationで旧 `text_id` を削除する。`village_id` の列名・FK・現行のNULL可否は維持し、DBコメントを「滞在村」に変更する。
 - `users`: **今回追加 `village_id`（nullable、villages参照）**。`users.text_id` は既存の公開IDでDMの宛先となる。旧 `active_character_id` は今回の差分migrationでFKごと削除する。
-- `villages`: `hex_id` unique、`terrain_code`、座標、レベル・ポイント、都道府県ID。
+- `villages`: `hex_id` unique、`terrain_code`、座標、精霊樹の現在レベル `level` と累計経験値 `exp`、都道府県ID。
 - `terrains`: `code`主キー、`movement_cost`、`can_pass`、`is_developable`、`default_resources` 等。
 - `chat_messages`: `user_id`、`recipient_user_id`、`type`、`target_id`、`origin_h3`、本文、削除日時、`sender_user_text_id`、`recipient_user_text_id`。今回、旧 `character_id` / `recipient_character_id` / `sender_character_text_id` / `recipient_character_text_id` を関連FKごと削除する。
 - `chat_bans`: ユーザー・理由・期限。

@@ -33,7 +33,7 @@ CREATE TABLE `characters` (
   KEY `characters_village_id_foreign` (`village_id`),
   CONSTRAINT `characters_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `characters_village_id_foreign` FOREIGN KEY (`village_id`) REFERENCES `villages` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `chat_bans` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '茶禁レコードID',
@@ -74,7 +74,7 @@ CREATE TABLE `chat_messages` (
   KEY `cm_dm_outbox_idx` (`type`,`user_id`,`id`),
   CONSTRAINT `chat_messages_recipient_user_id_foreign` FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `chat_messages_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=67 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `failed_jobs` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -120,7 +120,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `batch` int(11) NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=39 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=41 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -204,7 +204,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=458670 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=489277 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -251,6 +251,7 @@ CREATE TABLE `users` (
   `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `text_id` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '公開ID（文字列）',
   `village_id` bigint(20) unsigned DEFAULT NULL COMMENT 'ユーザーの所属村ID（villages.id）。妖精の滞在村とは別',
+  `village_joined_at` timestamp NULL DEFAULT NULL COMMENT 'ユーザーの初回入村日時',
   `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `avatar` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'アバター画像のパス',
   `x_id` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'X(旧Twitter)のID',
@@ -285,7 +286,7 @@ CREATE TABLE `villages` (
   `name` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `terrain_code` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'plain',
   `level` int(10) unsigned NOT NULL DEFAULT '1',
-  `points` bigint(20) unsigned NOT NULL DEFAULT '0',
+  `exp` bigint(20) unsigned NOT NULL DEFAULT '0',
   `can_pass` tinyint(1) DEFAULT NULL,
   `is_developable` tinyint(1) DEFAULT NULL,
   `latitude` decimal(10,7) NOT NULL,

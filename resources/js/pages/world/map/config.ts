@@ -7,6 +7,8 @@ export const MAP_BEARING = -15;
 export const MAP_MIN_ZOOM = 8;
 export const MAP_MAX_ZOOM = 14;
 export const H3_RESOLUTION = 8;
+// 初期ズーム13でのH3セル（解像度8）約1個分の画面上の高さ。
+export const HOME_VILLAGE_OFFSET_Y_PX = 100;
 
 // テスト版の minzoom (= H3_RESOLUTION + 3) と同じ値で描画・計算の両方を制御。
 export const BG_GRID_MIN_ZOOM = H3_RESOLUTION + 3;

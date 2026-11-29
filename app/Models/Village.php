@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $terrain_code
  * @property int $level
- * @property int $points
+ * @property int $exp
  * @property bool|null $can_pass
  * @property bool|null $is_developable
  * @property float $latitude
@@ -35,7 +35,7 @@ use Illuminate\Support\Carbon;
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Village whereLevel($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Village whereLongitude($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Village whereName($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Village wherePoints($value)
+ * @method static \Illuminate\Database\Eloquent\Builder<static>|Village whereExp($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Village whereTerrainCode($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Village whereUpdatedAt($value)
  * @property int|null $prefecture_id

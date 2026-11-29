@@ -91,7 +91,7 @@ function getErrorMessage(error: unknown): string {
     return '通信エラーが発生しました。';
 }
 
-export default function ChatPanel() {
+export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
     // 履歴の取得と送信のどちらも、チャットを囲んでいるフレームに表示する。
     const loadingScope = useContext(PanelLoadingScope);
     const user = useUser();
@@ -101,7 +101,7 @@ export default function ChatPanel() {
     const [isSending, setIsSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
-    const endRef = useRef<HTMLDivElement>(null);
+    const logRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const nextSystemId = useRef(0);
 
@@ -112,8 +112,10 @@ export default function ChatPanel() {
     );
 
     useEffect(() => {
-        endRef.current?.scrollIntoView({ block: 'nearest' });
-    }, [timeline, visibleKinds]);
+        // 閉じている間は地図をスクロールさせず、再表示時に最新の発言を見せる。
+        const log = logRef.current;
+        if (isVisible && log) log.scrollTop = log.scrollHeight;
+    }, [timeline, visibleKinds, isVisible]);
 
     useEffect(() => {
         let active = true;
@@ -282,7 +284,7 @@ export default function ChatPanel() {
                 ))}
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-[10px] pt-[8px] text-[13px] leading-5" role="log" aria-live="polite">
+            <div ref={logRef} className="min-h-0 flex-1 overflow-y-auto px-[10px] pt-[8px] text-[13px] leading-5" role="log" aria-live="polite">
                 {loading && <p className="text-slate-400">履歴を読み込み中...</p>}
                 {visibleTimeline.map((item) => {
                     if (item.kind === 'system') {
@@ -336,7 +338,6 @@ export default function ChatPanel() {
                         </p>
                     );
                 })}
-                <div ref={endRef} />
             </div>
 
             {error && <p role="alert" className="px-[8px] py-[2px] text-[12px] text-red-600">{error}</p>}
