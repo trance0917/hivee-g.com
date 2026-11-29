@@ -17,8 +17,39 @@ export type RegisteredHex = {
 const SOURCE_ID = 'registered-hex';
 const FILL_ID = 'registered-hex-fill';
 const BORDER_ID = 'registered-hex-border';
-// テスト用 MapSample3 と同じURL（registed という綴りもそのまま）。
-const API_URL = '/api/get-registed-villages';
+const API_URL = '/api/world/villages';
+const CELL_MARGIN_DEGREES = 0.012;
+const PREFETCH_MARGIN_RATIO = 0.2;
+
+type Bounds = { south: number; north: number; west: number; east: number };
+
+function expandBounds(bounds: Bounds, latMargin: number, lngMargin: number): Bounds {
+    return {
+        south: Math.max(-90, bounds.south - latMargin),
+        north: Math.min(90, bounds.north + latMargin),
+        west: bounds.west - lngMargin,
+        east: bounds.east + lngMargin,
+    };
+}
+
+function containsBounds(outer: Bounds, inner: Bounds): boolean {
+    if (outer.south > inner.south || outer.north < inner.north) return false;
+    if (outer.east - outer.west >= 360) return true;
+
+    // 同じ位置を別の世界コピーで見ている場合も、読み込み済みの範囲を使う。
+    const shift = Math.round((outer.west + outer.east - inner.west - inner.east) / 720) * 360;
+    return outer.west <= inner.west + shift && outer.east >= inner.east + shift;
+}
+
+function apiBounds(bounds: Bounds): Bounds {
+    const width = bounds.east - bounds.west;
+    if (width >= 360) return { ...bounds, west: -180, east: 180 };
+
+    // 内部では連続した経度を使い、APIには日付変更線をまたぐ場合も±180°で渡す。
+    const west = ((bounds.west + 180) % 360 + 360) % 360 - 180;
+    const east = west + width;
+    return { ...bounds, west, east: east > 180 ? east - 360 : east };
+}
 
 function isRegisteredHex(item: unknown): item is RegisteredHex {
     if (!item || typeof item !== 'object') return false;
@@ -51,10 +82,11 @@ function createPolygon(item: RegisteredHex): Feature<Polygon> {
 /**
  * map の load イベント後、addH3Layers(map) を呼んだ後に実行する。
  * 既存の選択マス (hex-fill) は消さず、登録済みマスをその下に追加する。
- * 返り値の関数でAPI通信を中断できる。
+ * 初回と移動完了時に必要な範囲を取得し、返り値の関数で購読と通信を解除する。
  */
 export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (hexes: RegisteredHex[]) => void): () => void {
-    const controller = new AbortController();
+    let loadedBounds: Bounds | null = null;
+    let pending: { bounds: Bounds; controller: AbortController } | null = null;
     const empty: FeatureCollection<Polygon> = { type: 'FeatureCollection', features: [] };
 
     if (!map.getSource(SOURCE_ID)) {
@@ -86,10 +118,35 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
             },
         }, beforeId);
     }
-    void (async () => {
+    async function refreshViewport(): Promise<void> {
+        const bounds = map.getBounds();
+        const visible = {
+            south: bounds.getSouth(), north: bounds.getNorth(),
+            west: bounds.getWest(), east: bounds.getEast(),
+        };
+        // 中心座標が画面外にあってもH3の一部が見えるため、セル1個分の余白を確保する。
+        const farthestLatitude = Math.max(Math.abs(visible.south), Math.abs(visible.north));
+        const longitudeScale = Math.max(0.08, Math.cos(farthestLatitude * Math.PI / 180));
+        const needed = expandBounds(visible, CELL_MARGIN_DEGREES, CELL_MARGIN_DEGREES / longitudeScale);
+
+        if (loadedBounds && containsBounds(loadedBounds, needed)) {
+            pending?.controller.abort();
+            pending = null;
+            return;
+        }
+        if (pending && containsBounds(pending.bounds, needed)) return;
+        pending?.controller.abort();
+
+        // 少し動くたびに通信しないよう、次の画面移動に備えて可視範囲の約20%ずつ先読みする。
+        const requested = expandBounds(needed,
+            (visible.north - visible.south) * PREFETCH_MARGIN_RATIO,
+            (visible.east - visible.west) * PREFETCH_MARGIN_RATIO);
+        const controller = new AbortController();
+        pending = { bounds: requested, controller };
         try {
-            // 初回のセル取得中も地図を表示し、その上に全画面スピナーを重ねない。
+            // 通信中も取得済みのマスと地図を表示し、全画面スピナーを重ねない。
             const { data: raw } = await axios.get<unknown>(API_URL, {
+                params: apiBounds(requested),
                 loadingScope: false,
                 signal: controller.signal,
                 headers: { Accept: 'application/json' },
@@ -108,18 +165,27 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
                 features: [...unique.values()].map(createPolygon),
             };
             if (controller.signal.aborted) return;
+            const source = map.getSource<GeoJSONSource>(SOURCE_ID);
+            if (!source) return;
+            // セルの地形色と精霊樹は同じ範囲の一覧で差し替える。
+            const rendered = source.setData(data);
+            loadedBounds = requested;
             onRegisteredHexes([...unique.values()]);
-            const source = map.getSource(SOURCE_ID) as GeoJSONSource | undefined;
-            if (source) {
-                await source.setData(data);
-                console.info(`[WorldMap] 登録済みマス ${data.features.length}件を描画`);
-            }
+            await rendered;
         } catch (error) {
+            if (loadedBounds === requested) loadedBounds = null;
             if (!controller.signal.aborted) {
                 console.error('[WorldMap] 登録済みマスの取得・描画に失敗', error);
             }
+        } finally {
+            if (pending?.controller === controller) pending = null;
         }
-    })();
+    }
 
-    return () => controller.abort();
+    map.on('moveend', refreshViewport);
+    void refreshViewport();
+    return () => {
+        map.off('moveend', refreshViewport);
+        pending?.controller.abort();
+    };
 }

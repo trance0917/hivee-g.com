@@ -20,11 +20,6 @@ class CreateCharacterController extends Controller
             // Unicodeの十進数字だけで構成された名前を拒否する（半角・全角の混在も対象）。
             'name' => [
                 'bail', 'required', 'string', 'max:16', 'regex:/\A[\p{L}\p{Nd}]+\z/u', 'not_regex:/\A\p{Nd}+\z/u',
-                static function (string $attribute, string $value, \Closure $fail): void {
-                    if (str_contains($value, '[GM]')) {
-                        $fail('[GM]はゲームマスター専用の表記です。');
-                    }
-                },
             ],
             'specialty' => ['required', Rule::enum(CharacterSpecialty::class)],
         ], [

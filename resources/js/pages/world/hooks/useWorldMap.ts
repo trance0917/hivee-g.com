@@ -96,7 +96,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         };
         const onLoad = () => {
             addH3Layers(map);
-            // H3選択マスの下に登録済みマスを描画（DBデータをAPIから一度取得）。
+            // H3選択マスの下に、表示範囲に含まれる登録済みマスを描画する。
             cleanupRegisteredHexes = attachRegisteredHexLayer(map, setRegistered);
             updateVillageHighlights.current = attachVillageHighlights(map);
             updateVisibleGrid(map);
@@ -126,7 +126,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
     }, [homeHex]);
 
     useEffect(() => {
-        // レイヤー作成後と入村確定時に対象だけを切り替える。地図や登録済みセルは再取得しない。
+        // レイヤー作成後と入村確定時に強調するセルを切り替える。
         if (ready) updateVillageHighlights.current?.(homeHex, stationed.map(({ hexId }) => hexId));
     }, [ready, homeHex, stationed]);
 

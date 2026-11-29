@@ -96,7 +96,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 |---|---|
 | フレームのID | [PanelFrame](../resources/js/pages/world/components/panels/PanelFrame.tsx) 自身が枠内だけを覆い、内容を不透明度0.8にして操作を止める。村の確認・入村は親から同じIDを渡し、チャットの履歴取得・送信はフレームのContextからIDを受け取る |
 | 指定なし | `App.tsx` に1つ置いた [ScreenLoading](../resources/js/components/ApiLoading.tsx) が全画面を白25%・ぼかし4pxで覆う。妖精の作成送信が該当する。スピナーはパネルと共通 |
-| `false` | 起動時の `/api/initial-data` と、地図の初回描画用の `/api/get-registed-villages` で使用。前者はHiveeロゴを表示し、後者は地図の上に全画面スピナーを重ねない |
+| `false` | 起動時の `/api/initial-data` と、地図の登録済みマスを取得する `/api/world/villages` で使用。前者はHiveeロゴを表示し、後者は地図の上に全画面スピナーを重ねない |
 
 2026-11-24の [public/index.php](../public/index.php) に、動作確認用の固定遅延（0.5秒）は入っていない。
 
@@ -121,9 +121,10 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 所属村がなければ梅田（緯度 `34.699549`、経度 `135.486715`）を中心に開く。所属村は画面中央から100 CSS px上（初期ズームで約1マス）に表示する。入村直後・視点リセットも同じ配置。下部パネルの開閉・拡大・縮小では地図の視点を維持する。
 - 初回の選択集合は空。所属村は明るい緑、妖精の滞在セルは明るい青で、縁に近い範囲にグラデーションを重ねる。同じセルが両方に該当する場合は緑の縁から内側の青へつなげて表示する。クリック座標からH3セルIDを求め、初回入村中は確認用の候補、通常時は独立した選択レイヤーで扱う。
 - 所有妖精の `characters[].stay_village` に滞在村のH3 IDと座標を含める。狩猟・採集に対応するGLBはセルの南東側から配置し、精霊樹を置く中央を空ける。同じセルの追加個体は東側で北へずらして描画する。下部パネルの各ボタンは妖精の滞在村またはユーザーの所属村へ地図の視点を移動する。
-- `GET /api/get-registed-villages` が返す実効 `is_developable` が真のセルの中央に精霊樹を配置する。地図のズーム11以上で表示し、GLBは段階ごとに1回読み込む。所属村のレベルは経験値通知で更新された初期データを反映する。
+- 取得した村一覧のうち、実効 `is_developable` が真のセルの中央に精霊樹を配置する。地図のズーム11以上で表示し、GLBは段階ごとに1回読み込む。所属村のレベルは経験値通知で更新された初期データを反映する。
 - 選択したセルはGeoJSONソース `hex-grid`、レイヤー `hex-fill` で表示される。
-- 登録済みセルは `GET /api/get-registed-villages` を使い、ソース `registered-hex` と塗り・輪郭レイヤーを追加する。**`registed` の綴りは現行のAPI契約に存在するので勝手に変更しない。**
+- ワールドは初回と `moveend` で `GET /api/world/villages` を呼ぶ。必須の `south`・`north`・`west`・`east` で村の中心座標を絞り込み、取得した一覧をソース `registered-hex` の塗り・輪郭と精霊樹で共用する。セル境界用の余白に加え、表示範囲の各辺に約20%の余白を先読みする。読み込み済みの範囲内なら再取得せず、移動で不要になったリクエストは中断する。既存の `GET /api/get-registed-villages` と管理用 `GET /settings/api/villages` は従来の一覧を返す。
+- 緯度・経度の範囲検索を支える複合インデックスは `2026_11_29_000001_add_coordinates_index_to_villages_table` で追加する。
 - 地図が破棄されるときにイベント解除・API abort・`map.remove()` の処理がある。
 - `h3Grid.ts` の**背景全面グリッド生成処理はコメントアウトされている**。地図の見た目だけで全面グリッド機能が完成していると判定しない。
 - MapLibreスタイルは `VITE_MAPTILER_KEY` があればMapTiler、なければMapLibreデモスタイルを利用する分岐がある（キーの値は文書化しない）。

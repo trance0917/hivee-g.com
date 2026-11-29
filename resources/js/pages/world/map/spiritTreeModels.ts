@@ -5,7 +5,9 @@ import { MAP_CENTER } from './config';
 
 // 段階ごとに、モデルの縦・横・奥行きのうち最も長い辺を地図上の何mにするか指定する。
 const treeModels = [
-    { minLevel: 2, url: '/assets/images/trees/stage-2.glb', maxSizeMeters: 305 },
+    { minLevel: 10, url: '/assets/images/trees/stage-4.glb', maxSizeMeters: 600 },
+    { minLevel: 5, url: '/assets/images/trees/stage-3.glb', maxSizeMeters: 500 },
+    { minLevel: 3, url: '/assets/images/trees/stage-2.glb', maxSizeMeters: 350 },
     { minLevel: 1, url: '/assets/images/trees/stage-1.glb', maxSizeMeters: 200 },
 ];
 

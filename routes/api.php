@@ -22,6 +22,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 Route::get('/get-registed-villages', [VillageController::class, 'getRegistedVillages']);
+Route::get('/world/villages', [VillageController::class, 'getVisibleVillages']);
 
 //
 //Route::post('/chat/send', function (Request $request) {

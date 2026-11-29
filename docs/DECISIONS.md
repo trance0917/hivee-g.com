@@ -45,7 +45,7 @@
 |---|---|---|
 | I-001 | 実装確認済み | Laravel 13 / PHP 8.5、React 19 / Vite 8 / TypeScript TSXという構成（依存制約とソース） |
 | I-002 | 実装確認済み | MapLibre + h3-jsによるワールド地図の初期化、セル選択、選択H3の情報パネル |
-| I-003 | 実装確認済み | H3登録済みセルを `/api/get-registed-villages` から取得して描画 |
+| I-003 | 実装確認済み | ワールドのH3登録済みセルは `/api/world/villages` から表示範囲に絞って取得し、村の色と精霊樹に使う |
 | I-004 | 実装確認済み | `Terrain` / `Village` / `VillageNeighbor` と地形・隣接DB構造 |
 | I-005 | 実装確認済み | SNSログイン（Google/X/LINE）の経路・Socialite callbackのコード |
 | I-006 | 実装確認済み | 操作中キャラID、キャラ枠・得意分野、公開キャラIDのDB構造 |

@@ -185,6 +185,42 @@ class CreateCharacterTest extends TestCase
         $this->postJson('/api/villages/882e60eaa1fffff/join')->assertUnprocessable();
     }
 
+    public function test_world_village_list_filters_by_latitude_and_longitude(): void
+    {
+        $url = '/api/world/villages';
+        DB::table('villages')->where('id', 8)->update(['level' => 3]);
+
+        // 一覧はゲストにも返し、村の地形色と精霊樹に必要な項目を含める。
+        $this->getJson($url.'?south=34.7&north=34.73&west=135.50&east=135.51')
+            ->assertOk()->assertJsonCount(1)
+            ->assertJsonPath('0.hex_id', '882e60eaa1fffff')
+            ->assertJsonPath('0.terrain_color', '#aaccee')
+            ->assertJsonPath('0.is_developable', true)
+            ->assertJsonPath('0.level', 3);
+        $this->getJson($url.'?south=34.72&north=34.73&west=135.50&east=135.53')
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.hex_id', '882e60eaa3fffff');
+        $this->getJson($url.'?south=33&north=34&west=135&east=136')
+            ->assertOk()->assertExactJson([]);
+        $this->getJson($url)->assertUnprocessable()
+            ->assertJsonValidationErrors(['south', 'north', 'west', 'east']);
+        $this->getJson($url.'?south=36&north=34&west=135&east=181')->assertUnprocessable()
+            ->assertJsonValidationErrors(['north', 'east']);
+    }
+
+    public function test_world_village_list_accepts_bounds_across_the_date_line(): void
+    {
+        DB::table('villages')->where('id', 8)->update(['longitude' => 179.5]);
+        DB::table('villages')->where('id', 9)->update(['longitude' => -179.5]);
+        DB::table('villages')->insert([
+            'hex_id' => '882e60eaa5fffff', 'terrain_code' => 'plain', 'latitude' => 34.71, 'longitude' => 0,
+        ]);
+
+        $this->getJson('/api/world/villages?south=34&north=35&west=179&east=-179')
+            ->assertOk()->assertJsonCount(2)
+            ->assertJsonFragment(['hex_id' => '882e60eaa1fffff'])
+            ->assertJsonFragment(['hex_id' => '882e60eaa3fffff']);
+    }
+
     public function test_settings_editor_registers_and_deletes_a_village_with_its_neighbors(): void
     {
         $this->withoutVite();
@@ -268,7 +304,7 @@ class CreateCharacterTest extends TestCase
             ->assertJsonPath('user.village.exp_progress_percent', 100);
     }
 
-    public function test_names_made_entirely_of_decimal_digits_are_rejected(): void
+    public function test_character_names_follow_the_allowed_character_rules(): void
     {
         $this->actingAs(User::create(['name' => 'test']));
         $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
@@ -278,12 +314,12 @@ class CreateCharacterTest extends TestCase
         }
         $this->assertDatabaseCount('characters', 0);
 
-        foreach (['[GM]', '[GM]はち', 'はち[GM]'] as $reserved) {
-            $this->postJson('/api/characters', ['name' => $reserved, 'specialty' => 1])
-                ->assertUnprocessable()->assertJsonPath('errors.name.0', '[GM]はゲームマスター専用の表記です。');
+        foreach (['[GM]', '[GM]はち', 'はち[GM]', '妖精🌸'] as $name) {
+            $this->postJson('/api/characters', ['name' => $name, 'specialty' => 1])
+                ->assertUnprocessable()->assertJsonPath('errors.name.0', '名前に記号・絵文字・空白は使用できません。');
         }
 
-        foreach (['Hivee123', '小春２', 'ハイビー', 'こはる', '하이비', '妖精🌸'] as $name) {
+        foreach (['Hivee123', '小春２', 'ハイビー', 'こはる', '하이비', 'GMはち'] as $name) {
             $this->actingAs(User::create(['name' => $name]));
             $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
             $this->postJson('/api/characters', ['name' => $name, 'specialty' => 1])

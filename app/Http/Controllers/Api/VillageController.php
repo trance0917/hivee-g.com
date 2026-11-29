@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Village;
 use App\Models\VillageNeighbor;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -14,9 +15,9 @@ class VillageController extends Controller
     /**
      * 共通の取得ロジック
      */
-    private function getRegisteredVillagesResponse()
+    private function getRegisteredVillagesResponse(?Builder $query = null)
     {
-        return Village::query()
+        return ($query ?? Village::query())
             ->with(['terrain:code,name,color,can_pass,is_developable']) // 地形名・色と村設定の既定値を取得
             ->select(['id', 'hex_id', 'terrain_code', 'name', 'can_pass', 'is_developable', 'level'])
 //            ->where('prefecture_id', 28)
@@ -41,6 +42,32 @@ class VillageController extends Controller
     public function getRegistedVillages(Request $request)
     {
         return response()->json($this->getRegisteredVillagesResponse());
+    }
+
+    public function getVisibleVillages(Request $request)
+    {
+        $bounds = $request->validate([
+            'south' => ['required', 'numeric', 'between:-90,90'],
+            'north' => ['required', 'numeric', 'between:-90,90', 'gt:south'],
+            'west' => ['required', 'numeric', 'between:-180,180'],
+            'east' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+        $south = (float) $bounds['south'];
+        $north = (float) $bounds['north'];
+        $west = (float) $bounds['west'];
+        $east = (float) $bounds['east'];
+
+        $query = Village::query()->whereBetween('latitude', [$south, $north]);
+        if ($west <= $east) {
+            $query->whereBetween('longitude', [$west, $east]);
+        } else {
+            // 日付変更線をまたぐ範囲は、東経側と西経側の両方を取得する。
+            $query->where(fn (Builder $query) => $query
+                ->where('longitude', '>=', $west)
+                ->orWhere('longitude', '<=', $east));
+        }
+
+        return response()->json($this->getRegisteredVillagesResponse($query));
     }
 
     public function saveVillages(Request $request)
