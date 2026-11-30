@@ -6,8 +6,8 @@ import './CharacterCreationModal.css';
 
 // idはサーバーのCharacterSpecialty（1=狩猟、2=採集）に対応する。
 const choices = [
-    { id: 1, label: '狩猟系', art: 'hunter' },
-    { id: 2, label: '採集系', art: 'gatherer' },
+    { id: 1, label: '狩猟系', art: 'hunter', benefits: ['狩猟系アイテムを多く獲得', '移動時間5％UP'] },
+    { id: 2, label: '採集系', art: 'gatherer', benefits: ['採集系アイテムを多く獲得', 'レア率5%UP'] },
 ];
 
 export default function CharacterCreationModal() {
@@ -26,6 +26,7 @@ function CreationForm() {
     const submitting = useRef(false);
     // nullは未選択。選択したidに対応するイラストだけカラー表示する。
     const [specialty, setSpecialty] = useState<number | null>(null);
+    const selectedChoice = choices.find((choice) => choice.id === specialty);
     const [name, setName] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -90,7 +91,7 @@ function CreationForm() {
                     ))}
                 </div>
                 <fieldset disabled={busy} className="character-choices">
-                    <legend className="sr-only">キャラクターの種類</legend>
+                    <legend className="sr-only">職種の種類</legend>
                     {choices.map((choice) => (
                         <label key={choice.id} className="character-choice">
                             <input className="sr-only" type="radio" name="specialty" value={choice.id} aria-label={choice.label}
@@ -100,6 +101,16 @@ function CreationForm() {
                     ))}
                 </fieldset>
                 <div className="character-details">
+                    {/* 説明2行分を確保し、系統の選択で名前欄が動かないようにする。 */}
+                    <div className="character-benefits" aria-live="polite">
+                        {selectedChoice ? (
+                            <ul>
+                                {selectedChoice.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}
+                            </ul>
+                        ) : (
+                            <p>職種を選ぶと、<br />その妖精の得意分野が表示されます。</p>
+                        )}
+                    </div>
                     <label className="character-name" htmlFor="character-name">キャラクター名</label>
                     <div className="character-input">
                         <input id="character-name" value={name} onChange={(event) => setName(event.target.value)} required disabled={busy} autoComplete="off" placeholder="名前を入力"

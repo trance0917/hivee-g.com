@@ -77,6 +77,17 @@
 .character-choices:disabled .character-choice { cursor: default; }
 
 .character-details { grid-area: details; width: min(100%, 410px); margin-inline: auto; }
+.character-benefits {
+    min-height: 3.5em;
+    margin-bottom: 8px;
+    color: #ffe7b9;
+    font-size: clamp(13px, 1.5vw, 16px);
+    line-height: 1.65;
+    text-align: center;
+    text-shadow: 0 1px 4px #231b2a;
+}
+.character-benefits ul { width: fit-content; margin-inline: auto; text-align: left; }
+.character-benefits li::before { content: '・'; }
 .character-name { display: block; margin-bottom: 8px; font-size: 16px; text-shadow: 0 1px 4px #231b2a; }
 .character-input {
     display: flex;

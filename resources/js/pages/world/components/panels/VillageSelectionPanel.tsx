@@ -8,7 +8,7 @@ import { useInitialDataStore } from '@/stores/useInitialDataStore';
 const dialogClass = 'm-auto max-h-[96dvh] w-[min(96vw,27rem)] overflow-auto border-0 bg-transparent px-3 pt-9 pb-4 backdrop:bg-white/25 backdrop:backdrop-blur-[4px]';
 
 type SelectionProps = { hex: string | null; onCancel: () => void };
-type VillageCandidate = { name: string | null; can_join: boolean };
+type VillageCandidate = { name: string | null; can_join: boolean; residents_count: number; level: number };
 
 /** 地図の操作はWorldMapに任せ、未所属の間だけ村選択の案内と確認を表示する。 */
 export default function VillageSelectionPanel({ hex, onCancel }: SelectionProps) {
@@ -110,6 +110,12 @@ function VillageConfirmation({ hex, onCancel }: { hex: string; onCancel: () => v
             <div className="[&_header]:mx-5 [&_header]:mt-3 [&_header]:px-4 [&_h2]:break-all [&_h2]:text-lg">
                 <PanelFrame isCenterDecoration title={title} onClose={busy ? undefined : onCancel} loadingScope={loadingScope}>
                     <div className="px-6 pb-4">
+                        {village && (
+                            <dl className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-amber-200/70 bg-white/45 px-4 py-3 text-center">
+                                <div><dt className="text-xs text-stone-600">村人</dt><dd className="font-semibold">{village.residents_count} 人</dd></div>
+                                <div><dt className="text-xs text-stone-600">村のレベル</dt><dd className="font-semibold">Lv {village.level}</dd></div>
+                            </dl>
+                        )}
                         {village && <p className="my-4">{village.can_join ? 'この村に入りますか？(移籍可能)' : 'この村は入村できません'}</p>}
                         {!village && !error && <p role="status" className="my-4">村を確認しています…</p>}
                         {error && <p role="alert" className="my-4 text-sm text-red-800">{error}</p>}

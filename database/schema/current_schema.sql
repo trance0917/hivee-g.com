@@ -26,6 +26,8 @@ CREATE TABLE `characters` (
   `name` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '表示キャラクター名（変更可能）',
   `specialty` tinyint(3) unsigned NOT NULL COMMENT '得意分野：1=狩猟、2=採集',
   `avatar` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'キャラクター画像のパス。NULLなら既定画像',
+  `level` int(10) unsigned NOT NULL DEFAULT '1' COMMENT '妖精の現在レベル',
+  `exp` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '妖精の累計経験値',
   `created_at` timestamp NULL DEFAULT NULL COMMENT '作成日時',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT '更新日時',
   PRIMARY KEY (`id`),
@@ -33,7 +35,7 @@ CREATE TABLE `characters` (
   KEY `characters_village_id_foreign` (`village_id`),
   CONSTRAINT `characters_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `characters_village_id_foreign` FOREIGN KEY (`village_id`) REFERENCES `villages` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `chat_bans` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '茶禁レコードID',
@@ -66,15 +68,15 @@ CREATE TABLE `chat_messages` (
   `updated_at` timestamp NULL DEFAULT NULL COMMENT 'メッセージ最終更新日時',
   `deleted_at` timestamp NULL DEFAULT NULL COMMENT '管理削除日時。NULLは通常表示',
   PRIMARY KEY (`id`),
-  KEY `chat_messages_user_id_foreign` (`user_id`),
-  KEY `chat_messages_recipient_user_id_foreign` (`recipient_user_id`),
   KEY `cm_scope_latest_idx` (`type`,`target_id`,`id`),
   KEY `cm_h3_latest_idx` (`type`,`origin_h3`,`id`),
   KEY `cm_dm_inbox_idx` (`type`,`recipient_user_id`,`id`),
   KEY `cm_dm_outbox_idx` (`type`,`user_id`,`id`),
-  CONSTRAINT `chat_messages_recipient_user_id_foreign` FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `chat_messages_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=67 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  KEY `chat_messages_user_id_foreign` (`user_id`),
+  KEY `chat_messages_recipient_user_id_foreign` (`recipient_user_id`),
+  CONSTRAINT `chat_messages_recipient_user_id_foreign` FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `chat_messages_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=68 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `failed_jobs` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -120,7 +122,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `batch` int(11) NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=41 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=45 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -138,7 +140,7 @@ CREATE TABLE `notifications` (
   KEY `notifications_user_id_read_at_notified_at_index` (`user_id`,`read_at`,`notified_at`),
   KEY `notifications_notification_type_index` (`notification_type`),
   CONSTRAINT `notifications_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=57 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=59 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `password_reset_tokens` (
   `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -204,7 +206,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=489277 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=535328 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -244,7 +246,7 @@ CREATE TABLE `user_social_accounts` (
   UNIQUE KEY `user_social_accounts_provider_provider_id_unique` (`provider`,`provider_id`),
   KEY `user_social_accounts_user_id_foreign` (`user_id`),
   CONSTRAINT `user_social_accounts_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=52 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=54 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `users` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -268,7 +270,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `users_api_token_unique` (`api_token`),
   KEY `users_village_id_foreign` (`village_id`),
   CONSTRAINT `users_village_id_foreign` FOREIGN KEY (`village_id`) REFERENCES `villages` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=58 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=60 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `village_neighbors` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -278,7 +280,7 @@ CREATE TABLE `village_neighbors` (
   UNIQUE KEY `village_neighbors_hex_id_neighbor_hex_id_unique` (`hex_id`,`neighbor_hex_id`),
   KEY `village_neighbors_hex_id_index` (`hex_id`),
   KEY `village_neighbors_neighbor_hex_id_index` (`neighbor_hex_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=15545 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=18693 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `villages` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -299,8 +301,9 @@ CREATE TABLE `villages` (
   KEY `villages_terrain_code_foreign` (`terrain_code`),
   KEY `villages_hex_id_index` (`hex_id`),
   KEY `villages_prefecture_id_foreign` (`prefecture_id`),
+  KEY `villages_latitude_longitude_index` (`latitude`,`longitude`),
   CONSTRAINT `villages_prefecture_id_foreign` FOREIGN KEY (`prefecture_id`) REFERENCES `prefectures` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `villages_terrain_code_foreign` FOREIGN KEY (`terrain_code`) REFERENCES `terrains` (`code`) ON UPDATE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=3385 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3740 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = @OLD_FOREIGN_KEY_CHECKS;

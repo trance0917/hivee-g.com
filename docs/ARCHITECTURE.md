@@ -86,7 +86,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 | 認証が必要なAPI | サーバーの処理 |
 |---|---|
-| `GET /api/villages/{hex_id}` | [VillageMembershipController](../app/Http/Controllers/Api/VillageMembershipController.php) が候補の名前を返す。`villages.name` がNULLなら `Village::terrain()`（`villages.terrain_code → terrains.code`）を経由して `terrains.name` を使う。未登録セルは404 |
+| `GET /api/villages/{hex_id}` | [VillageMembershipController](../app/Http/Controllers/Api/VillageMembershipController.php) が候補の名前・所属する村人数・村のレベルなどを返す。`villages.name` がNULLなら `Village::terrain()`（`villages.terrain_code → terrains.code`）を経由して `terrains.name` を使う。未登録セルは404 |
 | `POST /api/villages/{hex_id}/join` | 認証ユーザーの行をロックし、所属村IDと初回入村日時（`users.village_joined_at`）を同時に保存する。同じ村への再送は日時を保持して成功扱い。別の村に所属済みなら409。導入前の入村日時はNULL |
 | `POST /api/characters` | [CreateCharacterController](../app/Http/Controllers/Api/CreateCharacterController.php) が `name` と `specialty` を検証し、ユーザー行をロックして所有の有無を再確認する。所有済みなら追加せず、未所属のユーザーが新規作成しようとした場合は409 |
 
@@ -94,7 +94,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 [村選択パネル](../resources/js/pages/world/components/panels/VillageSelectionPanel.tsx) は案内と確認の両方に `PanelFrame` を使う。「了解」で地図を操作可能にし、候補を閉じる「×」では所属を保存しない。背面はログイン画面と同じ白25%・ぼかし4px。「了解」「入村する」「このキャラクターで始める」は [共通ボタンのCSS](../resources/css/app.css) の `.world-primary-button` を使う。
 
-妖精作成画面には外枠やロゴを置かず、見出しを上部、名前欄と確定ボタンを紋章の下に置く。素材は `public/assets/images/characters/` の `select-hunter.png`・`select-gatherer.png`（立ち絵）と `select-emblem-hunter.png`・`select-emblem-gatherer.png`（選択用の紋章）。中央の紋章はラジオボタンとして操作でき、対応する立ち絵と選択状態を共有する。[専用CSS](../resources/js/pages/world/components/panels/CharacterCreationModal.css) が未選択時の彩度30%、選択時の発色、名前欄、狭い画面での配置を担当する。表示時のフェードは600msで、端末の「動きを減らす」設定時は省略する。
+妖精作成画面には外枠やロゴを置かず、見出しを上部、選択した系統の説明、名前欄、確定ボタンを紋章の下に置く。素材は `public/assets/images/characters/` の `select-hunter.png`・`select-gatherer.png`（立ち絵）と `select-emblem-hunter.png`・`select-emblem-gatherer.png`（選択用の紋章）。中央の紋章はラジオボタンとして操作でき、対応する立ち絵と選択状態を共有する。[専用CSS](../resources/js/pages/world/components/panels/CharacterCreationModal.css) が未選択時の彩度30%、選択時の発色、名前欄、狭い画面での配置を担当する。表示時のフェードは600msで、端末の「動きを減らす」設定時は省略する。
 
 ### API通信中の表示
 
@@ -140,10 +140,10 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 ### DBとの関係
 
 - `terrains` が地形コード・色・移動コスト等を保持。
-- `villages` がH3 `hex_id`、緯度経度、地形コード、level、points等を保持。
+- `villages` がH3の `hex_id`、緯度経度、地形コード、精霊樹の `level` と累計 `exp` を保持する。
 - `village_neighbors` がセル間の隣接ペアを保持。
 - `VillageController::getRegistedVillages()` が登録済みマスを描画用JSONに整形して返す。
-- `VillageController::saveVillages()` は存在するが、**このZIPのroutes/api.phpにはルート登録が見当たらない**。DB登録画面・動作中の書込APIがあるとは断定しない。
+- 村の登録・削除は管理画面の `POST /settings/api/villages` を使う。
 
 H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可否 `is_developable` は `Village` のアクセサで村の設定を優先し、NULLのときだけ地形を参照する。候補取得APIは実効 `is_developable` が真のときだけ `can_join: true` を返す。入村APIも保存前に再判定し、入村不可なら422を返す。
 
@@ -200,6 +200,8 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 #### 接続先のDDLを取得する
 
 プロジェクト直下で `php artisan schema:export` を実行すると、Laravelのデフォルト接続からテーブル定義を取得し、[database/schema/current_schema.sql](../database/schema/current_schema.sql) に保存する。local・testing・production のどの環境でも手動で実行できる。調査時には、このSQLがどの接続先で最後に生成されたかを確認する。
+
+既存DBの空欄コメントは `2026_11_30_000000_add_missing_schema_comments` で補う。MySQL／MariaDBのテーブルと列を対象とし、設定済みのコメントは保持する。適用後に `php artisan schema:export` を実行すると、コメントを含む現行スキーマを確認できる。
 
 - HiveeのMySQL／MariaDB接続では `SHOW CREATE TABLE` を使用する。カラム、主キー・外部キー、インデックス、カラムコメント、テーブルコメントがDBの定義どおりに入る。
 - テスト用SQLite接続ではテーブルと明示的なインデックスのDDLを取得する。SQLiteにMySQL形式のカラムコメント・テーブルコメントはない。
@@ -278,7 +280,7 @@ vite.config.js                          # Vite / alias @ / TLS等
 
 ## 8. 実装時に優先して確認したい具体箇所
 
-1. **今回対応済み（コード上）** — 未対応チャット形式をエラーにする、本文上限を1〜300文字へ統一、都道府県記号コメントを `*` へ整理。
+1. **今回対応済み（コード上）** — 未対応チャット形式をエラーにする、本文上限を100文字へ統一、都道府県記号コメントを `*` へ整理。
 2. **初回の所属村登録は実装済み**。移動時間・村移籍を伴うチャンネル切替は未対応。倉庫はユーザー所有のため村移籍時に在庫を移すデータ処理は不要だが、移籍中の回収・奉納可否は未決定。
 3. **要確認** — 旧 `users.village_id` 欠損データの設定方法、データ移行後の村チャット利用可否。
 4. `app/Http/Controllers/Api/VillageController.php` — `saveVillages()` 内でtransaction外とtransaction内の**2回のupsert**があるように見える。保存API登録の有無も確認。
