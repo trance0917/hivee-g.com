@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 import { screenScope, useApiLoading } from '@/stores/useApiLoading';
 
-export function LoadingSpinner() {
+export function LoadingSpinner({ compact = false }: { compact?: boolean }) {
     return (
-        <span role="status" className="grid size-12 place-items-center rounded-full bg-white/90 shadow-md">
-            <span aria-hidden="true" className="size-7 animate-spin rounded-full border-[3px] border-amber-200 border-t-amber-800 motion-reduce:animate-none" />
+        <span role="status" className={`grid place-items-center rounded-full bg-white/90 shadow-md ${compact ? 'size-9' : 'size-12'}`}>
+            <span aria-hidden="true" className={`animate-spin rounded-full border-amber-200 border-t-amber-800 motion-reduce:animate-none ${compact ? 'size-5 border-2' : 'size-7 border-[3px]'}`} />
             <span className="sr-only">読み込み中</span>
         </span>
     );

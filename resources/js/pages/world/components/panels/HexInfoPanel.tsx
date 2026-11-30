@@ -14,7 +14,7 @@ type VillageDetails = {
 
 type Result = { hex: string; village: VillageDetails } | { hex: string; error: string };
 
-/** 右上に、最後にクリックした村の情報を表示する。 */
+/** 選択した村の情報を取得し、BottomPanel上部の枠に表示する。 */
 export default function HexInfoPanel() {
     const activeHex = useWorldStore((state) => state.activeHex);
     const isOpen = useWorldUIStore((state) => state.windows.hexInfo);
@@ -47,9 +47,9 @@ export default function HexInfoPanel() {
     const village = current && 'village' in current ? current.village : null;
 
     return (
-        <div className="pointer-events-auto absolute right-[30px] top-[50px] z-20 w-72 max-w-[calc(100vw-2rem)]">
+        <div className="mb-6 w-72 max-w-full">
             <PanelFrame title={village?.name || '村の情報'} titleTooltip={village ? '村ID: ' + village.id : undefined}
-                loadingScope={loadingScope} onClose={() => closeWindow('hexInfo')}>
+                loadingScope={loadingScope} compactSpinner onClose={() => closeWindow('hexInfo')}>
                 {village ? (
                     <dl className="space-y-2 px-2 py-1 text-sm">
                         <div className="flex justify-between gap-2"><dt>村人</dt><dd>{village.residents_count} 人</dd></div>

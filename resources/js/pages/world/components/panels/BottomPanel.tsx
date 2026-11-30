@@ -5,6 +5,7 @@ import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { useWorldMapController } from '../../context/WorldMapContext';
 import { useExperienceSync } from '../../hooks/useExperienceSync';
 import ExperienceGauge from './ExperienceGauge';
+import HexInfoPanel from './HexInfoPanel';
 
 const panelControlClass = 'rounded border border-amber-300/80 bg-amber-50/95 px-[7px] py-[2px] font-bold text-amber-950 shadow-sm hover:bg-white focus-visible:outline-2 focus-visible:outline-amber-700';
 
@@ -37,52 +38,56 @@ export default function BottomPanel() {
 
     return (
         <div className="pointer-events-none absolute bottom-[10px] left-[10px] right-[10px] z-20">
-            {/* フレームごと隠してもChatPanelはマウントしたままなので、受信・下書き・フィルターを維持する。 */}
-            <div id={panelId} hidden={!isOpen}>
-                <PanelFrame isCenterDecoration={true}>
-                    <div className={`grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] ${heightClass}`}>
-                        {/* 左側：チャット */}
-                        <div className="min-h-0 min-w-0">
-                            <ChatPanel isVisible={isOpen} />
+            {/* 村情報はチャットの上に表示し、下部パネルを閉じたら一緒に隠す。 */}
+            {isOpen && <HexInfoPanel />}
+            <div className="relative">
+                {/* フレームごと隠してもChatPanelはマウントしたままなので、受信・下書き・フィルターを維持する。 */}
+                <div id={panelId} hidden={!isOpen}>
+                    <PanelFrame isCenterDecoration={true}>
+                        <div className={`grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] ${heightClass}`}>
+                            {/* 左側：チャット */}
+                            <div className="min-h-0 min-w-0">
+                                <ChatPanel isVisible={isOpen} />
+                            </div>
+
+                            {/* 右側：妖精と精霊樹の成長は初期データを表示。HP・体力は仮置き。 */}
+                            <aside className="flex min-w-0 flex-col gap-[8px] overflow-y-auto border-l border-white/20 p-[10px] text-xs">
+                                {village && <ExperienceGauge name={village.display_name} level={village.level}
+                                    percent={village.exp_progress_percent} kind="spiritTree"
+                                    action={<VillageFocusButton label="所属村へ戻る" onClick={() => showOnMap(resetView)} disabled={!ready} />} />}
+                                {characters.map((character) => {
+                                    const stay = character.stay_village;
+                                    return <ExperienceGauge key={character.id} name={character.name} level={character.level}
+                                        percent={character.exp_progress_percent} kind="character"
+                                        action={stay && <VillageFocusButton label={`${character.name}の滞在村を表示`}
+                                            onClick={() => showOnMap(() => focusVillage([stay.longitude, stay.latitude]))} disabled={!ready} />} />;
+                                })}
+                            </aside>
+
                         </div>
-
-                        {/* 右側：妖精と精霊樹の成長は初期データを表示。HP・体力は仮置き。 */}
-                        <aside className="flex min-w-0 flex-col gap-[8px] overflow-y-auto border-l border-white/20 p-[10px] text-xs">
-                            {village && <ExperienceGauge name={village.display_name} level={village.level}
-                                percent={village.exp_progress_percent} kind="spiritTree"
-                                action={<VillageFocusButton label="所属村へ戻る" onClick={() => showOnMap(resetView)} disabled={!ready} />} />}
-                            {characters.map((character) => {
-                                const stay = character.stay_village;
-                                return <ExperienceGauge key={character.id} name={character.name} level={character.level}
-                                    percent={character.exp_progress_percent} kind="character"
-                                    action={stay && <VillageFocusButton label={`${character.name}の滞在村を表示`}
-                                        onClick={() => showOnMap(() => focusVillage([stay.longitude, stay.latitude]))} disabled={!ready} />} />;
-                            })}
-                        </aside>
-
-                    </div>
-                </PanelFrame>
-            </div>
-            {/* 左右の幅を圧迫しないよう操作は枠の右下にまとめ、閉じた後も開くボタンを残す。 */}
-            <div className={`mt-1 flex justify-end gap-1 absolute ${
-                isOpen
-                    ? 'top-[-18px] right-[15px]'
-                    : 'bottom-[0px] right-[5px]'
-            }`}>
-                {isOpen && (
-                    <button type="button" sound-effect="click-1" className={`pointer-events-auto ${panelControlClass}`} aria-controls={panelId}
-                        onClick={() => setIsExpanded((expanded) => !expanded)}>
-                        {isExpanded ? '－' : '＋'}
-                    </button>
-                )}
-                <button type="button" sound-effect="click-1" className={`pointer-events-auto ${panelControlClass} ${
+                    </PanelFrame>
+                </div>
+                {/* 左右の幅を圧迫しないよう操作は枠の右下にまとめ、閉じた後も開くボタンを残す。 */}
+                <div className={`mt-1 flex justify-end gap-1 absolute ${
                     isOpen
-                        ? ''
-                        : 'pt-[5px] pb-[7px]'
-                }`} aria-controls={panelId}
-                    aria-expanded={isOpen} onClick={() => setIsOpen((open) => !open)}>
-                    {isOpen ? '×' : <img className="w-[36px]" src="/assets/images/menu/icon-user.png" />}
-                </button>
+                        ? 'top-[-18px] right-[15px]'
+                        : 'bottom-[0px] right-[5px]'
+                }`}>
+                    {isOpen && (
+                        <button type="button" sound-effect="click-1" className={`pointer-events-auto ${panelControlClass}`} aria-controls={panelId}
+                            onClick={() => setIsExpanded((expanded) => !expanded)}>
+                            {isExpanded ? '－' : '＋'}
+                        </button>
+                    )}
+                    <button type="button" sound-effect="click-1" className={`pointer-events-auto ${panelControlClass} ${
+                        isOpen
+                            ? ''
+                            : 'pt-[5px] pb-[7px]'
+                    }`} aria-controls={panelId}
+                        aria-expanded={isOpen} onClick={() => setIsOpen((open) => !open)}>
+                        {isOpen ? '×' : <img className="w-[36px]" src="/assets/images/menu/icon-user.png" />}
+                    </button>
+                </div>
             </div>
         </div>
     );

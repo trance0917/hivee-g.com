@@ -85,9 +85,9 @@ export function updateVisibleGrid(map: maplibregl.Map): void {
     // source.setData(collection(hexes));
 }
 
-/** Zustandで管理されている選択済みマスを描画に反映。 */
-export function updateSelectedGrid(map: maplibregl.Map, selected: ReadonlySet<string>): void {
+/** 選択レイヤー全体を置き換え、現在のセルだけを描画する。 */
+export function updateSelectedGrid(map: maplibregl.Map, activeHex: string | null): void {
     const source = map.getSource(SELECTED_SOURCE) as maplibregl.GeoJSONSource | undefined;
     if (!source) return;
-    source.setData(collection(selected));
+    source.setData(collection(activeHex === null ? [] : [activeHex]));
 }

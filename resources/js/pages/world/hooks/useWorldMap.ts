@@ -51,7 +51,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         return trees;
     }, [registered, homeHex, homeLevel]);
     const centerRef = useRef(homeCenter);
-    const selectedHexes = useWorldStore((state) => state.selectedHexes);
+    const activeHex = useWorldStore((state) => state.activeHex);
 
     // 地図を作り直さず、クリック時点の最新の入村状態に従って振り分ける。
     const handleHexClick = useEffectEvent((hex: string) => {
@@ -61,7 +61,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             return;
         }
         // イベント内ではgetState()を使い、古いReactクロージャを参照しない。
-        useWorldStore.getState().toggleHex(hex);
+        useWorldStore.getState().setActiveHex(hex);
         useWorldUIStore.getState().openWindow('hexInfo');
     });
 
@@ -102,7 +102,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             cleanupRegisteredHexes = attachRegisteredHexLayer(map, setRegistered);
             updateVillageHighlights.current = attachVillageHighlights(map);
             updateVisibleGrid(map);
-            updateSelectedGrid(map, useWorldStore.getState().selectedHexes);
+            updateSelectedGrid(map, useWorldStore.getState().activeHex);
             map.on('moveend', onMoveEnd);
             map.on('click', onMapClick);
             registerMap(map);
@@ -160,7 +160,6 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
 
     useEffect(() => {
         const map = mapRef.current;
-        if (!map || !map.getSource('hex-grid')) return;
-        updateSelectedGrid(map, selectedHexes);
-    }, [selectedHexes]);
+        if (map) updateSelectedGrid(map, activeHex);
+    }, [activeHex]);
 }

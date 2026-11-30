@@ -8,10 +8,11 @@ type Props = PropsWithChildren<{
     onClose?: () => void;
     isCenterDecoration?: boolean;
     loadingScope?: string;
+    compactSpinner?: boolean;
 }>;
 
 /** 各パネルでスタイルを統一するための共通枠。配置位置は親コンポーネントで決定。 */
-export default function PanelFrame({ title, titleTooltip, onClose, isCenterDecoration = false, loadingScope, children }: Props) {
+export default function PanelFrame({ title, titleTooltip, onClose, isCenterDecoration = false, loadingScope, compactSpinner, children }: Props) {
     // 親が通信する場合はそのIDを受け取り、子からの通信にはContextで同じIDを渡す。
     const frameId = useId();
     const scope = loadingScope ?? frameId;
@@ -50,7 +51,7 @@ export default function PanelFrame({ title, titleTooltip, onClose, isCenterDecor
             </PanelLoadingScope.Provider>
             {loading && (
                 <div className="absolute inset-0 z-50 grid place-items-center rounded-[inherit] cursor-wait">
-                    <LoadingSpinner />
+                    <LoadingSpinner compact={compactSpinner} />
                 </div>
             )}
         </section>
