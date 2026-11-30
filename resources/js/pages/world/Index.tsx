@@ -9,9 +9,7 @@ import WorldMap from '@/pages/world/components/WorldMap';
 import TopPanel from '@/pages/world/components/panels/TopPanel';
 
 
-import TopPanel2 from './components/panels/TopPanel2';
 import BottomPanel from '@/pages/world/components/panels/BottomPanel';
-import HexInfoPanel from '@/pages/world/components/panels/HexInfoPanel';
 import { WorldMapProvider } from '@/pages/world/context/WorldMapContext';
 import {MAP_STYLE_URL} from "@/pages/world/map/config";
 
@@ -74,10 +72,7 @@ export default function Index() {
                     </div>
 
                     {/* 入村中は地図を広く使い、通常のマス情報は入村後に表示する。 */}
-                    {!needsVillage && <>
-                        <BottomPanel />
-                        <HexInfoPanel />
-                    </>}
+                    {!needsVillage && <BottomPanel />}
                 </div>
             </div>
         </WorldMapProvider>
