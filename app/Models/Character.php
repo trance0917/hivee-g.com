@@ -6,6 +6,7 @@ use App\Enums\CharacterSpecialty;
 use App\Models\Traits\HasExperience;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Character extends Model
 {
@@ -33,6 +34,19 @@ class Character extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** カバンの重量は各品目の pivot.quantity × unit_weight の合計。 */
+    public function inventoryItems(): BelongsToMany
+    {
+        return $this->belongsToMany(Item::class, 'character_items')
+            ->using(CharacterItem::class)->withPivot('quantity');
+    }
+
+    public function equippedItems(): BelongsToMany
+    {
+        return $this->belongsToMany(Item::class, 'character_equipment')
+            ->using(CharacterEquipment::class)->withPivot('slot_code');
     }
 
     // characters.village_id は現状カラム名を維持し、ゲーム上は滞在村を表す。

@@ -13,7 +13,6 @@ use Illuminate\Support\Carbon;
  * @property float $movement_cost
  * @property bool $can_pass
  * @property bool|null $is_developable
- * @property array<array-key, mixed>|null $default_resources
  * @property int $sort_order
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -25,7 +24,6 @@ use Illuminate\Support\Carbon;
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Terrain whereCanPass($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Terrain whereCode($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Terrain whereCreatedAt($value)
- * @method static \Illuminate\Database\Eloquent\Builder<static>|Terrain whereDefaultResources($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Terrain whereIsDevelopable($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Terrain whereMovementCost($value)
  * @method static \Illuminate\Database\Eloquent\Builder<static>|Terrain whereName($value)
@@ -52,7 +50,6 @@ class Terrain extends Model
             'movement_cost' => 'float',
             'can_pass' => 'boolean',
             'is_developable' => 'boolean',
-            'default_resources' => 'array',
             'sort_order' => 'integer',
         ];
     }
@@ -60,5 +57,11 @@ class Terrain extends Model
     public function villages(): HasMany
     {
         return $this->hasMany(Village::class, 'terrain_code', 'code');
+    }
+
+    /** 収穫品の名前・重量も必要な場合は harvestSlots.item を読み込む。 */
+    public function harvestSlots(): HasMany
+    {
+        return $this->hasMany(TerrainHarvestItem::class, 'terrain_code', 'code');
     }
 }

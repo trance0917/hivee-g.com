@@ -1,0 +1,610 @@
+{
+  "plain": {
+    "terrain": {"name":"平地","movement_cost":"1.00","can_pass":1,"is_developable":1,"color":"#F1D999","sort_order":1},
+    "legacy": [{"name": "小石", "rate": 0.6, "item_id": "stone"}, {"name": "雑草", "rate": 0.8, "item_id": "grass"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"locust","name":"トノサマバッタ"},
+        "rare": {"item_id":"hare_fur","name":"ノウサギの毛束"},
+        "super_rare": {"item_id":"pheasant_tail","name":"キジの尾羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"mugwort","name":"ヨモギ"},
+        "rare": {"item_id":"akebi","name":"アケビ"},
+        "super_rare": {"item_id":"four_leaf_clover","name":"四つ葉のクローバー"}
+      }
+    }
+  },
+  "farmland": {
+    "terrain": {"name":"農地","movement_cost":"1.00","can_pass":1,"is_developable":1,"color":"#E3BD69","sort_order":2},
+    "legacy": [{"name": "米", "rate": 0.8, "item_id": "rice"}, {"name": "野菜", "rate": 0.5, "item_id": "vegetable"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"rice_grasshopper","name":"イナゴ"},
+        "rare": {"item_id":"pond_loach","name":"ドジョウ"},
+        "super_rare": {"item_id":"giant_water_bug","name":"タガメ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"rice","name":"米"},
+        "rare": {"item_id":"tamba_black_soybean","name":"丹波黒豆"},
+        "super_rare": {"item_id":"white_strawberry","name":"白いちご"}
+      }
+    }
+  },
+  "park": {
+    "terrain": {"name":"公園・緑地","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#A4D685","sort_order":3},
+    "legacy": [{"name": "花", "rate": 0.7, "item_id": "flower"}, {"name": "昆虫", "rate": 0.5, "item_id": "insect"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"brown_cicada","name":"アブラゼミ"},
+        "rare": {"item_id":"rhino_beetle_horn","name":"カブトムシの角"},
+        "super_rare": {"item_id":"jewel_beetle_wing","name":"タマムシの翅"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"sawtooth_acorn","name":"クヌギのどんぐり"},
+        "rare": {"item_id":"osmanthus_blossom","name":"キンモクセイの花"},
+        "super_rare": {"item_id":"oga_lotus_seed","name":"大賀ハスの実"}
+      }
+    }
+  },
+  "mall": {
+    "terrain": {"name":"ショッピングモール","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#DBA1A0","sort_order":4},
+    "legacy": [{"name": "衣類", "rate": 0.7, "item_id": "clothing"}, {"name": "保存食", "rate": 0.6, "item_id": "preserved_food"}, {"name": "日用品", "rate": 0.8, "item_id": "daily_necessities"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"sparrow_feather","name":"スズメの羽"},
+        "rare": {"item_id":"swallow_tail","name":"ツバメの尾羽"},
+        "super_rare": {"item_id":"lucky_calico_whisker","name":"幸運を招く三毛猫のひげ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"cinnamon_stick","name":"シナモンスティック"},
+        "rare": {"item_id":"vanilla_bean","name":"バニラビーンズ"},
+        "super_rare": {"item_id":"saffron_thread","name":"サフランのめしべ"}
+      }
+    }
+  },
+  "metropolis": {
+    "terrain": {"name":"大都市","movement_cost":"0.80","can_pass":1,"is_developable":1,"color":"#DA8479","sort_order":5},
+    "legacy": [{"name": "流通通貨", "rate": 0.8, "item_id": "coin"}, {"name": "高級品", "rate": 0.4, "item_id": "luxury_goods"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"pigeon_feather","name":"ドバトの羽"},
+        "rare": {"item_id":"pipistrelle_fur","name":"アブラコウモリの抜け毛"},
+        "super_rare": {"item_id":"peregrine_flight_feather","name":"ハヤブサの風切羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"ginkgo_nut","name":"イチョウの実"},
+        "rare": {"item_id":"rooftop_lime","name":"屋上菜園のライム"},
+        "super_rare": {"item_id":"rooftop_honeycomb","name":"屋上養蜂の巣蜜"}
+      }
+    }
+  },
+  "coast": {
+    "terrain": {"name":"沿岸","movement_cost":"1.20","can_pass":1,"is_developable":1,"color":"#9CD4D1","sort_order":6},
+    "legacy": [{"name": "貝類", "rate": 0.7, "item_id": "shellfish"}, {"name": "海藻", "rate": 0.6, "item_id": "seaweed"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"shore_crab","name":"イソガニ"},
+        "rare": {"item_id":"turban_shell","name":"サザエ"},
+        "super_rare": {"item_id":"black_abalone","name":"クロアワビ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"wakame","name":"ワカメ"},
+        "rare": {"item_id":"tengusa","name":"テングサ"},
+        "super_rare": {"item_id":"fossil_amber","name":"化石入りの琥珀"}
+      }
+    }
+  },
+  "river": {
+    "terrain": {"name":"川","movement_cost":"5.00","can_pass":1,"is_developable":0,"color":"#70C8DE","sort_order":7},
+    "legacy": [{"name": "淡水", "rate": 1, "item_id": "fresh_water"}, {"name": "川魚", "rate": 0.6, "item_id": "river_fish"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"pale_chub","name":"オイカワ"},
+        "rare": {"item_id":"sweetfish","name":"アユ"},
+        "super_rare": {"item_id":"wild_eel","name":"天然ウナギ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"watercress","name":"クレソン"},
+        "rare": {"item_id":"water_crowfoot","name":"梅花藻の花"},
+        "super_rare": {"item_id":"rough_jadeite","name":"翡翠の原石"}
+      }
+    }
+  },
+  "shrine": {
+    "terrain": {"name":"神社","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#D17A70","sort_order":8},
+    "legacy": [{"name": "お札・お守り", "rate": 0.5, "item_id": "sacred_amulet"}, {"name": "勾玉", "rate": 0.05, "item_id": "magatama"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"turtle_dove_feather","name":"キジバトの羽"},
+        "rare": {"item_id":"flying_squirrel_fur","name":"ムササビの毛束"},
+        "super_rare": {"item_id":"white_fox_tail_fur","name":"白狐の尾毛"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"sakaki_leaf","name":"サカキの葉"},
+        "rare": {"item_id":"sacred_cedar_cone","name":"神杉の球果"},
+        "super_rare": {"item_id":"magatama","name":"翡翠の勾玉"}
+      }
+    }
+  },
+  "temple": {
+    "terrain": {"name":"寺院","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#BF8FAF","sort_order":9},
+    "legacy": [{"name": "お香", "rate": 0.6, "item_id": "incense"}, {"name": "経典", "rate": 0.3, "item_id": "scripture"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"bell_cricket_small","name":"カネタタキ"},
+        "rare": {"item_id":"bell_cricket","name":"スズムシ"},
+        "super_rare": {"item_id":"brown_hawk_owl_feather","name":"アオバズクの羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"lotus_seed","name":"ハスの実"},
+        "rare": {"item_id":"sandalwood","name":"白檀の香木"},
+        "super_rare": {"item_id":"agarwood_chip","name":"沈香の欠片"}
+      }
+    }
+  },
+  "landmark": {
+    "terrain": {"name":"ランドマーク","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#E8BC64","sort_order":10},
+    "legacy": [{"name": "電波パーツ", "rate": 0.4, "item_id": "radio_parts"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"bulbul_feather","name":"ヒヨドリの羽"},
+        "rare": {"item_id":"rock_thrush_feather","name":"イソヒヨドリの青羽"},
+        "super_rare": {"item_id":"kestrel_tail","name":"チョウゲンボウの尾羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"lookout_postcard","name":"展望台の絵はがき"},
+        "rare": {"item_id":"copper_lookout_medal","name":"銅製の展望メダル"},
+        "super_rare": {"item_id":"crystal_tower_miniature","name":"水晶のミニチュア塔"}
+      }
+    }
+  },
+  "riverside": {
+    "terrain": {"name":"川沿い","movement_cost":"1.20","can_pass":1,"is_developable":1,"color":"#B1D68F","sort_order":11},
+    "legacy": [{"name": "淡水", "rate": 0.8, "item_id": "fresh_water"}, {"name": "アシ・ヨシ", "rate": 0.5, "item_id": "reed"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"freshwater_crab","name":"サワガニ"},
+        "rare": {"item_id":"river_prawn","name":"テナガエビ"},
+        "super_rare": {"item_id":"kingfisher_feather","name":"カワセミの青羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"reed","name":"ヨシの茎"},
+        "rare": {"item_id":"water_dropwort","name":"セリ"},
+        "super_rare": {"item_id":"walnut_kernel","name":"オニグルミの実"}
+      }
+    }
+  },
+  "hotspring": {
+    "terrain": {"name":"温泉地","movement_cost":"1.30","can_pass":1,"is_developable":1,"color":"#C6C3D5","sort_order":12},
+    "legacy": [{"name": "硫黄", "rate": 0.6, "item_id": "sulfur"}, {"name": "温泉水", "rate": 0.9, "item_id": "hot_spring_water"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"nonbiting_midge","name":"ユスリカ"},
+        "rare": {"item_id":"stream_frog","name":"カジカガエル"},
+        "super_rare": {"item_id":"macaque_winter_fur","name":"ニホンザルの冬毛"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"hot_spring_water","name":"温泉水"},
+        "rare": {"item_id":"mineral_blossom","name":"湯の花"},
+        "super_rare": {"item_id":"sulfur_crystal","name":"硫黄の柱状結晶"}
+      }
+    }
+  },
+  "amusement": {
+    "terrain": {"name":"遊園地","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#D6A2CC","sort_order":13},
+    "legacy": [{"name": "記念メダル", "rate": 0.5, "item_id": "amusement_ticket"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"ladybird","name":"ナミテントウ"},
+        "rare": {"item_id":"swallowtail","name":"アゲハチョウ"},
+        "super_rare": {"item_id":"great_purple_emperor","name":"オオムラサキ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"carousel_postcard","name":"木馬の絵はがき"},
+        "rare": {"item_id":"amusement_ticket","name":"遊園地の記念メダル"},
+        "super_rare": {"item_id":"star_music_box","name":"星形のオルゴール"}
+      }
+    }
+  },
+  "forest": {
+    "terrain": {"name":"森","movement_cost":"1.50","can_pass":1,"is_developable":1,"color":"#69B493","sort_order":14},
+    "legacy": [{"name": "木材", "rate": 0.9, "item_id": "wood"}, {"name": "薬草", "rate": 0.4, "item_id": "herb"}, {"name": "木の実", "rate": 0.5, "item_id": "berry"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"small_stag_beetle","name":"コクワガタ"},
+        "rare": {"item_id":"sika_antler","name":"ニホンジカの落ち角"},
+        "super_rare": {"item_id":"giant_stag_beetle","name":"オオクワガタ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"chestnut","name":"クリの実"},
+        "rare": {"item_id":"wild_grape","name":"ヤマブドウ"},
+        "super_rare": {"item_id":"matsutake","name":"マツタケ"}
+      }
+    }
+  },
+  "mountain": {
+    "terrain": {"name":"山","movement_cost":"3.00","can_pass":1,"is_developable":0,"color":"#91B08C","sort_order":15},
+    "legacy": [{"name": "岩石", "rate": 0.8, "item_id": "rock"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"copper_pheasant_feather","name":"ヤマドリの羽"},
+        "rare": {"item_id":"boar_tusk","name":"イノシシの牙"},
+        "super_rare": {"item_id":"golden_eagle_tail","name":"イヌワシの尾羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"bracken","name":"ワラビ"},
+        "rare": {"item_id":"flowering_fern","name":"ゼンマイ"},
+        "super_rare": {"item_id":"wild_maitake","name":"天然マイタケ"}
+      }
+    }
+  },
+  "high_mountain": {
+    "terrain": {"name":"高山","movement_cost":"90.00","can_pass":1,"is_developable":0,"color":"#7F989B","sort_order":16},
+    "legacy": null,
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"alpine_accentor_feather","name":"イワヒバリの羽"},
+        "rare": {"item_id":"stoat_winter_fur","name":"オコジョの冬毛"},
+        "super_rare": {"item_id":"ptarmigan_feather","name":"ライチョウの白羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"dwarf_pine_cone","name":"ハイマツの球果"},
+        "rare": {"item_id":"lingonberry","name":"コケモモ"},
+        "super_rare": {"item_id":"smoky_quartz_twin","name":"煙水晶の双晶"}
+      }
+    }
+  },
+  "port": {
+    "terrain": {"name":"港","movement_cost":"1.00","can_pass":1,"is_developable":1,"color":"#7FA9BC","sort_order":17},
+    "legacy": [{"name": "交易品", "rate": 0.3, "item_id": "trade_goods"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"horse_mackerel","name":"マアジ"},
+        "rare": {"item_id":"common_octopus","name":"マダコ"},
+        "super_rare": {"item_id":"spiny_lobster","name":"イセエビ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"hemp_mooring_rope","name":"麻の係留ロープ"},
+        "rare": {"item_id":"blue_glass_float","name":"青いガラス浮き"},
+        "super_rare": {"item_id":"brass_sextant","name":"真鍮の六分儀"}
+      }
+    }
+  },
+  "mine": {
+    "terrain": {"name":"鉱山","movement_cost":"2.00","can_pass":1,"is_developable":1,"color":"#AA9988","sort_order":18},
+    "legacy": [{"name": "鉄鉱石", "rate": 0.7, "item_id": "iron_ore"}, {"name": "石炭", "rate": 0.5, "item_id": "coal"}, {"name": "砂金", "rate": 0.05, "item_id": "gold_nugget"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"camel_cricket","name":"カマドウマ"},
+        "rare": {"item_id":"horseshoe_bat_fur","name":"キクガシラコウモリの毛束"},
+        "super_rare": {"item_id":"crystal_moth_wing","name":"水晶蛾の翅"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"iron_ore","name":"鉄鉱石"},
+        "rare": {"item_id":"pyrite_cube","name":"黄鉄鉱の立方結晶"},
+        "super_rare": {"item_id":"gold_nugget","name":"砂金"}
+      }
+    }
+  },
+  "shallow_sea": {
+    "terrain": {"name":"浅瀬","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#91CCE8","sort_order":19},
+    "legacy": null,
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"manila_clam","name":"アサリ"},
+        "rare": {"item_id":"tiger_prawn","name":"クルマエビ"},
+        "super_rare": {"item_id":"akoya_pearl","name":"アコヤ真珠"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"sea_lettuce","name":"アオサ"},
+        "rare": {"item_id":"hijiki","name":"ヒジキ"},
+        "super_rare": {"item_id":"star_sand","name":"星砂"}
+      }
+    }
+  },
+  "sea": {
+    "terrain": {"name":"海","movement_cost":"5.00","can_pass":1,"is_developable":0,"color":"#62A6D4","sort_order":20},
+    "legacy": [{"name": "魚介類", "rate": 0.8, "item_id": "sea_fish"}, {"name": "海水", "rate": 1, "item_id": "sea_water"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"sardine","name":"マイワシ"},
+        "rare": {"item_id":"red_seabream","name":"マダイ"},
+        "super_rare": {"item_id":"bluefin_tuna","name":"クロマグロ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"ma_kombu","name":"マコンブ"},
+        "rare": {"item_id":"sargassum","name":"アカモク"},
+        "super_rare": {"item_id":"ambergris","name":"竜涎香"}
+      }
+    }
+  },
+  "deepsea": {
+    "terrain": {"name":"深海","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#4D78AC","sort_order":21},
+    "legacy": null,
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"lanternfish","name":"ハダカイワシ"},
+        "rare": {"item_id":"alfonsino","name":"キンメダイ"},
+        "super_rare": {"item_id":"giant_squid_beak","name":"ダイオウイカのくちばし"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"manganese_nodule","name":"マンガン団塊"},
+        "rare": {"item_id":"seafloor_black_ore","name":"海底の黒鉱"},
+        "super_rare": {"item_id":"vent_chalcopyrite","name":"黒煙突の黄銅鉱"}
+      }
+    }
+  },
+  "industrial": {
+    "terrain": {"name":"工業地帯","movement_cost":"1.20","can_pass":1,"is_developable":1,"color":"#AFA19B","sort_order":22},
+    "legacy": [{"name": "プラスチック", "rate": 0.7, "item_id": "plastic"}, {"name": "化学薬品", "rate": 0.4, "item_id": "chemical"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"pill_bug","name":"オカダンゴムシ"},
+        "rare": {"item_id":"wagtail_feather","name":"ハクセキレイの羽"},
+        "super_rare": {"item_id":"soot_gear_moth","name":"煤色の歯車蛾"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"copper_wire_coil","name":"銅線の束"},
+        "rare": {"item_id":"brass_gear","name":"真鍮の歯車"},
+        "super_rare": {"item_id":"ruby_bearing","name":"人工ルビーの軸受"}
+      }
+    }
+  },
+  "university": {
+    "terrain": {"name":"大学・研究所","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#B1AED1","sort_order":23},
+    "legacy": [{"name": "研究論文", "rate": 0.5, "item_id": "research_paper"}, {"name": "精密実験器具", "rate": 0.3, "item_id": "lab_equipment"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"fruit_fly","name":"ショウジョウバエ"},
+        "rare": {"item_id":"stick_insect","name":"ナナフシ"},
+        "super_rare": {"item_id":"morpho_wing","name":"モルフォ蝶の翅"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"microscope_slide","name":"スライドガラス"},
+        "rare": {"item_id":"quartz_prism","name":"石英プリズム"},
+        "super_rare": {"item_id":"meteorite_sample","name":"隕鉄の標本"}
+      }
+    }
+  },
+  "hospital": {
+    "terrain": {"name":"病院","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#B7D0C4","sort_order":24},
+    "legacy": [{"name": "救急箱", "rate": 0.6, "item_id": "first_aid_kit"}, {"name": "抗生物質", "rate": 0.3, "item_id": "medicine"}, {"name": "医療用注射器", "rate": 0.2, "item_id": "syringe"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"cabbage_white","name":"モンシロチョウ"},
+        "rare": {"item_id":"white_eye_feather","name":"メジロの羽"},
+        "super_rare": {"item_id":"moonlamp_cocoon","name":"月灯蛾の繭"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"field_mint","name":"薬草園のハッカ"},
+        "rare": {"item_id":"chamomile_blossom","name":"カモミールの花"},
+        "super_rare": {"item_id":"ginseng_root","name":"薬草園の朝鮮人参"}
+      }
+    }
+  },
+  "station": {
+    "terrain": {"name":"ターミナル駅","movement_cost":"0.50","can_pass":1,"is_developable":1,"color":"#E8AC79","sort_order":25},
+    "legacy": [{"name": "切符の切れ端", "rate": 0.3, "item_id": "ticket"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"starling_feather","name":"ムクドリの羽"},
+        "rare": {"item_id":"pied_wagtail_tail","name":"セグロセキレイの尾羽"},
+        "super_rare": {"item_id":"silver_watch_cricket","name":"銀時計コオロギ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"ticket","name":"硬券の入場券"},
+        "rare": {"item_id":"brass_ticket_punch","name":"真鍮の改札鋏"},
+        "super_rare": {"item_id":"enamel_station_sign","name":"琺瑯の駅名板"}
+      }
+    }
+  },
+  "wetland": {
+    "terrain": {"name":"湿地","movement_cost":"2.50","can_pass":1,"is_developable":1,"color":"#8DBEA8","sort_order":26},
+    "legacy": [{"name": "粘土", "rate": 0.7, "item_id": "clay"}, {"name": "希少植物", "rate": 0.2, "item_id": "rare_herb"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"water_strider","name":"アメンボ"},
+        "rare": {"item_id":"diving_beetle","name":"ゲンゴロウ"},
+        "super_rare": {"item_id":"diving_bell_spider","name":"ミズグモ"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"cattail_head","name":"ガマの穂"},
+        "rare": {"item_id":"watershield_bud","name":"ジュンサイの若芽"},
+        "super_rare": {"item_id":"cloudberry","name":"ホロムイイチゴ"}
+      }
+    }
+  },
+  "stadium": {
+    "terrain": {"name":"スタジアム","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#92A4D2","sort_order":27},
+    "legacy": [{"name": "応援メガホン", "rate": 0.5, "item_id": "cheer_goods"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"field_cricket","name":"エンマコオロギ"},
+        "rare": {"item_id":"mole_cricket","name":"ケラ"},
+        "super_rare": {"item_id":"turf_crown_katydid","name":"芝冠のキリギリス"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"cheer_goods","name":"紙の応援メガホン"},
+        "rare": {"item_id":"commemorative_ball","name":"革巻きの記念球"},
+        "super_rare": {"item_id":"championship_medal","name":"金メッキの優勝メダル"}
+      }
+    }
+  },
+  "airport": {
+    "terrain": {"name":"空港","movement_cost":"0.30","can_pass":1,"is_developable":0,"color":"#8EC0D2","sort_order":28},
+    "legacy": [{"name": "航空燃料", "rate": 0.2, "item_id": "jet_fuel"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"skylark_feather","name":"ヒバリの羽"},
+        "rare": {"item_id":"pipit_tail","name":"タヒバリの尾羽"},
+        "super_rare": {"item_id":"silverwing_dragonfly_wing","name":"銀翼トンボの翅"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"boarding_stub","name":"搭乗半券"},
+        "rare": {"item_id":"airport_pin","name":"空港記念ピン"},
+        "super_rare": {"item_id":"silver_biplane_model","name":"銀製の複葉機模型"}
+      }
+    }
+  },
+  "ruin": {
+    "terrain": {"name":"遺跡","movement_cost":"1.50","can_pass":1,"is_developable":0,"color":"#C8AE91","sort_order":29},
+    "legacy": [{"name": "古代の遺物", "rate": 0.3, "item_id": "ancient_relic"}, {"name": "土偶", "rate": 0.2, "item_id": "clay_doll"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"house_gecko","name":"ニホンヤモリ"},
+        "rare": {"item_id":"rat_snake_shed","name":"アオダイショウの抜け殻"},
+        "super_rare": {"item_id":"ancient_scarab_wing","name":"古代コガネの金翅"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"jomon_potsherd","name":"縄文土器の欠片"},
+        "rare": {"item_id":"obsidian_arrowhead","name":"黒曜石の鏃"},
+        "super_rare": {"item_id":"clay_doll","name":"遮光器土偶"}
+      }
+    }
+  },
+  "bridge": {
+    "terrain": {"name":"橋","movement_cost":"1.00","can_pass":1,"is_developable":0,"color":"#C4ADCF","sort_order":30},
+    "legacy": null,
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"gull_feather","name":"ユリカモメの羽"},
+        "rare": {"item_id":"mitten_crab","name":"モクズガニ"},
+        "super_rare": {"item_id":"osprey_tail","name":"ミサゴの尾羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"bridge_rivet","name":"橋桁の鉄鋲"},
+        "rare": {"item_id":"zelkova_driftwood","name":"欅の流木"},
+        "super_rare": {"item_id":"bronze_bridge_finial","name":"青銅の擬宝珠"}
+      }
+    }
+  },
+  "dam": {
+    "terrain": {"name":"ダム","movement_cost":"1.50","can_pass":1,"is_developable":1,"color":"#78B4C5","sort_order":31},
+    "legacy": [{"name": "蓄電バッテリー", "rate": 0.6, "item_id": "electric_power"}, {"name": "ダムカード", "rate": 0.3, "item_id": "dam_card"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"pond_smelt","name":"ワカサギ"},
+        "rare": {"item_id":"rainbow_trout","name":"ニジマス"},
+        "super_rare": {"item_id":"cherry_salmon","name":"サクラマス"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"dam_card","name":"ダムカード"},
+        "rare": {"item_id":"black_mica","name":"黒雲母片"},
+        "super_rare": {"item_id":"reservoir_petrified_wood","name":"水没林の珪化木"}
+      }
+    }
+  },
+  "castle": {
+    "terrain": {"name":"城","movement_cost":"1.20","can_pass":1,"is_developable":1,"color":"#B58CD1","sort_order":32},
+    "legacy": [{"name": "名将の具足", "rate": 0.2, "item_id": "warrior_spirit"}, {"name": "古地図", "rate": 0.4, "item_id": "old_map"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"spot_billed_duck_feather","name":"カルガモの羽"},
+        "rare": {"item_id":"moat_catfish","name":"堀のナマズ"},
+        "super_rare": {"item_id":"golden_shachi_carp_scale","name":"金鯱コイの鱗"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"paulownia_pod","name":"桐の実"},
+        "rare": {"item_id":"crest_roof_tile","name":"家紋入りの軒丸瓦"},
+        "super_rare": {"item_id":"gilded_ogre_tile","name":"金箔押しの鬼瓦"}
+      }
+    }
+  },
+  "base": {
+    "terrain": {"name":"駐屯地・基地","movement_cost":"1.50","can_pass":1,"is_developable":0,"color":"#BBA17A","sort_order":33},
+    "legacy": [{"name": "レーション", "rate": 0.4, "item_id": "military_ration"}, {"name": "装甲スクラップ", "rate": 0.3, "item_id": "scrap_parts"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"shrub_locust","name":"ツチイナゴ"},
+        "rare": {"item_id":"buzzard_feather","name":"ノスリの羽"},
+        "super_rare": {"item_id":"camo_darner_wing","name":"迷彩ヤンマの翅"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"hardtack","name":"乾パン"},
+        "rare": {"item_id":"aluminum_mess_tin","name":"アルミの飯盒"},
+        "super_rare": {"item_id":"brass_compass","name":"真鍮の方位磁針"}
+      }
+    }
+  },
+  "desert": {
+    "terrain": {"name":"砂漠","movement_cost":"2.00","can_pass":1,"is_developable":1,"color":"#E8CC9A","sort_order":34},
+    "legacy": [{"name": "珪砂", "rate": 0.8, "item_id": "silica_sand"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"desert_locust","name":"サバクトビバッタ"},
+        "rare": {"item_id":"scorpion_molt","name":"サソリの抜け殻"},
+        "super_rare": {"item_id":"fennec_ear_fur","name":"フェネックの耳毛"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"date_fruit","name":"ナツメヤシの実"},
+        "rare": {"item_id":"gypsum_rose","name":"砂漠のバラ石膏"},
+        "super_rare": {"item_id":"libyan_glass","name":"リビアングラス"}
+      }
+    }
+  },
+  "abandoned": {
+    "terrain": {"name":"廃村","movement_cost":"1.50","can_pass":1,"is_developable":1,"color":"#BBA7A0","sort_order":35},
+    "legacy": [{"name": "くず鉄", "rate": 0.8, "item_id": "scrap_iron"}, {"name": "壊れた電子基板", "rate": 0.4, "item_id": "electronic_parts"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"roof_rat_fur","name":"クマネズミの毛束"},
+        "rare": {"item_id":"palm_civet_fur","name":"ハクビシンの尾毛"},
+        "super_rare": {"item_id":"atlas_moth_cocoon","name":"ヨナグニサンの繭"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"rusty_iron_nail","name":"錆びた鉄釘"},
+        "rare": {"item_id":"indigo_hand_towel","name":"藍染めの手ぬぐい"},
+        "super_rare": {"item_id":"clock_spring_barrel","name":"振り子時計の香箱"}
+      }
+    }
+  },
+  "service-area": {
+    "terrain": {"name":"サービスエリア","movement_cost":"0.80","can_pass":1,"is_developable":0,"color":"#C9B5A0","sort_order":36},
+    "legacy": [{"name": "名産品", "rate": 0.5, "item_id": "souvenir"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"swallow_down","name":"ツバメの羽毛"},
+        "rare": {"item_id":"red_rumped_swallow_tail","name":"コシアカツバメの尾羽"},
+        "super_rare": {"item_id":"starspot_silkmoth_cocoon","name":"星紋ヤママユの繭"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"roasted_chestnut","name":"焼き栗"},
+        "rare": {"item_id":"candied_yuzu","name":"柚子の砂糖漬け"},
+        "super_rare": {"item_id":"cherry_bark_tea_caddy","name":"桜皮細工の茶筒"}
+      }
+    }
+  },
+  "valley": {
+    "terrain": {"name":"渓谷","movement_cost":"1.00","can_pass":1,"is_developable":1,"color":"#DCB58C","sort_order":37},
+    "legacy": [{"name": "山野草", "rate": 0.5, "item_id": "wildflowers"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"stonefly","name":"カワゲラ"},
+        "rare": {"item_id":"char","name":"イワナ"},
+        "super_rare": {"item_id":"blue_flycatcher_feather","name":"オオルリの青羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"butterbur_bud","name":"フキノトウ"},
+        "rare": {"item_id":"stream_wasabi","name":"沢わさびの根茎"},
+        "super_rare": {"item_id":"stream_garnet","name":"渓流のザクロ石"}
+      }
+    }
+  },
+  "snowfield": {
+    "terrain": {"name":"雪原","movement_cost":"1.30","can_pass":1,"is_developable":1,"color":"#E2F1F0","sort_order":38},
+    "legacy": [{"name": "氷", "rate": 0.7, "item_id": "ice"}, {"name": "白うさぎ", "rate": 0.2, "item_id": "white_rabbit"}],
+    "harvest": {
+      "hunter": {
+        "normal": {"item_id":"snow_aphid","name":"ユキムシ"},
+        "rare": {"item_id":"white_rabbit","name":"白うさぎ"},
+        "super_rare": {"item_id":"snowy_owl_feather","name":"シロフクロウの風切羽"}
+      },
+      "gatherer": {
+        "normal": {"item_id":"snow_crystal","name":"新雪の結晶"},
+        "rare": {"item_id":"frozen_rowanberry","name":"凍ったナナカマドの実"},
+        "super_rare": {"item_id":"glacier_blue_ice","name":"氷河の青氷"}
+      }
+    }
+  }
+}

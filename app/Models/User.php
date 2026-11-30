@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * @property int $id
@@ -123,6 +124,19 @@ class User extends Authenticatable
     public function characters(): HasMany
     {
         return $this->hasMany(Character::class);
+    }
+
+    /** 倉庫にある品目と個数。妖精の装備枠に移した品は含まない。 */
+    public function inventoryItems(): BelongsToMany
+    {
+        return $this->belongsToMany(Item::class, 'user_items')
+            ->using(UserItem::class)->withPivot('quantity');
+    }
+
+    /** 倉庫の上限に加算する、確定済みの増枠履歴。 */
+    public function inventoryExpansions(): HasMany
+    {
+        return $this->hasMany(UserInventoryExpansion::class);
     }
 
     public function user_social_accounts()

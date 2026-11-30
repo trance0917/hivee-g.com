@@ -147,7 +147,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 ### DBとの関係
 
 - `terrains` が地形コード・色・移動コスト等を保持。
-- 地形別の収穫品は既存のJSON列 `terrains.default_resources` を使う。新形式では系統（`hunter`、`gatherer`）とレアリティ（`normal`、`rare`、`super_rare`）をキーにし、各枠に `item_id` と `name` を保存する。提供CSVの旧形式は品目ごとの `rate` を持つ配列で、一部の地形は空欄。新形式への[更新SQL](terrain_resources_proposal.sql)を用意した。
+- 地形別の収穫品は `Terrain::harvestSlots()` から品目を参照する。マイグレーションは旧JSONの全件移行後に `terrains.default_resources` を削除する。[登録・移行ルール](INVENTORY.md)
 - `villages` がH3の `hex_id`、緯度経度、地形コード、精霊樹の `level` と累計 `exp` を保持する。
 - `village_neighbors` がセル間の隣接ペアを保持。
 - `VillageController::getRegistedVillages()` が登録済みマスを描画用JSONに整形して返す。
@@ -221,7 +221,7 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 - `characters`: `id`（内部ID）、`user_id`、`slot`（ユーザー×枠にunique）、`specialty`、`village_id`（妖精の**滞在村**）。今回の差分migrationで旧 `text_id` を削除する。`village_id` の列名・FK・現行のNULL可否は維持し、DBコメントを「滞在村」に変更する。
 - `users`: **今回追加 `village_id`（nullable、villages参照）**。`users.text_id` は既存の公開IDでDMの宛先となる。旧 `active_character_id` は今回の差分migrationでFKごと削除する。
 - `villages`: `hex_id` unique、`terrain_code`、座標、精霊樹の現在レベル `level` と累計経験値 `exp`、都道府県ID。
-- `terrains`: `code`主キー、`movement_cost`、`can_pass`、`is_developable`、`default_resources` 等。
+- `terrains` は地形コード、移動コスト、通過・入村フラグなどを持つ。`terrain_harvest_items` が系統・レアリティ別に `items` を参照する。
 - `chat_messages`: `user_id`、`recipient_user_id`、`type`、`target_id`、`origin_h3`、本文、削除日時、`sender_user_text_id`、`recipient_user_text_id`。今回、旧 `character_id` / `recipient_character_id` / `sender_character_text_id` / `recipient_character_text_id` を関連FKごと削除する。
 - `chat_bans`: ユーザー・理由・期限。
 
@@ -263,7 +263,7 @@ vite.config.js                          # Vite / alias @ / TLS等
 
 - キャラクターの枠課金・決済、体力・移動距離の消費式
 - 経路探索、行軍値・開拓度の算定／永続化
-- アイテム獲得・在庫、レア抽選、共同収集（キャラクター別インベントリ・**ユーザー所有の個数制倉庫（初期200個）**を含む）
+- アイテム獲得・在庫操作APIと画面、レア抽選、共同収集。品目・在庫・装備のテーブルはマイグレーションを追加済み。
 - ユーザー所属村の変更、妖精の派遣・帰還・荷物回収、手動奉納、精霊樹の成長
 - 通貨、アイテム取引、サブスク制限
 - 祭り・討伐・財宝・装備・お守り
@@ -277,8 +277,8 @@ vite.config.js                          # Vite / alias @ / TLS等
 
 - **ユーザーの所属村:** `users.village_id`。`villages.id` に外部キー。既存レコードはNULLで開始し、ユーザーの意思確認なしの自動割当はしない。
 - **妖精の滞在村:** `characters.village_id` を既存名のまま使用（列コメントのみ「滞在村」に更新）。移動管理は未完成。`Character::stayVillage()` relationを追加。既に適用された2026-11-05の作成migrationは書き換えない。
-- **収穫品:** 妖精別の重量制在庫と、**ユーザー所有の個数制倉庫（初期200個）**はゲーム方針として確定。妖精帰還後の回収先はユーザー倉庫。妖精在庫・ユーザー倉庫・回収・寄与ポイントはいずれも**未実装**。倉庫の具体的なDB/API/スタック上限は未決定。
-- **倉庫と村移籍:** 倉庫は`Village`ではなく**`User`に所有権が紐づく**。ユーザーが所属村を変更しても倉庫在庫は同じユーザーに残り、村別在庫の移し替え・在庫消失・自動奉納は起こさない。DB設計では村IDを倉庫の所有者識別子に使わず、ユーザーIDに関連付ける（具体的なテーブル名は未決定）。
+- **収穫品**は妖精の `character_items` に保管し、所属村への帰還後に `user_items` へ回収する設計。倉庫は初期200個、妖精のカバンは重量制。回収・奉納処理は未実装。
+- **倉庫と村移籍**　`user_items.user_id` が倉庫の所有者を示す。所属村が変わっても同じユーザーの在庫を参照する。
 - **回収:** 妖精がユーザー所属村へ帰還したことと妖精の所有者をサーバー側で確認し、妖精カバンの減算とユーザー倉庫の加算を一貫した取引として処理する。手動回収／自動回収、移籍中の扱いは未決定。
 - **奉納:** ユーザー**倉庫**から現在のユーザー所属村へだけ手動で行う。導入時は倉庫所有・在庫・所属村・量・評価期間を検証し、倉庫在庫減算と村への寄与を同一DBトランザクション等で安全に扱う。
 - **有償廃棄:** 遠征先での廃棄権を購入可能にする方針。具体的な課金／権限／ログ／返金処理は未定。
