@@ -7,6 +7,7 @@ import ScreenLoading from '@/components/ApiLoading';
 import { useInitialDataStore, useUser } from '@/stores/useInitialDataStore';
 import ProfileSetup from '@/pages/profile/Setup';
 import ChatTest from './ChatTest';
+import { installSoundEffects } from '@/audio/soundEffects';
 
 type BootStatus = 'loading' | 'ready' | 'error';
 
@@ -17,6 +18,8 @@ export default function App() {
     const [status, setStatus] = useState<BootStatus>('loading');
     const [showSplash, setShowSplash] = useState(true);
     const [retryCount, setRetryCount] = useState(0);
+
+    useEffect(installSoundEffects, []);
 
     useEffect(() => {
         let cancelled = false;

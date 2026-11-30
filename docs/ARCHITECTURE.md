@@ -96,6 +96,13 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 妖精作成画面には外枠やロゴを置かず、見出しを上部、選択した系統の説明、名前欄、確定ボタンを紋章の下に置く。素材は `public/assets/images/characters/` の `select-hunter.png`・`select-gatherer.png`（立ち絵）と `select-emblem-hunter.png`・`select-emblem-gatherer.png`（選択用の紋章）。中央の紋章はラジオボタンとして操作でき、対応する立ち絵と選択状態を共有する。[専用CSS](../resources/js/pages/world/components/panels/CharacterCreationModal.css) が未選択時の彩度30%、選択時の発色、名前欄、狭い画面での配置を担当する。表示時のフェードは600msで、端末の「動きを減らす」設定時は省略する。
 
+### シーンのBGMとクリック効果音
+
+- ワールド画面は `useSceneBgm('bgm-2')` でBGMをループ再生する。シーンを管理するコンポーネントでこのフックに渡す曲名を変えると切り替わり、`null` または画面離脱で停止する。自動再生が制限されたときは次のクリック・キー操作で開始する。[BGMの登録・再生処理](../resources/js/audio/useSceneBgm.ts)
+- BGMは `public/assets/sound/bgm/{曲名}.mp3` に置く。`bgm-1` から `bgm-5` を指定でき、再生する曲だけを取得する。現在音源があるのは `bgm-1` と `bgm-2`。
+- 効果音は `public/assets/sound/effect/` にMP3を置き、ファイル名から拡張子を除いた名前を `effectNames` に追加する。ゲーム起動時に登録音を読み込み・デコードし、例えば `<button sound-effect="click-1">` のクリックで再生する。同じ音の再生中は連打を無視する。[効果音の登録・再生処理](../resources/js/audio/soundEffects.ts)
+- BottomPanelの開閉・拡大縮小は `click-1`。地図のH3セルは個別のHTML要素を持たないため、MapLibreがマスのクリックを判定したときに `playSoundEffect('click-2')` を呼ぶ。
+
 ### API通信中の表示
 
 Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み、[useApiLoading.ts](../resources/js/stores/useApiLoading.ts) が表示先ごとの通信件数を管理する。同じ表示先で並行した通信がある間はスピナーを保ち、エラーやキャンセルでも終了した通信の分だけ件数を戻す。

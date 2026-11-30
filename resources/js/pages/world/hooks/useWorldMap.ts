@@ -4,6 +4,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 maplibregl.setWorkerUrl(workerUrl);
 import { isValidCell, latLngToCell } from 'h3-js';
+import { playSoundEffect } from '@/audio/soundEffects';
 import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { useWorldMapController } from '@/pages/world/context/WorldMapContext';
 import { useWorldStore } from '@/pages/world/stores/useWorldStore';
@@ -54,6 +55,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
 
     // 地図を作り直さず、クリック時点の最新の入村状態に従って振り分ける。
     const handleHexClick = useEffectEvent((hex: string) => {
+        void playSoundEffect('click-2');
         if (onVillagePick) {
             onVillagePick(hex);
             return;

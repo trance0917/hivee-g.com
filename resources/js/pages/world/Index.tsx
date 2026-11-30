@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useSceneBgm } from '@/audio/useSceneBgm';
 import CharacterCreationModal from '@/pages/world/components/panels/CharacterCreationModal';
 import { useUser } from '@/stores/useInitialDataStore';
 import VillageSelectionPanel from './components/panels/VillageSelectionPanel';
@@ -16,6 +17,7 @@ import {MAP_STYLE_URL} from "@/pages/world/map/config";
 
 /** 画面構成のみ。マップとUIの実装詳細をここに増やさない。 */
 export default function Index() {
+    useSceneBgm('bgm-2');
     const navigate = useNavigate();
     const user = useUser();
     const needsVillage = user != null && user.village_id == null;

@@ -70,12 +70,12 @@ export default function BottomPanel() {
                     : 'bottom-[0px] right-[5px]'
             }`}>
                 {isOpen && (
-                    <button type="button" className={`pointer-events-auto ${panelControlClass}`} aria-controls={panelId}
+                    <button type="button" sound-effect="click-1" className={`pointer-events-auto ${panelControlClass}`} aria-controls={panelId}
                         onClick={() => setIsExpanded((expanded) => !expanded)}>
                         {isExpanded ? '－' : '＋'}
                     </button>
                 )}
-                <button type="button" className={`pointer-events-auto ${panelControlClass} ${
+                <button type="button" sound-effect="click-1" className={`pointer-events-auto ${panelControlClass} ${
                     isOpen
                         ? ''
                         : 'pt-[5px] pb-[7px]'
