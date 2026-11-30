@@ -17,12 +17,16 @@ use Intervention\Image\Format;
 class UserService{
     public static function createAccount($social_user): User
     {
-        $user = User::create([
-            'name' => $social_user->name,
-            'email' => $social_user->email,
-            'email_verified_at' => now(),
+        // 表示名と公開IDは本人が設定する。SNSがアドレスを返さない場合はNOT NULL列に空文字を保存する。
+        $user = new User([
+            'name' => '',
+            'email' => $social_user->email ?? '',
             'password' => bcrypt(Str::random(16)), // 必要ならダミーパスワード
         ]);
+        $user->forceFill([
+            'text_id' => null,
+            'email_verified_at' => $social_user->email ? now() : null,
+        ])->save();
 
         //新規ユーザーに通知
         Notification::create([

@@ -9,8 +9,12 @@ use App\Models\Village;
 use App\Services\ExperienceService;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Socialite\Contracts\Provider;
+use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\User as SocialUser;
 use Tests\TestCase;
 
 class CreateCharacterTest extends TestCase
@@ -22,7 +26,12 @@ class CreateCharacterTest extends TestCase
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('name');
-            $table->string('text_id');
+            $table->string('text_id')->nullable()->unique();
+            $table->string('email')->default('');
+            $table->string('password')->default('');
+            $table->string('api_token')->nullable()->unique();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->rememberToken();
             $table->unsignedBigInteger('village_id')->nullable();
             $table->string('avatar')->nullable();
             $table->softDeletes();
@@ -81,6 +90,78 @@ class CreateCharacterTest extends TestCase
             $table->timestamps();
             $table->unique(['user_id', 'slot']);
         });
+    }
+
+    public function test_first_social_login_requires_profile_setup_and_can_resume_before_joining(): void
+    {
+        (require database_path('migrations/2026_10_13_231000_create_user_social_accounts_table.php'))->up();
+        (require database_path('migrations/2026_10_13_233548_create_notifications_table.php'))->up();
+        Mail::fake();
+        $provider = \Mockery::mock(Provider::class);
+        $provider->shouldReceive('user')->andReturn((new SocialUser)->map([
+            'id' => 'new-social-account',
+            'name' => 'SNS側の名前',
+            'email' => null,
+            'avatar' => null,
+        ]));
+        Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+
+        $this->get('/login/google/callback')->assertRedirect('/profile/setup');
+        $user = User::firstOrFail();
+        $this->assertSame('', $user->name);
+        $this->assertNull($user->text_id);
+        $this->get('/logout')->assertRedirect('/');
+        $this->get('/login/google/callback')->assertRedirect('/profile/setup');
+        $this->assertDatabaseCount('users', 1);
+
+        $this->getJson('/api/initial-data')->assertJsonPath('user.profile_setup_required', true);
+        $this->postJson('/api/villages/882e60eaa1fffff/join')->assertConflict();
+        $this->postJson('/api/characters', ['name' => '妖精', 'specialty' => 1])->assertConflict();
+        $this->postJson('/api/chat/send', ['message' => '** こんにちは'])->assertConflict();
+        $this->postJson('/api/profile/setup', ['name' => '花子', 'text_id' => 'HaNa-Ko_1'])
+            ->assertOk()->assertJsonPath('user.name', '花子')->assertJsonPath('user.text_id', 'hana-ko_1')
+            ->assertJsonPath('user.profile_setup_required', false);
+        $this->postJson('/api/profile/setup', ['name' => '別名', 'text_id' => 'another_id'])
+            ->assertOk()->assertJsonPath('user.text_id', 'hana-ko_1')->assertJsonPath('user.name', '花子');
+
+        // 同じアプリで連続リクエストを実行するテストでは、APIが選んだ認証ガードを戻す。
+        auth()->shouldUse('web');
+        $this->get('/logout')->assertRedirect('/');
+        auth()->forgetGuards();
+        $this->get('/login/google/callback')->assertRedirect('/world');
+        $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+    }
+
+    public function test_existing_accounts_keep_their_profile_and_public_ids_are_case_insensitive(): void
+    {
+        (require database_path('migrations/2026_10_13_231000_create_user_social_accounts_table.php'))->up();
+        $existing = User::create(['name' => '既存ユーザー', 'email' => 'existing@example.test']);
+        $existing->forceFill(['text_id' => 'Existing_ID'])->save();
+        $provider = \Mockery::mock(Provider::class);
+        $provider->shouldReceive('user')->andReturn((new SocialUser)->map([
+            'id' => 'new-link',
+            'name' => '置き換えないSNS名',
+            'email' => $existing->email,
+            'avatar' => null,
+        ]));
+        Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+
+        $this->get('/login/google/callback')->assertRedirect('/world');
+        $this->assertAuthenticatedAs($existing);
+        $this->getJson('/api/initial-data')->assertJsonPath('user.name', '既存ユーザー')
+            ->assertJsonPath('user.text_id', 'Existing_ID')->assertJsonPath('user.profile_setup_required', false);
+        $this->assertDatabaseCount('users', 1);
+
+        $pending = (new User(['name' => '']))->forceFill(['text_id' => null]);
+        $pending->save();
+        $this->actingAs($pending);
+        $this->getJson('/api/profile/setup/text-id?text_id=EXISTING_id')->assertJsonPath('available', false);
+        $this->getJson('/api/profile/setup/text-id?text_id=New-ID_1')->assertJsonPath('available', true);
+        $this->postJson('/api/profile/setup', ['name' => '同じ名前も使用可', 'text_id' => 'existing_ID'])
+            ->assertUnprocessable()->assertJsonValidationErrors('text_id');
+        $this->postJson('/api/profile/setup', ['name' => '１２３', 'text_id' => '新しいID'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['name', 'text_id']);
+        $this->assertTrue($pending->fresh()->requiresProfileSetup());
     }
 
     public function test_creation_returns_initial_data_and_retry_keeps_one_character(): void

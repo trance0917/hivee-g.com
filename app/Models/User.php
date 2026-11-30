@@ -7,6 +7,8 @@ use App\Models\Traits\SelectAccessorTrait;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -80,11 +82,35 @@ class User extends Authenticatable
         parent::boot();
 
         static::creating(function ($user) {
+            // SNS登録ではNULLを明示し、本人が次の画面で公開IDを確定する。
+            if (array_key_exists('text_id', $user->getAttributes())) return;
+
             do {
                 $text_id = Str::random(2) . '-' . Str::random(4) . '-' . Str::random(4);
-            } while (self::where('text_id', $text_id)->exists());
+            } while (self::withTrashed()->matchingTextId($text_id)->exists());
             $user->text_id = $text_id;
         });
+    }
+
+    public function requiresProfileSetup(): bool
+    {
+        // 新規SNSアカウントは空の表示名とNULLの公開IDで作る。既存プロフィールは引き継ぐ。
+        return $this->name === '' && $this->text_id === null;
+    }
+
+    protected function profileSetupRequired(): Attribute
+    {
+        return Attribute::get(fn (): bool => $this->requiresProfileSetup());
+    }
+
+    public function scopeMatchingTextId(Builder $query, string $textId): Builder
+    {
+        // MySQL/MariaDBはtext_idの照合順序が大文字小文字を区別しないため、既存の索引を使う。
+        if (in_array($query->getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return $query->where('text_id', $textId);
+        }
+
+        return $query->whereRaw('LOWER(text_id) = ?', [strtolower($textId)]);
     }
 
     // ユーザーの所属村。妖精の滞在村とは別の概念。

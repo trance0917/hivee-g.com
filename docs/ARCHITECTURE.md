@@ -42,6 +42,8 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 ### 認証・初期データ
 
+ユーザーを削除すると、所有妖精・SNS連携・通知・対象ユーザーの茶禁に加え、本人が送信したチャットと本人宛てのDMも外部キーで連動削除する。他ユーザーの茶禁に管理者として記録されている場合は管理者IDをNULLにする。チャットの外部キーは `2026_11_29_000002_cascade_user_deletion_to_chat_messages` を適用すると切り替わる。
+
 #### 管理用の設定画面
 
 `/settings` はゲームSPAから独立したBladeの設定トップ。村の登録・削除は `/settings/villages` で行い、従来案の `/settings/map-setting` はそこへ転送する。地図エディターは `setting.hivee-g.com` の `MapSample2.tsx` を移植し、専用のReactエントリーポイントから起動する。
@@ -55,6 +57,12 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 - `resources/js/stores/useInitialDataStore.ts` の `fetchInitialData()` は初回取得を担当する。同時に呼ばれても進行中のリクエストを共有する。`setInitialData(data)` は取得済みの応答を受け取り、全体の `initData` と画面が読む `user`・`characters` を一度に更新する。入村・妖精作成でも同じ関数を使うため、保存成功後に初期データをGETし直す必要はない。
 - `resources/js/App.tsx`: 初期データ取得完了まで画面遷移先の描画を待ち、スプラッシュを表示。
 
+#### 初回プロフィール設定
+
+- 初めてSNSで作成するユーザーは空の `users.name` とNULLの `users.text_id` で保存し、`/profile/setup` に進む。両方が未設定なら次回ログインでも設定画面から再開する。既存アカウントへのSNS追加連携時は既存の表示名と公開IDを使う。
+- 表示名は妖精と共通の `DisplayName` で検証する。公開IDは半角英数字・ハイフン・アンダースコアで3〜16文字。入力中は `GET /api/profile/setup/text-id` で空き状況を確認し、保存時は `POST /api/profile/setup` が小文字にそろえて検証する。保存先の既存ユニーク制約で同時登録の重複も防ぐ。
+- 未完了の間は初期データの `user.profile_setup_required` が真になり、ゲーム画面はプロフィール設定に誘導する。入村・妖精作成・チャット送信APIでも完了を確認する。保存成功時は初期データ形式の応答をストアに反映して村選択へ進む。
+
 #### 精霊樹と妖精の経験値
 
 - 下部パネルは精霊樹のゲージを妖精より先に表示する。見出しの `user.village.display_name` は村選択画面と同じモデルのアクセサを使い、村名が未設定なら地形名を返す。
@@ -67,7 +75,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 ### 初回入村と妖精作成
 
-SNSログイン成功時、所属村が未設定なら `LoginController` が `/world` へ誘導する。所属済みなら通常のログイン後の遷移先を使う。ワールドを開いたときの表示は [ワールド画面](../resources/js/pages/world/Index.tsx) と [妖精作成モーダル](../resources/js/pages/world/components/panels/CharacterCreationModal.tsx) が初期データから決める。
+プロフィール設定が完了していて所属村が未設定なら、`/world` へ進む。所属済みなら通常のログイン後の遷移先を使う。ワールドを開いたときの表示は [ワールド画面](../resources/js/pages/world/Index.tsx) と [妖精作成モーダル](../resources/js/pages/world/components/panels/CharacterCreationModal.tsx) が初期データから決める。
 
 | ワールドを開いたユーザー | 表示 |
 |---|---|

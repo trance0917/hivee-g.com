@@ -60,15 +60,11 @@ final class LoginController extends Controller
                 if (!$user) { // ここで $user が未定義の場合の考慮修正
                     $user = UserService::createAccount($social_user);
 
-                    // メールアドレスがない場合（LINE等で未取得時）の処理
-                    if (!$social_user->email) {
-                        $user->email = null;
-                        $user->email_verified_at = null;
-                        $user->save();
-                    } else {
+                    // メールアドレスがない場合（LINE等で未取得時）は案内メールを送らない。
+                    if ($social_user->email) {
                         // メール送信
                         try {
-                            Mail::to($user->email, $user->name)->queue(new \App\Mails\LoginRegisterMail());
+                            Mail::to($user->email)->queue(new \App\Mails\LoginRegisterMail());
                         } catch (\Exception $e) {
                             Log::error($e);
                             report($e);
@@ -101,6 +97,12 @@ final class LoginController extends Controller
         Auth::login($user, true);
         $user->api_token = Str::random(60);
         $user->save();
+
+        // 別のセッションでログインし直しても、未完了ならプロフィール設定へ戻る。
+        if ($user->requiresProfileSetup()) {
+            $request->session()->forget('url.intended');
+            return redirect('/profile/setup')->with('is_first_time', $is_first_time);
+        }
 
         // 初回入村は地図から始める。認証前の戻り先はここで使い切る。
         if ($user->village_id === null) {

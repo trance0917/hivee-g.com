@@ -19,7 +19,8 @@ class InitialDataController extends Controller
             ->with(['village:id,hex_id,name,terrain_code,latitude,longitude,level,exp', 'village.terrain:code,name'])
             ->selectAccessor(['avatar_url'])
             ->find($request->user()?->id)
-            ?->makeHidden(['avatar']);
+            ?->makeHidden(['avatar'])
+            ->append('profile_setup_required');
 
         // 村選択と同じ表示名を返す。地形のリレーションはアクセサでの計算に使う。
         $user?->village?->append(['display_name', 'exp_progress_percent'])

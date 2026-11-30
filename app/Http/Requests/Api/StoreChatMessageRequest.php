@@ -61,7 +61,7 @@ class StoreChatMessageRequest extends FormRequest
                 } elseif (preg_match('/^@([A-Za-z0-9_-]{3,255})\s+(.+)$/us', $raw, $matches)) {
                     $type = ChatMessageType::Direct;
                     $body = trim($matches[2]);
-                    $recipient = User::query()->where('text_id', $matches[1])->first();
+                    $recipient = User::query()->matchingTextId($matches[1])->first();
 
                     if ($recipient === null) {
                         $validator->errors()->add('message', '宛先のユーザー公開IDが見つかりません。');

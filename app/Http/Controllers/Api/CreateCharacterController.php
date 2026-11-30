@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\CharacterSpecialty;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\DisplayName;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,16 +18,9 @@ class CreateCharacterController extends Controller
         // ブラウザを経由しない送信にも備え、名前と種類をサーバーで検証する。
         // 名前のunique制約は付けず、同名の妖精を許可する。
         $data = $request->validate([
-            // Unicodeの十進数字だけで構成された名前を拒否する（半角・全角の混在も対象）。
-            'name' => [
-                'bail', 'required', 'string', 'max:16', 'regex:/\A[\p{L}\p{Nd}]+\z/u', 'not_regex:/\A\p{Nd}+\z/u',
-            ],
+            'name' => DisplayName::rules(),
             'specialty' => ['required', Rule::enum(CharacterSpecialty::class)],
-        ], [
-            'name.required' => '名前を入力してください。',
-            'name.max' => '名前は16文字以内で入力してください。',
-            'name.regex' => '名前に記号・絵文字・空白は使用できません。',
-            'name.not_regex' => '数字だけの名前は使えません。',
+        ], DisplayName::messages() + [
             'specialty.required' => 'キャラクターを選択してください。',
             'specialty.enum' => 'キャラクターを選び直してください。',
         ]);

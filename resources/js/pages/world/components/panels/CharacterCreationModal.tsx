@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useInitialDataStore } from '@/stores/useInitialDataStore';
+import { displayNameError } from '@/validation/displayName';
 import './CharacterCreationModal.css';
 
 // idはサーバーのCharacterSpecialty（1=狩猟、2=採集）に対応する。
@@ -30,17 +31,10 @@ function CreationForm() {
     const [error, setError] = useState('');
     const setInitialData = useInitialDataStore((state) => state.setInitialData);
     // Unicodeコードポイント数で数える。サーバーでも16文字上限を検証する。
-    const length = Array.from(name).length;
     const trimmedName = name.trim();
-    let nameError = '';
-    if (length > 16) {
-        nameError = '名前は16文字以内で入力してください。';
-    } else if (/^\p{Nd}+$/u.test(trimmedName)) {
-        // 作成APIと同じく、全角を含む十進数字だけの名前を弾く。
-        nameError = '数字だけの名前は使えません。';
-    } else if (trimmedName && !/^[\p{L}\p{Nd}]+$/u.test(trimmedName)) {
-        nameError = '名前に記号・絵文字・空白は使用できません。';
-    }
+    const length = Array.from(trimmedName).length;
+    // 作成APIと同じく、全角を含む十進数字だけの名前を弾く。
+    const nameError = displayNameError(trimmedName);
     const canSubmit = !busy && specialty !== null && trimmedName !== '' && !nameError;
 
     useEffect(() => {

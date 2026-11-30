@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Routes, Route } from 'react-router-dom';
 import Index from '@/pages/Index';
 import WorldIndex from '@/pages/world/Index';
 import LoginModal from '@/components/LoginModal';
 import ScreenLoading from '@/components/ApiLoading';
-import { useInitialDataStore } from '@/stores/useInitialDataStore';
+import { useInitialDataStore, useUser } from '@/stores/useInitialDataStore';
+import ProfileSetup from '@/pages/profile/Setup';
 import ChatTest from './ChatTest';
 
 type BootStatus = 'loading' | 'ready' | 'error';
 
 export default function App() {
     const fetchInitialData = useInitialDataStore((state) => state.fetchInitialData);
+    const user = useUser();
+    const needsProfileSetup = user?.profile_setup_required === true;
     const [status, setStatus] = useState<BootStatus>('loading');
     const [showSplash, setShowSplash] = useState(true);
     const [retryCount, setRetryCount] = useState(0);
@@ -43,14 +46,19 @@ export default function App() {
             {status === 'ready' && (
                 <>
                     <Routes>
-                        <Route index element={<Index />} />
-                        {/* 別ページもここに追加するだけで共通の初期化処理が適用される */}
-                        <Route path="/world" element={<WorldIndex />} />
-                        <Route path="/test">
-                            <Route path="chat" element={<ChatTest/>}/>
+                        <Route path="/profile/setup" element={needsProfileSetup
+                            ? <ProfileSetup key={user.id} />
+                            : <Navigate replace to={!user ? '/?is_login=1' : user.village_id == null ? '/world' : '/'} />} />
+                        <Route element={needsProfileSetup ? <Navigate replace to="/profile/setup" /> : <Outlet />}>
+                            <Route index element={<Index />} />
+                            {/* 別ページもここに追加するだけで共通の初期化処理が適用される */}
+                            <Route path="/world" element={<WorldIndex />} />
+                            <Route path="/test">
+                                <Route path="chat" element={<ChatTest/>}/>
+                            </Route>
                         </Route>
                     </Routes>
-                    <LoginModal />
+                    {!needsProfileSetup && <LoginModal />}
                 </>
             )}
 
