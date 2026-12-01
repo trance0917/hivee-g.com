@@ -16,6 +16,7 @@ class ChatDisplayNameTest extends TestCase
         // テスト用SQLiteに、DMの送受信で使う列だけを用意する。
         DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, text_id TEXT, village_id INTEGER,
             created_at TEXT, updated_at TEXT, deleted_at TEXT)');
+        DB::statement('CREATE TABLE villages (id INTEGER PRIMARY KEY, hex_id TEXT UNIQUE)');
         DB::statement('CREATE TABLE chat_bans (user_id INTEGER, expires_at TEXT)');
         DB::statement('CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, type INTEGER, user_id INTEGER,
             sender_user_text_id TEXT, recipient_user_id INTEGER, recipient_user_text_id TEXT, target_id INTEGER,
@@ -125,5 +126,86 @@ class ChatDisplayNameTest extends TestCase
             $this->getJson('/api/chat/recipient?text_id='.urlencode($invalidId))->assertUnprocessable()
                 ->assertJsonValidationErrors('text_id');
         }
+    }
+
+    public function test_shouts_follow_the_current_cell_and_village_membership_for_delivery_and_history(): void
+    {
+        // 梅田の中心、周囲2・3・5・6ステップにある実在のH3セル。
+        DB::table('villages')->insert([
+            ['id' => 10, 'hex_id' => '882e6105edfffff'],
+            ['id' => 12, 'hex_id' => '882e610511fffff'],
+            ['id' => 13, 'hex_id' => '882e610519fffff'],
+            ['id' => 15, 'hex_id' => '882e61055bfffff'],
+            ['id' => 16, 'hex_id' => '882e610465fffff'],
+        ]);
+        $sender = User::create(['name' => '送信者']);
+        $sender->forceFill(['village_id' => 16])->save();
+        $guest = User::create(['name' => '村未登録']);
+
+        $this->actingAs($sender);
+        foreach ([['shout_3', 7, [10, 12]], ['shout_6', 8, [10, 12, 13, 15]]] as [$type, $code, $villages]) {
+            $response = $this->postJson('/api/chat/send', [
+                'type' => $type,
+                'message' => 'こんにちは',
+                'origin_h3' => '882e6105edfffff',
+                'target_id' => 16,
+            ])->assertCreated()->assertJsonPath('message.type', $code)
+                ->assertJsonMissingPath('message.origin_h3');
+            $id = $response->json('message.id');
+            $this->assertDatabaseHas('chat_messages', ['id' => $id, 'type' => $code,
+                'origin_h3' => '882e6105edfffff', 'target_id' => null]);
+            $expected = array_map(fn ($village) => 'private-chat.village.'.$village, $villages);
+            $expected[] = 'private-chat.user.'.$sender->id;
+            sort($expected);
+            Event::assertDispatched(ChatMessageEvent::class, function ($event) use ($id, $expected) {
+                $channels = array_column($event->broadcastOn(), 'name');
+                sort($channels);
+
+                return $event->broadcastWith()['id'] === $id && $channels === $expected
+                    && ! array_key_exists('origin_h3', $event->broadcastWith());
+            });
+        }
+
+        // 同じ投稿を村の数だけDBに複製しない。本人には常に自分の投稿を表示する。
+        $this->assertDatabaseCount('chat_messages', 2);
+        $this->getJson('/api/chat/messages')->assertOk()->assertJsonCount(2, 'messages');
+        foreach ([10 => [7, 8], 12 => [7, 8], 13 => [8], 15 => [8], 16 => []] as $village => $visible) {
+            $resident = User::create(['name' => '村人']);
+            $resident->forceFill(['village_id' => $village])->save();
+            $history = $this->actingAs($resident)->getJson('/api/chat/messages')->assertOk()->json('messages');
+            $this->assertSame($visible, array_column($history, 'type'));
+            foreach ($history as $message) {
+                $this->assertArrayNotHasKey('origin_h3', $message);
+            }
+        }
+        $this->actingAs($guest)->getJson('/api/chat/messages')->assertOk()->assertJsonCount(0, 'messages');
+    }
+
+    public function test_shouts_reject_missing_or_invalid_h3_and_unregistered_areas_without_posting(): void
+    {
+        $sender = User::create(['name' => '送信者']);
+        $base = ['type' => 'shout_3', 'message' => '本文'];
+        foreach ([[], ['origin_h3' => '000000000000000'], ['origin_h3' => '882e6105edfffff']] as $extra) {
+            $this->actingAs($sender)->postJson('/api/chat/send', $base + $extra)
+                ->assertUnprocessable()->assertJsonValidationErrors('origin_h3');
+        }
+        $this->postJson('/api/chat/send', ['type' => 'global', 'message' => '本文', 'origin_h3' => '882e6105edfffff'])
+            ->assertUnprocessable()->assertJsonValidationErrors('origin_h3');
+        $this->assertDatabaseCount('chat_messages', 0);
+        Event::assertNotDispatched(ChatMessageEvent::class);
+    }
+
+    public function test_both_shout_sizes_share_the_rate_limit(): void
+    {
+        DB::table('villages')->insert(['id' => 10, 'hex_id' => '882e6105edfffff']);
+        $sender = User::create(['name' => '送信者']);
+        $this->actingAs($sender);
+        $payload = ['message' => '本文', 'origin_h3' => '882e6105edfffff'];
+        foreach (['shout_3', 'shout_6', 'shout_3'] as $type) {
+            $this->postJson('/api/chat/send', $payload + ['type' => $type])->assertCreated();
+        }
+        $this->postJson('/api/chat/send', $payload + ['type' => 'shout_6'])->assertTooManyRequests();
+        $this->postJson('/api/chat/send', ['type' => 'global', 'message' => '本文'])->assertCreated();
+        $this->assertDatabaseCount('chat_messages', 4);
     }
 }

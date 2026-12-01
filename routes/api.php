@@ -22,7 +22,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware([RequireProfileSetup::class, 'throttle:15,1'])->group(function () {
         Route::post('/villages/{village:hex_id}/join', [VillageMembershipController::class, 'join']);
         Route::post('/characters', \App\Http\Controllers\Api\CreateCharacterController::class);
-        Route::post('/chat/send', [ChatController::class, 'store']);
+        Route::post('/chat/send', [ChatController::class, 'store'])->middleware('throttle:chat-shout');
     });
 //    Route::get('/user', function (Request $request) {
 //        return $request->user();

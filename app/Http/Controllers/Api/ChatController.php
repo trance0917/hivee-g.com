@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreChatMessageRequest;
 use App\Models\ChatMessage;
 use App\Models\User;
+use App\Services\ShoutChat;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ChatController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, ShoutChat $shout): JsonResponse
     {
         $user = $request->user('sanctum');
         $userId = $user?->id;
@@ -64,7 +65,7 @@ class ChatController extends Controller
                 ->limit($limit)
                 ->get();
 
-            $messages = $messages->concat($sent)->concat($received);
+            $messages = $messages->concat($sent)->concat($received)->concat($shout->history($user, $limit, $withUsers));
         }
 
         return response()->json([
@@ -96,12 +97,15 @@ class ChatController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function store(StoreChatMessageRequest $request): JsonResponse
+    public function store(StoreChatMessageRequest $request, ShoutChat $shout): JsonResponse
     {
         $user = $request->user();
         $type = $request->chatType();
+        $origin = $request->validated('origin_h3');
+        $steps = $type->radius();
+        $shoutChannels = $steps === null ? [] : $shout->channels($user, $origin, $steps);
 
-        $message = DB::transaction(function () use ($request, $user, $type): ChatMessage {
+        $message = DB::transaction(function () use ($request, $user, $type, $origin): ChatMessage {
             $recipient = null;
             if ($type === ChatMessageType::Direct) {
                 $recipient = User::query()->matchingTextId($request->validated('recipient_text_id'))
@@ -135,7 +139,7 @@ class ChatController extends Controller
             };
             $message->recipient_user_id = $recipient?->id;
             $message->recipient_user_text_id = $recipient?->text_id;
-            $message->origin_h3 = null;
+            $message->origin_h3 = $origin;
             $message->message = $request->validated('message');
             $message->ip_address = $request->ip();
             $message->user_agent = mb_substr($request->userAgent() ?? '', 0, 512);
@@ -146,6 +150,7 @@ class ChatController extends Controller
 
         $channels = match ($type) {
             ChatMessageType::Global => ['chat.global'],
+            ChatMessageType::Nearby3, ChatMessageType::Nearby6 => $shoutChannels,
             ChatMessageType::VillageMember => ['chat.village.'.$message->target_id],
             ChatMessageType::Direct => array_values(array_unique([
                 'chat.user.'.$user->id,

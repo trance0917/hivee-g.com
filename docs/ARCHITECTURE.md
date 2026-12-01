@@ -175,9 +175,9 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 
 | Method / Path | 認証 | 処理 |
 |---|---|---|
-| `GET /api/chat/messages` | ルート自体は非認証 | 全体。ログイン時はユーザー所属村の履歴と送受信DMを含む |
+| `GET /api/chat/messages` | ルート自体は非認証 | 全体。ログイン時はユーザー所属村の履歴、送受信DM、閲覧可能なシャウトを含む |
 | `GET /api/chat/recipient?text_id=...` | 認証・プロフィール設定済み、60回/分 | 公開ID完全一致で宛先の `id`, `name`, `text_id` を返す |
-| `POST /api/chat/send` | 認証・プロフィール設定済み、15回/分 | `type`（`village`, `global`, `direct`）と `message`。個人宛は `recipient_text_id` と `recipient_user_id` を照合 |
+| `POST /api/chat/send` | 認証・プロフィール設定済み、15回/分 | `type`（`village`, `global`, `direct`, `shout_3`, `shout_6`）と `message`。個人宛は `recipient_text_id` と `recipient_user_id` を照合。叫ぶ場合は `origin_h3` を検証 |
 
 - DMの宛先検索は **`users.text_id`** で行い、DBの `chat_messages.recipient_user_id` に保存。**キャラクターは送信に不要**。
 - DMの購読先は **`chat.user.{userId}`**（PrivateChannel、本人のみ購読可能）。従来の `chat.character.{id}` は使用しない。
@@ -187,7 +187,13 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 - ChatPanelはユーザー単位のDMチャンネルを1つ購読する。履歴・送信結果・リアルタイム配信では `users.name` を表示し、名前をタップすると相手を選択済みの個人チャットに切り替える。送信済みDMには受信者名、受信DMには送信者名を表示する。
 - `GET /api/initial-data` に `user.text_id` / `user.village_id` を追加。旧ユーザー所属村の一括移行は実施せず、未設定ユーザーは村チャット不可。
 - DB/enumには8区分が存在するが、**未対応の種類を実装済みとは扱わない**。
-- 下書きは画面内で村・全体・DM相手ごとに保持する。配信範囲と履歴の隔離は Laravel の機能テスト、下書きの切替は `node --test tests/chatComposer.test.mjs` で確認できる。
+- 下書きは画面内で村・全体・DM相手・シャウトの範囲ごとに保持する。配信範囲と履歴の隔離は Laravel の機能テスト、下書きの切替は `node --test tests/chatComposer.test.mjs` で確認できる。
+
+#### 叫ぶ（3マス／6マス）
+
+- 送信時にブラウザで測位し、緯度・経度をH3解像度8のセルへ変換する。ブラウザは最大30秒前の測位結果を再利用できる。測位の拒否・失敗時と配信対象がゼロの場合は下書きを維持する。測位にはHTTPSなどの安全なオリジンが必要。
+- `ShoutChat` は PHP の実行環境から Node.js と既存の npm 依存 `h3-js` を使う。現在地を1段目とし、H3の移動回数を2または5に設定する。登録済みの村に既存の非公開チャンネルで配信し、本文と `origin_h3` を `chat_messages` に1件保存する。緯度・経度はサーバーへ送らず、発信元セルは履歴APIと配信データに含めない。
+- 履歴は所属村を中心としたH3範囲と発信元セルで照合する。所属村ごとの範囲計算結果は1日キャッシュする。送信者は範囲外に所属していても自分のシャウトを読める。関連テーブルのmigrationは不要。
 
 ## 5. 主なLaravelモデルと関係
 

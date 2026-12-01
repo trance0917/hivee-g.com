@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getShoutOrigin } from '../resources/js/pages/world/components/panels/shoutLocation.ts';
 import { chatComposerReducer as reduce, draftKey, initialComposer, makeChatPayload } from '../resources/js/pages/world/components/panels/chatComposer.ts';
 
 const alice = { id: 1, name: 'はち', text_id: 'alice' };
@@ -32,4 +33,31 @@ test('個人宛の下書きは相手ごとに復元し、送信成功時は該�
     assert.equal(makeChatPayload(state).message, '二人目の私信');
     assert.equal(makeChatPayload(reduce(state, { type: 'address', recipient: alice })), null);
     assert.equal(makeChatPayload(reduce(state, { type: 'address', recipient: null })), null);
+});
+
+test('3マスと6マスで下書きを分ける', () => {
+    const small = reduce(initialComposer, { type: 'select', destination: 'shout_3' });
+    const edited = reduce(small, { type: 'edit', text: '近くの皆さんへ' });
+    const large = reduce(edited, { type: 'select', destination: 'shout_6' });
+    assert.equal(makeChatPayload(large), null);
+    const back = reduce(large, { type: 'select', destination: 'shout_3' });
+    assert.deepEqual(makeChatPayload(back), { type: 'shout_3', message: '近くの皆さんへ' });
+});
+
+test('現在地を解像度8のセルに変換し、短時間だけブラウザの測位結果を再利用する', async () => {
+    const geolocation = {
+        getCurrentPosition(success, _error, options) {
+            assert.equal(options.maximumAge, 30_000);
+            success({ coords: { latitude: 34.699549, longitude: 135.486715 } });
+        },
+    };
+    assert.equal(await getShoutOrigin(8, geolocation), '882e6105edfffff');
+});
+
+test('位置情報の許可拒否や取得タイムアウトを通知する', async () => {
+    const rejectPosition = (code) => ({
+        getCurrentPosition(_success, failure) { failure({ code }); },
+    });
+    await assert.rejects(getShoutOrigin(8, rejectPosition(1)), /許可が必要/);
+    await assert.rejects(getShoutOrigin(8, rejectPosition(3)), /取得できませんでした/);
 });

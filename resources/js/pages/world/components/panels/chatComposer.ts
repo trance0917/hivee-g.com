@@ -1,4 +1,8 @@
-export type ChatDestination = 'village' | 'global' | 'direct';
+export type ChatDestination = 'village' | 'global' | 'direct' | 'shout_3' | 'shout_6';
+
+export function isShoutDestination(destination: ChatDestination): boolean {
+    return destination === 'shout_3' || destination === 'shout_6';
+}
 export type ChatRecipient = { id: number; name: string; text_id: string };
 
 export type ComposerState = {

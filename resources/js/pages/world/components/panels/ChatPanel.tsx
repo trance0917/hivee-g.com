@@ -2,8 +2,10 @@ import { useContext, useEffect, useRef, useReducer, useState, type FormEvent } f
 import { PanelLoadingScope } from '@/stores/useApiLoading';
 import axios from 'axios';
 import ChatRecipientLookup from './ChatRecipientLookup';
+import { H3_RESOLUTION } from '@/pages/world/map/config';
+import { getShoutOrigin } from './shoutLocation';
 import { chatError } from './chatError';
-import { chatComposerReducer, draftKey, initialComposer, makeChatPayload, type ChatDestination, type ChatRecipient } from './chatComposer';
+import { chatComposerReducer, draftKey, initialComposer, isShoutDestination, makeChatPayload, type ChatDestination, type ChatRecipient } from './chatComposer';
 import { useUser } from '@/stores/useInitialDataStore';
 
 /** 全チャットをひとつのタイムラインに表示。種類切替では再取得しない。 */
@@ -36,7 +38,7 @@ const CHAT_TYPES: Record<ChatKind, { label: string; dot: string; color: string }
     village: { label: '村', dot: 'bg-pink-400', color: 'text-pink-500' },
     global:  { label: '全体', dot: 'bg-sky-400', color: 'text-sky-500' },
     direct:  { label: '個人', dot: 'bg-orange-400', color: 'text-orange-500' },
-    nearby:  { label: '周辺', dot: 'bg-emerald-400', color: 'text-emerald-500' },
+    nearby:  { label: '叫ぶ', dot: 'bg-emerald-400', color: 'text-emerald-500' },
 };
 
 const KINDS = Object.keys(CHAT_TYPES) as ChatKind[];
@@ -100,6 +102,8 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
     const canWrite = !!user && (destination !== 'village' || user.village_id != null)
         && (destination !== 'direct' || !!recipient);
     const [isSending, setIsSending] = useState(false);
+    const [isLocating, setIsLocating] = useState(false);
+    const submission = useRef<AbortController | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const logRef = useRef<HTMLDivElement>(null);
@@ -185,6 +189,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         return () => {
             active = false;
             controller.abort();
+            submission.current?.abort();
             echo.leave('chat.global');
             if (villageChannel) echo.leave(villageChannel);
             if (userChannel) echo.leave(userChannel);
@@ -224,23 +229,48 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         }
 
         const payload = makeChatPayload(composer);
-        if (!canWrite || !payload || isSending) return;
+        if (!canWrite || !payload || submission.current) return;
         if (Array.from(payload.message).length > 100) {
             setError('本文は1〜100文字で入力してください。');
             return;
         }
 
+        const controller = new AbortController();
+        submission.current = controller;
         setIsSending(true);
         setError(null);
+
         try {
-            const { data } = await axios.post<{ message: ChatMessage }>('/api/chat/send', payload, { loadingScope });
+            let origin: string | undefined;
+            if (isShoutDestination(payload.type)) {
+                setIsLocating(true);
+                try {
+                    origin = await getShoutOrigin(H3_RESOLUTION);
+                } catch (err) {
+                    if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '現在地を取得できませんでした。');
+                    return;
+                }
+            }
+
+            // 測位中に画面を離れたときは、古い下書きを送らない。
+            if (controller.signal.aborted) return;
+            setIsLocating(false);
+            const { data } = await axios.post<{ message: ChatMessage }>('/api/chat/send', {
+                ...payload,
+                ...(origin === undefined ? {} : { origin_h3: origin }),
+            }, { loadingScope, signal: controller.signal });
+            if (controller.signal.aborted) return;
             setTimeline((previous) => appendMessages(previous, [data.message]));
             dispatch({ type: 'clear', key });
         } catch (err) {
-            // 再入力を強制しない。バリデーションエラー時も本文を保持する。
-            setError(chatError(err));
+            // 測位・通信・バリデーションのエラーからそのまま再送できる。
+            if (!controller.signal.aborted) setError(chatError(err));
         } finally {
-            setIsSending(false);
+            submission.current = null;
+            if (!controller.signal.aborted) {
+                setIsLocating(false);
+                setIsSending(false);
+            }
         }
     };
 
@@ -279,7 +309,8 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                         ) : (
                             <div key={`system-${item.id}`} className="break-words text-red-600" aria-label="チャットの使い方">
                                 <p>チャットの使い方</p>
-                                <p>入力欄の左で「村」「全体」「個人」から送り先を選びます。</p>
+                                <p>入力欄の左で送り先を選びます。</p>
+                                <p>「叫ぶ」は現在地を1段目に数え、選んだ範囲の村人に届きます。</p>
                                 <p>個人宛は公開IDを確認するか、ログの相手の名前を押して返信できます。</p>
                                 <p>右上のAll／色ボタンで表示種類を切り替えられます。本文は最大100文字です。</p>
                             </div>
@@ -303,6 +334,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                     const canReply = !!user && !isSending && !!replyTextId && replyUserId !== null && replyUserId !== user.id;
                     return (
                         <p key={message.id} className={`break-words ${CHAT_TYPES[kind].color}`}>
+                            {kind === 'nearby' && <span>［叫ぶ・{message.type === 7 ? 3 : 6}マス］</span>}
                             {canReply ? (
                                 <button
                                     type="button"
@@ -340,6 +372,8 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                     <option value="village">村</option>
                     <option value="global">全体</option>
                     <option value="direct">個人</option>
+                    <option value="shout_3">叫ぶ（3マス）</option>
+                    <option value="shout_6">叫ぶ（6マス）</option>
                 </select>
                 <input
                     ref={inputRef}
@@ -357,7 +391,8 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                     disabled={!canWrite || !input.trim() || isSending}
                     className="rounded px-[10px] py-[5px] bg-blue-400 text-white text-[14px] disabled:cursor-not-allowed disabled:bg-slate-400/80"
                 >
-                    {isSending ? '送信中' : destination === 'global' ? '全体に送信' : '送信'}
+                    {isLocating ? '位置情報を取得中' : isSending ? '送信中' : destination === 'global'
+                        ? '全体に送信' : isShoutDestination(destination) ? '叫ぶ' : '送信'}
                 </button>
             </form>
         </section>
