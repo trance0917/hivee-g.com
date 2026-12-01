@@ -145,17 +145,28 @@ class HarvestInventoryMigrationTest extends TestCase
     public function test_epic_catalog_and_drops_for_both_specialties(): void
     {
         (require database_path('migrations/2026_11_30_010100_move_terrain_resources_to_harvest_items.php'))->up();
-        foreach (glob(database_path('migrations/2026_12_01_0100*.php')) as $path) {
+        foreach (glob(database_path('migrations/2026_12_01_01000[0-2]_*.php')) as $path) {
             (require $path)->up();
         }
         $seed = require database_path('migrations/2026_12_01_010002_register_terrain_epics.php');
         $seed->up();
         $this->assertDatabaseCount('items', 266);
-        $terrains = Terrain::with('epicItem.category')->get();
-        $this->assertCount(38, $terrains->pluck('epic_item_id')->unique());
+        $oldIds = DB::table('terrains')->orderBy('code')->pluck('epic_item_id', 'code');
+        $migration = require database_path('migrations/2026_12_01_010003_move_epic_items_into_terrain_harvest_items.php');
+        $migration->up();
+        $migration->up();
+        $this->assertFalse(Schema::hasColumn('terrains', 'epic_item_id'));
+        $this->assertDatabaseCount('terrain_harvest_items', 266);
+        $this->assertSame($oldIds->all(), DB::table('terrain_harvest_items')
+            ->whereNull('specialty')->where('rarity', 'epic')->orderBy('terrain_code')->pluck('item_id', 'terrain_code')->all());
+
+        $terrains = Terrain::with('harvestSlots.item.category')->get();
         foreach ($terrains as $terrain) {
-            $this->assertNotEmpty($terrain->epicItem->description);
-            $this->assertSame('harvest', $terrain->epicItem->category->code);
+            $this->assertCount(7, $terrain->harvestSlots);
+            $epic = $terrain->harvestSlots->where('rarity', 'epic')->sole();
+            $this->assertNull($epic->specialty);
+            $this->assertNotEmpty($epic->item->description);
+            $this->assertSame('harvest', $epic->item->category->code);
         }
 
         $farm = $terrains->firstWhere('code', 'farmland');
@@ -168,6 +179,19 @@ class HarvestInventoryMigrationTest extends TestCase
         }
         config(['harvest.drop_rates.epic.base' => 0, 'harvest.drop_rates.base_weights' => ['normal' => 1, 'rare' => 0, 'super_rare' => 0]]);
         $this->assertContains($calculator->drawItem($fairy, $farm)->name, ['イナゴ', '米']);
+
+        try {
+            DB::table('terrain_harvest_items')->insert([
+                'terrain_code' => 'farmland', 'specialty' => null, 'rarity' => 'epic', 'item_id' => $oldIds['farmland'],
+            ]);
+            $this->fail('共通エピックが二重に登録されました。');
+        } catch (UniqueConstraintViolationException) {
+            $this->assertDatabaseCount('terrain_harvest_items', 266);
+        }
+
+        $migration->down();
+        $this->assertDatabaseCount('terrain_harvest_items', 228);
+        $this->assertSame($oldIds->all(), DB::table('terrains')->orderBy('code')->pluck('epic_item_id', 'code')->all());
     }
 
     public function test_unmapped_legacy_settings_survive_a_failed_migration(): void

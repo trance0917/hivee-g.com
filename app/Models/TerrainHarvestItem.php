@@ -10,6 +10,8 @@ class TerrainHarvestItem extends Model
 {
     public $timestamps = false;
 
+    protected $hidden = ['specialty_key'];
+
     protected function casts(): array
     {
         return ['specialty' => CharacterSpecialty::class];

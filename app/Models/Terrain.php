@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -64,11 +63,5 @@ class Terrain extends Model
     public function harvestSlots(): HasMany
     {
         return $this->hasMany(TerrainHarvestItem::class, 'terrain_code', 'code');
-    }
-
-    /** 両系統が共有する、この地形のエピック収穫品。 */
-    public function epicItem(): BelongsTo
-    {
-        return $this->belongsTo(Item::class, 'epic_item_id');
     }
 }

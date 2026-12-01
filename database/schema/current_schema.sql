@@ -219,7 +219,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '適用済みのマイグレーション名。拡張子は含まない。',
   `batch` int(11) NOT NULL COMMENT '同じ実行回に適用されたマイグレーションのバッチ番号。',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=63 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
+) ENGINE=InnoDB AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -303,7 +303,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=554477 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
+) ENGINE=InnoDB AUTO_INCREMENT=555961 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'タグが付く監視記録のUUID（telescope_entries.uuid）。',
@@ -321,15 +321,17 @@ CREATE TABLE `telescope_monitoring` (
 CREATE TABLE `terrain_harvest_items` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `terrain_code` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '収穫する地形のコード',
-  `specialty` tinyint(3) unsigned NOT NULL COMMENT '収穫系統。1＝狩猟、2＝採集',
-  `rarity` enum('normal','rare','super_rare') COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '全地形共通の抽選で選ばれるレアリティ',
+  `specialty` tinyint(3) unsigned DEFAULT NULL COMMENT '収穫系統。1＝狩猟、2＝採集、NULL＝共通',
+  `rarity` enum('normal','rare','super_rare','epic') COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '全地形共通の抽選で選ばれるレアリティ',
   `item_id` bigint(20) unsigned NOT NULL COMMENT '収穫する品目ID',
+  `specialty_key` tinyint(3) unsigned GENERATED ALWAYS AS (coalesce(`specialty`,0)) VIRTUAL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `terrain_harvest_slot_unique` (`terrain_code`,`specialty`,`rarity`),
+  UNIQUE KEY `terrain_harvest_slot_scope_unique` (`terrain_code`,`specialty_key`,`rarity`),
   KEY `terrain_harvest_items_item_id_foreign` (`item_id`),
   CONSTRAINT `terrain_harvest_items_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
   CONSTRAINT `terrain_harvest_items_terrain_code_foreign` FOREIGN KEY (`terrain_code`) REFERENCES `terrains` (`code`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=229 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='地形別の収穫品。1系統・1レアリティにつき1品。';
+) ENGINE=InnoDB AUTO_INCREMENT=292 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='地形別の収穫品。1系統・1レアリティにつき1品。';
 
 CREATE TABLE `terrains` (
   `code` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '地形種別のキー。villages.terrain_codeが参照する。',
@@ -341,10 +343,7 @@ CREATE TABLE `terrains` (
   `sort_order` int(11) NOT NULL DEFAULT '0' COMMENT '地形一覧の並び順。小さい値を先に表示する。',
   `created_at` timestamp NULL DEFAULT NULL COMMENT 'レコード作成日時。',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT 'レコード更新日時。',
-  `epic_item_id` bigint(20) unsigned DEFAULT NULL COMMENT '狩猟・採集共通の地形別エピック品目ID。NULLは未設定',
-  PRIMARY KEY (`code`),
-  KEY `terrains_epic_item_id_foreign` (`epic_item_id`),
-  CONSTRAINT `terrains_epic_item_id_foreign` FOREIGN KEY (`epic_item_id`) REFERENCES `items` (`id`)
+  PRIMARY KEY (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='地形種別マスタ。描画色や移動・入村の既定値を保持する。';
 
 CREATE TABLE `user_inventory_expansions` (

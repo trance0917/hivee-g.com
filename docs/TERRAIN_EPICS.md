@@ -45,6 +45,6 @@
 
 ## 保存と取得
 
-品目名と説明を `items.name`、`items.description` に保存する。初期分類は収穫物、単体重量は暫定で10。各地形には共通枠が1つなので、`terrains.epic_item_id` で品目IDを参照する。新しい地形はNULLで作成でき、割り当て中の品目の削除は外部キーで制限する。通常の6枠は引き続き `terrain_harvest_items` を参照する。
+品目名と説明を `items.name`、`items.description` に保存する。初期分類は収穫物、単体重量は暫定で10。地形ごとの収穫品は通常の6枠も共通エピックも `terrain_harvest_items` に置く。共通エピックには `specialty = NULL`、`rarity = 'epic'` を指定し、`item_id` で品目を参照する。一意索引では生成列 `specialty_key` がNULLを0として比較するので、同じ地形に共通エピックを二重登録できない。
 
-`php artisan migrate` で列の追加と38品の登録を行う。同じ[登録SQL](../database/data/2026_12_01_terrain_epics.sql)をDataGripで使う場合は列追加後にトランザクション内で実行する。SQLは登録済みの品目コードと割り当て済みの地形を保持する。データ登録だけをロールバックした場合は品目と割当を保持する。列追加まで戻すと地形の割当と品目の説明は取り除かれる。品目行は在庫で参照され得るため保持する。
+`php artisan migrate` で、登録済みの `terrains.epic_item_id` を収穫品テーブルに移し、旧列を削除する。新規環境では以前のマイグレーションが[初期登録SQL](../database/data/2026_12_01_terrain_epics.sql)を読み込んでから移行する。移行後は、DataGripで `terrain_harvest_items` を `rarity = 'epic'` で絞ると共通エピックを一覧できる。最新の移行だけをロールバックすると、その時点の共通エピックの割当を `terrains.epic_item_id` に戻す。

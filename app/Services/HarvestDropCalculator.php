@@ -71,12 +71,8 @@ final class HarvestDropCalculator
     public function drawItem(Character $character, Terrain $terrain): Item
     {
         $slot = $this->draw($character);
-        if ($slot['rarity'] === 'epic') {
-            return $terrain->epicItem()->firstOrFail();
-        }
-
         return $terrain->harvestSlots()
-            ->where('specialty', $slot['specialty']->value)
+            ->where('specialty', $slot['specialty']?->value)
             ->where('rarity', $slot['rarity'])
             ->firstOrFail()->item;
     }
