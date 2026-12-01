@@ -13,6 +13,8 @@ Route::get('/initial-data', InitialDataController::class);
 Route::get('/chat/messages', [ChatController::class, 'index']);
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/chat/recipient', [ChatController::class, 'recipient'])
+        ->middleware([RequireProfileSetup::class, 'throttle:60,1']);
     Route::get('/profile/setup/text-id', [ProfileSetupController::class, 'checkTextId'])->middleware('throttle:60,1');
     Route::post('/profile/setup', [ProfileSetupController::class, 'store'])->middleware('throttle:15,1');
     // 地図上のH3セルを村に解決し、確認後のPOSTだけで所属を登録する。

@@ -162,31 +162,32 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 | `app/Enums/ChatMessageType.php` | チャット8区分を整数で定義 |
 | `app/Models/ChatMessage.php` | チャット履歴モデル、soft delete、公開除外属性 |
 | `app/Models/ChatBan.php` | ユーザー単位の茶禁モデル、期限内の判定 |
-| `app/Http/Requests/Api/StoreChatMessageRequest.php` | 送信形式、茶禁、ユーザー公開ID宛先・所属村を検証 |
-| `app/Http/Controllers/Api/ChatController.php` | 履歴取得、送信保存、配信イベント発火 |
+| `app/Http/Requests/Api/StoreChatMessageRequest.php` | 送信種別と本文、宛先フィールド、茶禁を検証 |
+| `app/Http/Controllers/Api/ChatController.php` | 履歴取得、公開IDの宛先確認、所属村・DM相手の再確認、保存と配信 |
 | `app/Events/ChatMessage.php` | Reverb向けブロードキャストイベント、イベント名 `chat-message` |
 | `routes/channels.php` | DMの非公開チャネル購読権限 |
 | `resources/js/pages/world/components/panels/ChatPanel.tsx` | 履歴・フィルタ・リアルタイム受信・送信UI |
 | `resources/js/pages/world/components/panels/BottomPanel.tsx` | 左にチャット、右にコントローラ用領域を3対1で配置。右下でパネル全体を開閉し、通常の高さと画面高の約80%を切り替える。閉じている間も受信・下書き・フィルターを保持する |
 | `resources/js/bootstrap.ts` | AxiosとLaravel Echoの初期化 |
-| `resources/js/ChatTest.tsx` | 独立した試作画面（全体チャネル `chat.global` に合わせた） |
+| `resources/js/ChatTest.tsx` | 試作用の画面。ワールドと同じ ChatPanel を使用 |
 
 ### 今回変更したチャットAPI（コード上の状態）
 
 | Method / Path | 認証 | 処理 |
 |---|---|---|
 | `GET /api/chat/messages` | ルート自体は非認証 | 全体。ログイン時はユーザー所属村の履歴と送受信DMを含む |
-| `POST /api/chat/send` | `auth:sanctum` + `throttle:15,1` | `#`（ユーザー所属村）、`**`（全体）、`@ユーザー公開ID`（ユーザーDM）を処理 |
+| `GET /api/chat/recipient?text_id=...` | 認証・プロフィール設定済み、60回/分 | 公開ID完全一致で宛先の `id`, `name`, `text_id` を返す |
+| `POST /api/chat/send` | 認証・プロフィール設定済み、15回/分 | `type`（`village`, `global`, `direct`）と `message`。個人宛は `recipient_text_id` と `recipient_user_id` を照合 |
 
 - DMの宛先検索は **`users.text_id`** で行い、DBの `chat_messages.recipient_user_id` に保存。**キャラクターは送信に不要**。
 - DMの購読先は **`chat.user.{userId}`**（PrivateChannel、本人のみ購読可能）。従来の `chat.character.{id}` は使用しない。
 - 村チャットは**`users.village_id`** に基づく `chat.village.{villageId}`。キャラクターの滞在村とは独立。
 - 新しいメッセージは `sender_user_text_id` / `recipient_user_text_id` をスナップショット保存。今回の新migrationで旧キャラクター送受信4カラムを削除する。旧DMの送受信ユーザーIDは維持する。
 - 過去のDMは `user_id` / `recipient_user_id` で閲覧でき、旧ユーザー公開IDスナップショットは復元されない。APIレスポンスは現在のユーザー公開IDを補完する。
-- ChatPanelはユーザー単位のDMチャンネルを1つ購読する。履歴・送信結果・リアルタイム配信では `users.name` を表示し、名前をタップすると相手の `@公開ID`（`users.text_id`）を入力する。送信済みDMには受信者名、受信DMには送信者名を表示する。
+- ChatPanelはユーザー単位のDMチャンネルを1つ購読する。履歴・送信結果・リアルタイム配信では `users.name` を表示し、名前をタップすると相手を選択済みの個人チャットに切り替える。送信済みDMには受信者名、受信DMには送信者名を表示する。
 - `GET /api/initial-data` に `user.text_id` / `user.village_id` を追加。旧ユーザー所属村の一括移行は実施せず、未設定ユーザーは村チャット不可。
 - DB/enumには8区分が存在するが、**未対応の種類を実装済みとは扱わない**。
-- Laravel実行環境でのDBマイグレーション・統合テストは未検証。
+- 下書きは画面内で村・全体・DM相手ごとに保持する。配信範囲と履歴の隔離は Laravel の機能テスト、下書きの切替は `node --test tests/chatComposer.test.mjs` で確認できる。
 
 ## 5. 主なLaravelモデルと関係
 

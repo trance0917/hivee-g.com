@@ -7,6 +7,7 @@ use App\Events\ChatMessage as ChatMessageEvent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreChatMessageRequest;
 use App\Models\ChatMessage;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,6 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * チャット送信者とDM受信者はユーザー。村チャットは users.village_id で判定する。
- * 現段階の送信形式: # 本文 / ** 本文 / @ユーザー公開ID 本文
  */
 class ChatController extends Controller
 {
@@ -79,16 +79,40 @@ class ChatController extends Controller
         ]);
     }
 
+    /** 公開IDの完全一致で、個人チャットの送り先を送信前に確認する。 */
+    public function recipient(Request $request): JsonResponse
+    {
+        $data = $request->validate(['text_id' => ['required', 'string', 'regex:/\A[A-Za-z0-9_-]{3,255}\z/']], [
+            'text_id.*' => '相手の公開IDを入力してください。',
+        ]);
+        $recipient = User::query()->matchingTextId($data['text_id'])->first(['id', 'name', 'text_id']);
+        if (! $recipient || $recipient->is($request->user())) {
+            throw ValidationException::withMessages([
+                'text_id' => $recipient ? '自分自身には送れません。' : '宛先のユーザー公開IDが見つかりません。',
+            ]);
+        }
+
+        return response()->json(['recipient' => $recipient->only(['id', 'name', 'text_id'])])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function store(StoreChatMessageRequest $request): JsonResponse
     {
         $user = $request->user();
-        [
-            'type' => $type,
-            'body' => $body,
-            'recipient' => $recipient,
-        ] = $request->chatPayload();
+        $type = $request->chatType();
 
-        $message = DB::transaction(function () use ($request, $user, $recipient, $type, $body): ChatMessage {
+        $message = DB::transaction(function () use ($request, $user, $type): ChatMessage {
+            $recipient = null;
+            if ($type === ChatMessageType::Direct) {
+                $recipient = User::query()->matchingTextId($request->validated('recipient_text_id'))
+                    ->whereKey($request->validated('recipient_user_id'))->lockForUpdate()->first();
+                if (! $recipient || $recipient->is($user)) {
+                    throw ValidationException::withMessages([
+                        'recipient_text_id' => $recipient ? '自分自身には送れません。' : '宛先が変更されたため、相手の公開IDを確認してください。',
+                    ]);
+                }
+            }
+
             // 所属村を移動する処理が将来追加されても、旧所属村への誤送信を防ぐ。
             $villageId = null;
             if ($type === ChatMessageType::VillageMember) {
@@ -112,12 +136,12 @@ class ChatController extends Controller
             $message->recipient_user_id = $recipient?->id;
             $message->recipient_user_text_id = $recipient?->text_id;
             $message->origin_h3 = null;
-            $message->message = $body;
+            $message->message = $request->validated('message');
             $message->ip_address = $request->ip();
             $message->user_agent = mb_substr($request->userAgent() ?? '', 0, 512);
             $message->save();
 
-            return $message;
+            return $message->setRelation('user', $user)->setRelation('recipient', $recipient);
         });
 
         $channels = match ($type) {
@@ -125,11 +149,10 @@ class ChatController extends Controller
             ChatMessageType::VillageMember => ['chat.village.'.$message->target_id],
             ChatMessageType::Direct => array_values(array_unique([
                 'chat.user.'.$user->id,
-                'chat.user.'.$recipient->id,
+                'chat.user.'.$message->recipient_user_id,
             ])),
         };
 
-        $message->setRelation('user', $user)->setRelation('recipient', $recipient);
         broadcast(new ChatMessageEvent($message, $channels));
 
         return response()->json(['message' => $message->toChatPayload()], 201);

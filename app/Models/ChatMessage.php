@@ -54,11 +54,11 @@ class ChatMessage extends Model
             'type' => (int) $this->getRawOriginal('type'),
             'user_id' => $this->user_id,
             'sender_user_name' => $this->user?->name,
-            // 新規送信はスナップショット、旧履歴のみ現在のユーザー公開IDにフォールバック。
-            'sender_user_text_id' => $this->sender_user_text_id ?? $this->user?->text_id,
+            // 履歴から返信できるよう現在の公開IDを返し、関連を取得できない旧行では保存時の控えを使う。
+            'sender_user_text_id' => $this->user?->text_id ?? $this->sender_user_text_id,
             'recipient_user_id' => $this->recipient_user_id,
             'recipient_user_name' => $this->recipient?->name,
-            'recipient_user_text_id' => $this->recipient_user_text_id ?? $this->recipient?->text_id,
+            'recipient_user_text_id' => $this->recipient?->text_id ?? $this->recipient_user_text_id,
             'message' => $this->message,
             'created_at' => $this->created_at?->toIso8601String(),
         ];

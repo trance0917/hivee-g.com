@@ -10,8 +10,9 @@ use Tests\TestCase;
 
 class ChatDisplayNameTest extends TestCase
 {
-    public function test_dm_uses_public_id_and_returns_names_in_history_response_and_broadcast(): void
+    protected function setUp(): void
     {
+        parent::setUp();
         // テスト用SQLiteに、DMの送受信で使う列だけを用意する。
         DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, text_id TEXT, village_id INTEGER,
             created_at TEXT, updated_at TEXT, deleted_at TEXT)');
@@ -20,12 +21,17 @@ class ChatDisplayNameTest extends TestCase
             sender_user_text_id TEXT, recipient_user_id INTEGER, recipient_user_text_id TEXT, target_id INTEGER,
             message TEXT, origin_h3 TEXT, ip_address TEXT, user_agent TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT)');
         Event::fake([ChatMessageEvent::class]);
+    }
+
+    public function test_dm_uses_public_id_and_returns_names_in_history_response_and_broadcast(): void
+    {
         $sender = User::create(['name' => 'こはる']);
-        User::create(['name' => 'はち']);
+        $outsider = User::create(['name' => 'はち']);
         $recipient = User::create(['name' => 'はち']);
 
         $response = $this->actingAs($sender)->postJson('/api/chat/send', [
-            'message' => '@'.$recipient->text_id.' こんにちは',
+            'type' => 'direct', 'message' => 'こんにちは',
+            'recipient_text_id' => $recipient->text_id, 'recipient_user_id' => $recipient->id,
         ])->assertCreated()
             ->assertJsonPath('message.sender_user_name', 'こはる')
             ->assertJsonPath('message.recipient_user_name', 'はち')
@@ -34,14 +40,90 @@ class ChatDisplayNameTest extends TestCase
             ->assertJsonPath('message.recipient_user_id', $recipient->id);
 
         $payload = $response->json('message');
-        Event::assertDispatched(ChatMessageEvent::class, fn ($event) => $event->broadcastWith() === $payload);
+        Event::assertDispatched(ChatMessageEvent::class, fn ($event) => $event->broadcastWith() === $payload
+            && array_column($event->broadcastOn(), 'name') === ['private-chat.user.'.$sender->id, 'private-chat.user.'.$recipient->id]);
         $this->assertSame($payload, $this->getJson('/api/chat/messages')->assertOk()->json('messages.0'));
+
+        $this->actingAs($outsider)->getJson('/api/chat/messages')->assertOk()->assertJsonCount(0, 'messages');
 
         // 旧履歴もユーザーとの関連から現在の表示名と返信用の公開IDを取得する。
         DB::table('chat_messages')->where('id', $payload['id'])->update(['sender_user_text_id' => null]);
         $sender->update(['name' => '小春']);
+        $recipient->forceFill(['text_id' => 'new-id'])->save();
         $this->actingAs($recipient)->getJson('/api/chat/messages')->assertOk()
             ->assertJsonPath('messages.0.sender_user_name', '小春')
+            ->assertJsonPath('messages.0.recipient_user_text_id', 'new-id')
             ->assertJsonPath('messages.0.sender_user_text_id', $sender->text_id);
+    }
+
+    public function test_village_and_global_keep_literal_prefixes_and_only_reach_their_audience(): void
+    {
+        $sender = User::create(['name' => 'こはる']);
+        $sender->forceFill(['village_id' => 12])->save();
+        $neighbor = User::create(['name' => '隣村']);
+        $neighbor->forceFill(['village_id' => 34])->save();
+
+        $villageBody = '** 全体という文字を村に送る';
+        $this->actingAs($sender)->postJson('/api/chat/send', [
+            'type' => 'village', 'message' => $villageBody, 'target_id' => 34,
+        ])->assertCreated()->assertJsonPath('message.message', $villageBody);
+        $this->assertDatabaseHas('chat_messages', ['type' => 2, 'target_id' => 12, 'message' => $villageBody]);
+        Event::assertDispatched(ChatMessageEvent::class, fn ($event) =>
+            array_column($event->broadcastOn(), 'name') === ['private-chat.village.12']);
+
+        $globalBody = '@abc '.str_repeat('花', 95);
+        $this->postJson('/api/chat/send', ['type' => 'global', 'message' => $globalBody])
+            ->assertCreated()->assertJsonPath('message.message', $globalBody)->assertJsonPath('message.type', 3);
+        Event::assertDispatched(ChatMessageEvent::class, fn ($event) =>
+            array_column($event->broadcastOn(), 'name') === ['chat.global']);
+        $this->getJson('/api/chat/messages')->assertOk()->assertJsonCount(2, 'messages');
+        $this->actingAs($neighbor)->getJson('/api/chat/messages')->assertOk()->assertJsonCount(1, 'messages')
+            ->assertJsonPath('messages.0.message', $globalBody);
+    }
+
+    public function test_invalid_destination_body_and_recipient_are_never_broadcast(): void
+    {
+        $sender = User::create(['name' => 'こはる']);
+        $recipient = User::create(['name' => 'はち']);
+        $this->actingAs($sender);
+        $direct = ['type' => 'direct', 'message' => '私信'];
+        $invalid = [
+            [['message' => '** 旧形式'], 'type'],
+            [['type' => 'nearby', 'message' => '本文'], 'type'],
+            [['type' => 'global', 'message' => str_repeat('花', 101)], 'message'],
+            [['type' => 'global', 'message' => '   '], 'message'],
+            [['type' => 'global', 'message' => '本文', 'recipient_text_id' => $recipient->text_id], 'recipient_text_id'],
+            [['type' => 'village', 'message' => '未所属'], 'message'],
+            [$direct, 'recipient_text_id'],
+            [$direct + ['recipient_text_id' => $recipient->text_id], 'recipient_user_id'],
+            [$direct + ['recipient_text_id' => $sender->text_id, 'recipient_user_id' => $sender->id], 'recipient_text_id'],
+            [$direct + ['recipient_text_id' => $recipient->text_id, 'recipient_user_id' => $sender->id], 'recipient_text_id'],
+        ];
+        foreach ($invalid as [$payload, $field]) {
+            $this->postJson('/api/chat/send', $payload)->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
+        $recipient->delete();
+        $this->postJson('/api/chat/send', $direct + [
+            'recipient_text_id' => $recipient->text_id, 'recipient_user_id' => $recipient->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors('recipient_text_id');
+        DB::table('chat_bans')->insert(['user_id' => $sender->id]);
+        $this->postJson('/api/chat/send', ['type' => 'global', 'message' => '本文'])
+            ->assertUnprocessable()->assertJsonValidationErrors('message');
+        $this->assertDatabaseCount('chat_messages', 0);
+        Event::assertNotDispatched(ChatMessageEvent::class);
+    }
+
+    public function test_recipient_confirmation_is_authenticated_exact_and_excludes_self(): void
+    {
+        $sender = User::create(['name' => 'こはる']);
+        $recipient = User::create(['name' => 'はち']);
+        $this->getJson('/api/chat/recipient?text_id=abc')->assertUnauthorized();
+        $this->postJson('/api/chat/send', ['type' => 'global', 'message' => '本文'])->assertUnauthorized();
+        $this->actingAs($sender)->getJson('/api/chat/recipient?text_id='.strtoupper($recipient->text_id))->assertOk()
+            ->assertExactJson(['recipient' => $recipient->only(['id', 'name', 'text_id'])]);
+        foreach ([$sender->text_id, substr($recipient->text_id, 0, 4), 'unknown', '%'] as $invalidId) {
+            $this->getJson('/api/chat/recipient?text_id='.urlencode($invalidId))->assertUnprocessable()
+                ->assertJsonValidationErrors('text_id');
+        }
     }
 }

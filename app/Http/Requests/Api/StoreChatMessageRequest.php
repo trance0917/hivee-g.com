@@ -4,112 +4,51 @@ namespace App\Http\Requests\Api;
 
 use App\Enums\ChatMessageType;
 use App\Models\ChatBan;
-use App\Models\User;
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
-use LogicException;
 
-/**
- * チャットの発言主体はユーザー。操作中のキャラクターに依存しない。
- * 対応形式: # 本文 / ** 本文 / @ユーザー公開ID 本文
- */
 class StoreChatMessageRequest extends FormRequest
 {
-    private ?ChatMessageType $resolvedType = null;
-    private string $resolvedBody = '';
-    private ?User $resolvedRecipient = null;
-
-    public function authorize(): bool
-    {
-        if ($this->user() === null) {
-            throw new AuthenticationException();
-        }
-
-        return true;
-    }
+    // 本文に含まれる記号ではなく、選択された送り先だけで配信範囲を決める。
+    private const TYPES = [
+        'village' => ChatMessageType::VillageMember,
+        'global' => ChatMessageType::Global,
+        'direct' => ChatMessageType::Direct,
+    ];
 
     public function rules(): array
     {
         return [
-            // 本文最大100文字。@公開ID（最大255文字）等の宛先指定を含む入力全体は最大300文字。
-            'message' => ['required', 'string', 'max:300'],
+            'type' => ['bail', 'required', 'string', Rule::in(array_keys(self::TYPES))],
+            'message' => ['bail', 'required', 'string', 'max:100'],
+            'recipient_text_id' => ['bail', 'required_if:type,direct', 'prohibited_unless:type,direct', 'string', 'regex:/\A[A-Za-z0-9_-]{3,255}\z/'],
+            // 送信前に確認した相手。公開IDが変更・再利用されても別人に届けない。
+            'recipient_user_id' => ['required_if:type,direct', 'prohibited_unless:type,direct', 'integer', 'min:1'],
         ];
     }
 
-    /** @return array<callable> */
+    public function messages(): array
+    {
+        return [
+            'type.*' => '送り先を選んでください。',
+            'message.*' => '本文は1〜100文字で入力してください。',
+            'recipient_text_id.*' => '個人チャットの宛先を確認してください。',
+            'recipient_user_id.*' => '個人チャットの宛先を確認してください。',
+        ];
+    }
+
     public function after(): array
     {
-        return [
-            function (Validator $validator): void {
-                if ($validator->errors()->isNotEmpty()) {
-                    return;
-                }
-
-                $user = $this->user();
-                if (ChatBan::query()->where('user_id', $user->id)->active()->exists()) {
-                    $validator->errors()->add('message', '現在チャットを送信できません。');
-                    return;
-                }
-
-                $raw = trim($this->input('message'));
-                $recipient = null;
-
-                if (str_starts_with($raw, '** ')) {
-                    $type = ChatMessageType::Global;
-                    $body = trim(substr($raw, 3));
-                } elseif (preg_match('/^@([A-Za-z0-9_-]{3,255})\s+(.+)$/us', $raw, $matches)) {
-                    $type = ChatMessageType::Direct;
-                    $body = trim($matches[2]);
-                    $recipient = User::query()->matchingTextId($matches[1])->first();
-
-                    if ($recipient === null) {
-                        $validator->errors()->add('message', '宛先のユーザー公開IDが見つかりません。');
-                        return;
-                    }
-                    if ((int) $recipient->id === (int) $user->id) {
-                        $validator->errors()->add('message', '自分自身には送れません。');
-                        return;
-                    }
-                } elseif (str_starts_with($raw, '# ')) {
-                    $type = ChatMessageType::VillageMember;
-                    $body = trim(substr($raw, 2));
-
-                    if ($user->village_id === null) {
-                        $validator->errors()->add('message', 'ユーザーの所属村が設定されていません。');
-                        return;
-                    }
-                } else {
-                    $validator->errors()->add(
-                        'message',
-                        '所属村は「# 本文」、全体は「** 本文」、個人宛は「@ユーザーID 本文」で送信してください。'
-                    );
-                    return;
-                }
-
-                if ($body === '' || mb_strlen($body) > 100) {
-                    $validator->errors()->add('message', '本文は1〜100文字で入力してください。');
-                    return;
-                }
-
-                $this->resolvedType = $type;
-                $this->resolvedBody = $body;
-                $this->resolvedRecipient = $recipient;
-            },
-        ];
+        return [function (Validator $validator): void {
+            if ($validator->errors()->isEmpty() && ChatBan::query()->where('user_id', $this->user()->id)->active()->exists()) {
+                $validator->errors()->add('message', '現在チャットを送信できません。');
+            }
+        }];
     }
 
-    /** @return array{type: ChatMessageType, body: string, recipient: ?User} */
-    public function chatPayload(): array
+    public function chatType(): ChatMessageType
     {
-        if ($this->resolvedType === null) {
-            throw new LogicException('チャット送信のバリデーションが完了していません。');
-        }
-
-        return [
-            'type' => $this->resolvedType,
-            'body' => $this->resolvedBody,
-            'recipient' => $this->resolvedRecipient,
-        ];
+        return self::TYPES[$this->validated('type')];
     }
 }

@@ -1,6 +1,9 @@
-import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useRef, useReducer, useState, type FormEvent } from 'react';
 import { PanelLoadingScope } from '@/stores/useApiLoading';
 import axios from 'axios';
+import ChatRecipientLookup from './ChatRecipientLookup';
+import { chatError } from './chatError';
+import { chatComposerReducer, draftKey, initialComposer, makeChatPayload, type ChatDestination, type ChatRecipient } from './chatComposer';
 import { useUser } from '@/stores/useInitialDataStore';
 
 /** 全チャットをひとつのタイムラインに表示。種類切替では再取得しない。 */
@@ -21,7 +24,6 @@ type ChatMessage = {
 
 type ChatHistoryResponse = {
     messages: ChatMessage[];
-    village_id: number | null;
 };
 
 // システム案内もチャットと同じ時系列に積み、後続の投稿で上へ流す。
@@ -80,24 +82,23 @@ function appendMessages(previous: TimelineItem[], incoming: ChatMessage[]): Time
     return [...previous, ...fresh].slice(-TIMELINE_LIMIT);
 }
 
-function getErrorMessage(error: unknown): string {
-    if (axios.isAxiosError(error)) {
-        const data = error.response?.data;
-        const validation = data?.errors?.message?.[0] ?? data?.errors?.character_id?.[0];
-        if (typeof validation === 'string') return validation;
-        if (error.response?.status === 401) return 'ログインしてください。';
-        if (error.response?.status === 429) return '送信が多すぎます。少し時間をおいてください。';
-    }
-    return '通信エラーが発生しました。';
+export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
+    const user = useUser();
+    // アカウントまたは所属村が替わったら、前の下書きや受信履歴を引き継がない。
+    return <ChatSession key={`${user?.id}:${user?.village_id}`} isVisible={isVisible} user={user} />;
 }
 
-export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
+function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType<typeof useUser> }) {
     // 履歴の取得と送信のどちらも、チャットを囲んでいるフレームに表示する。
     const loadingScope = useContext(PanelLoadingScope);
-    const user = useUser();
     const [visibleKinds, setVisibleKinds] = useState<ChatKind[]>(KINDS);
     const [timeline, setTimeline] = useState<TimelineItem[]>([]);
-    const [input, setInput] = useState('');
+    const [composer, dispatch] = useReducer(chatComposerReducer, initialComposer);
+    const { destination, recipient } = composer;
+    const key = draftKey(composer);
+    const input = composer.drafts[key] ?? '';
+    const canWrite = !!user && (destination !== 'village' || user.village_id != null)
+        && (destination !== 'direct' || !!recipient);
     const [isSending, setIsSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
@@ -136,6 +137,12 @@ export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
             echo.private(userChannel).listen('.chat-message', receive);
         }
 
+        // 履歴取得中に届いた村チャットも同じタイムラインに取り込む。
+        if (user?.village_id != null) {
+            villageChannel = `chat.village.${user.village_id}`;
+            echo.private(villageChannel).listen('.chat-message', receive);
+        }
+
         const initialize = async () => {
             setLoading(true);
             setError(null);
@@ -157,16 +164,8 @@ export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
                     const localItems = previous.filter((item) => item.kind === 'system');
                     return [...history, ...localItems].slice(-TIMELINE_LIMIT);
                 });
-
-                if (user) {
-                    // 所属村のprivateチャンネル。認可はLaravel側で行う。
-                    if (data.village_id !== null) {
-                        villageChannel = `chat.village.${data.village_id}`;
-                        echo.private(villageChannel).listen('.chat-message', receive);
-                    }
-                }
             } catch (err) {
-                if (active) setError(getErrorMessage(err));
+                if (active) setError(chatError(err));
             } finally {
                 if (active) {
                     // 履歴の取得結果にかかわらず、初回案内はタイムラインへ1件追加する。
@@ -197,18 +196,10 @@ export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
         setVisibleKinds([kind]);
     };
 
-    // 名前を押すとユーザー公開IDを宛先にセットし、本文の入力位置へ移動する。
-    const prepareWhisper = (textId: string) => {
-        if (!user || isSending) return;
-
-        setInput(`@${textId} `);
-        // Reactの入力値反映後にカーソルを半角スペースの直後へ移動する。
-        window.requestAnimationFrame(() => {
-            const field = inputRef.current;
-            if (!field) return;
-            field.focus();
-            field.setSelectionRange(field.value.length, field.value.length);
-        });
+    const selectRecipient = (person: ChatRecipient) => {
+        dispatch({ type: 'address', recipient: person });
+        setError(null);
+        window.requestAnimationFrame(() => inputRef.current?.focus());
     };
 
     const openHelp = () => {
@@ -228,18 +219,13 @@ export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
         if (text === '/help') {
             // ローカルのヘルプ。チャットAPIへは送信せず、DBにも保存しない。
             openHelp();
-            setInput('');
+            dispatch({ type: 'clear', key });
             return;
         }
-        if (!user || !text || isSending) return;
 
-        // 宛先指定（**、#、@公開ID）を除いた本文だけを100文字で判定する。
-        const body = text.startsWith('** ')
-            ? text.slice(3).trim()
-            : text.startsWith('# ')
-                ? text.slice(2).trim()
-                : text.match(/^@[A-Za-z0-9_-]{3,255}\s+(.+)$/us)?.[1]?.trim();
-        if (body !== undefined && Array.from(body).length > 100) {
+        const payload = makeChatPayload(composer);
+        if (!canWrite || !payload || isSending) return;
+        if (Array.from(payload.message).length > 100) {
             setError('本文は1〜100文字で入力してください。');
             return;
         }
@@ -247,14 +233,12 @@ export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
         setIsSending(true);
         setError(null);
         try {
-            const { data } = await axios.post<{ message: ChatMessage }>('/api/chat/send', {
-                message: text,
-            }, { loadingScope });
+            const { data } = await axios.post<{ message: ChatMessage }>('/api/chat/send', payload, { loadingScope });
             setTimeline((previous) => appendMessages(previous, [data.message]));
-            setInput('');
+            dispatch({ type: 'clear', key });
         } catch (err) {
             // 再入力を強制しない。バリデーションエラー時も本文を保持する。
-            setError(getErrorMessage(err));
+            setError(chatError(err));
         } finally {
             setIsSending(false);
         }
@@ -295,10 +279,8 @@ export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
                         ) : (
                             <div key={`system-${item.id}`} className="break-words text-red-600" aria-label="チャットの使い方">
                                 <p>チャットの使い方</p>
-                                <p>全体チャット：** 本文</p>
-                                <p>村チャット：# 本文（所属村の設定が必要）</p>
-                                <p>ウィスパー：@ユーザー公開ID 本文</p>
-                                <p>名前をタップすると、相手へのウィスパーを入力できます。</p>
+                                <p>入力欄の左で「村」「全体」「個人」から送り先を選びます。</p>
+                                <p>個人宛は公開IDを確認するか、ログの相手の名前を押して返信できます。</p>
                                 <p>右上のAll／色ボタンで表示種類を切り替えられます。本文は最大100文字です。</p>
                             </div>
                         );
@@ -314,7 +296,7 @@ export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
                             || (message.recipient_user_id !== null ? `ユーザー${message.recipient_user_id}` : '不明なユーザー')
                         : sender;
                     // DMは画面に表示されている「相手」、それ以外は発言者を返信先にする。
-                    // 同名のユーザーにも正しく届くよう、入力欄の@宛先には公開IDを使う。
+                    // 同名のユーザーにも正しく届くよう、公開IDとユーザーIDを組み合わせて確認する。
                     const replyTextId = isSentDirect ? message.recipient_user_text_id : message.sender_user_text_id;
                     const replyUserId = isSentDirect ? message.recipient_user_id : message.user_id;
                     // 公開ID不明の旧履歴と、自分自身への返信は操作不可（サーバーも自己DMを拒否）。
@@ -324,9 +306,9 @@ export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
                             {canReply ? (
                                 <button
                                     type="button"
-                                    onClick={() => { if (replyTextId) prepareWhisper(replyTextId); }}
-                                    title={`${partner} にウィスパーを送る`}
-                                    aria-label={`${partner} にウィスパーを送る`}
+                                    onClick={() => selectRecipient({ id: replyUserId, name: partner, text_id: replyTextId })}
+                                    title={`${partner} に個人チャットで返信`}
+                                    aria-label={`${partner} に個人チャットで返信`}
                                     className="cursor-pointer font-medium text-inherit transition-opacity duration-150 hover:opacity-60 focus-visible:opacity-60 focus-visible:underline active:opacity-40"
                                 >
                                     {formatSender(kind, partner)}
@@ -341,24 +323,41 @@ export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
             </div>
 
             {error && <p role="alert" className="px-[8px] py-[2px] text-[12px] text-red-600">{error}</p>}
+            {destination === 'direct' && (recipient ? (
+                <div className="flex items-center gap-2 px-2 pt-1 text-[13px] text-orange-800">
+                    <span className="truncate">{recipient.name}（@{recipient.text_id}）</span>
+                    <button type="button" aria-label="宛先を変更" disabled={isSending}
+                        onClick={() => { dispatch({ type: 'address', recipient: null }); setError(null); }}>×</button>
+                </div>
+            ) : <ChatRecipientLookup onSelect={selectRecipient} />)}
             <form onSubmit={send} className="flex min-w-0 gap-[5px] border-t border-white/20 px-[8px] py-[8px]">
+                <select aria-label="チャットの送り先" value={destination} disabled={!user || isSending}
+                    onChange={(event) => {
+                        dispatch({ type: 'select', destination: event.target.value as ChatDestination });
+                        setError(null);
+                    }}
+                    className="rounded border border-amber-300 bg-amber-50 px-1 text-[13px] text-amber-950">
+                    <option value="village">村</option>
+                    <option value="global">全体</option>
+                    <option value="direct">個人</option>
+                </select>
                 <input
                     ref={inputRef}
                     type="text"
                     value={user ? input : ''}
-                    onChange={(event) => setInput(event.target.value)}
-                    placeholder={user ? 'メッセージを入力' : 'ログインしてチャットを送信'}
-                    readOnly={!user || isSending}
-                    title="所属村: # 本文 / 全体: ** 本文 / 個人: @ユーザーID 本文"
+                    onChange={(event) => dispatch({ type: 'edit', text: event.target.value })}
+                    placeholder={!user ? 'ログインしてチャットを送信' : canWrite ? 'メッセージを入力'
+                        : destination === 'direct' ? '宛先を選んでください' : '入村後に村チャットが使えます'}
+                    readOnly={!canWrite || isSending}
                     aria-label="チャット入力"
                     className={`min-w-0 flex-1 rounded border border-slate-300/80 px-[5px] py-[5px] text-[13px] text-slate-600 outline-none focus:border-slate-400/60 ${!user ? 'cursor-not-allowed placeholder:text-red-400 bg-slate-200' : 'bg-white/50'}`}
                 />
                 <button
                     type="submit"
-                    disabled={!user || !input.trim() || isSending}
+                    disabled={!canWrite || !input.trim() || isSending}
                     className="rounded px-[10px] py-[5px] bg-blue-400 text-white text-[14px] disabled:cursor-not-allowed disabled:bg-slate-400/80"
                 >
-                    {isSending ? '送信中' : '送信'}
+                    {isSending ? '送信中' : destination === 'global' ? '全体に送信' : '送信'}
                 </button>
             </form>
         </section>
