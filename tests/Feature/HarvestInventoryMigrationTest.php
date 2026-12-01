@@ -60,6 +60,26 @@ class HarvestInventoryMigrationTest extends TestCase
         $this->assertSame('red_rice', $farm->harvestSlots()->where(['specialty' => 2, 'rarity' => 'normal'])->firstOrFail()->item->code);
     }
 
+    public function test_category_rename_preserves_item_links_and_can_run_after_a_manual_rename(): void
+    {
+        $categoryId = DB::table('item_categories')->insertGetId(['code' => 'premium', 'name' => '課金品']);
+        $itemId = DB::table('items')->insertGetId([
+            'category_id' => $categoryId, 'code' => 'souvenir', 'name' => '記念品',
+        ]);
+        $migration = require database_path('migrations/2026_12_01_000000_rename_premium_item_category_to_other.php');
+        $migration->up();
+        $migration->up();
+
+        $category = Item::findOrFail($itemId)->category;
+        $this->assertSame($categoryId, $category->id);
+        $this->assertSame('other', $category->code);
+        $this->assertSame('その他', $category->name);
+        $this->assertDatabaseCount('item_categories', 1);
+
+        $migration->down();
+        $this->assertDatabaseHas('item_categories', ['id' => $categoryId, 'code' => 'premium', 'name' => '課金品']);
+    }
+
     public function test_equipment_is_separate_from_stock_and_a_slot_can_only_be_used_once(): void
     {
         $categoryId = DB::table('item_categories')->insertGetId(['code' => 'equipment', 'name' => '装備品']);
