@@ -181,11 +181,12 @@ CREATE TABLE `items` (
   `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '品目の表示名',
   `category_id` bigint(20) unsigned NOT NULL COMMENT '表示分類ID',
   `unit_weight` int(10) unsigned NOT NULL DEFAULT '10' COMMENT '妖精のカバンでの1個の重量。標準10',
+  `description` text COLLATE utf8mb4_unicode_ci COMMENT '持ち物画面などに表示する品目説明',
   PRIMARY KEY (`id`),
   UNIQUE KEY `items_code_unique` (`code`),
   KEY `items_category_id_foreign` (`category_id`),
   CONSTRAINT `items_category_id_foreign` FOREIGN KEY (`category_id`) REFERENCES `item_categories` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=229 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='収穫・装備・消費・課金に共通する品目マスタ。';
+) ENGINE=InnoDB AUTO_INCREMENT=267 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='収穫・装備・消費・課金に共通する品目マスタ。';
 
 CREATE TABLE `job_batches` (
   `id` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'ジョブバッチの識別子。',
@@ -218,7 +219,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '適用済みのマイグレーション名。拡張子は含まない。',
   `batch` int(11) NOT NULL COMMENT '同じ実行回に適用されたマイグレーションのバッチ番号。',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=59 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
+) ENGINE=InnoDB AUTO_INCREMENT=63 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -302,7 +303,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=547079 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
+) ENGINE=InnoDB AUTO_INCREMENT=554477 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'タグが付く監視記録のUUID（telescope_entries.uuid）。',
@@ -340,7 +341,10 @@ CREATE TABLE `terrains` (
   `sort_order` int(11) NOT NULL DEFAULT '0' COMMENT '地形一覧の並び順。小さい値を先に表示する。',
   `created_at` timestamp NULL DEFAULT NULL COMMENT 'レコード作成日時。',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT 'レコード更新日時。',
-  PRIMARY KEY (`code`)
+  `epic_item_id` bigint(20) unsigned DEFAULT NULL COMMENT '狩猟・採集共通の地形別エピック品目ID。NULLは未設定',
+  PRIMARY KEY (`code`),
+  KEY `terrains_epic_item_id_foreign` (`epic_item_id`),
+  CONSTRAINT `terrains_epic_item_id_foreign` FOREIGN KEY (`epic_item_id`) REFERENCES `items` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='地形種別マスタ。描画色や移動・入村の既定値を保持する。';
 
 CREATE TABLE `user_inventory_expansions` (

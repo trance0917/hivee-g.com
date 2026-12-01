@@ -10,6 +10,8 @@ use App\Models\Item;
 use App\Models\Terrain;
 use App\Models\User;
 use App\Models\UserItem;
+use App\Enums\CharacterSpecialty;
+use App\Services\HarvestDropCalculator;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -138,6 +140,34 @@ class HarvestInventoryMigrationTest extends TestCase
         $grant = $owner->inventoryExpansions->sole();
         $this->assertSame(5, $grant->added_quantity);
         $this->assertSame('2026-11-30', $grant->granted_at->toDateString());
+    }
+
+    public function test_epic_catalog_and_drops_for_both_specialties(): void
+    {
+        (require database_path('migrations/2026_11_30_010100_move_terrain_resources_to_harvest_items.php'))->up();
+        foreach (glob(database_path('migrations/2026_12_01_0100*.php')) as $path) {
+            (require $path)->up();
+        }
+        $seed = require database_path('migrations/2026_12_01_010002_register_terrain_epics.php');
+        $seed->up();
+        $this->assertDatabaseCount('items', 266);
+        $terrains = Terrain::with('epicItem.category')->get();
+        $this->assertCount(38, $terrains->pluck('epic_item_id')->unique());
+        foreach ($terrains as $terrain) {
+            $this->assertNotEmpty($terrain->epicItem->description);
+            $this->assertSame('harvest', $terrain->epicItem->category->code);
+        }
+
+        $farm = $terrains->firstWhere('code', 'farmland');
+        config(['harvest.drop_rates.epic' => ['base' => 10_000, 'per_level' => 0]]);
+        $calculator = new HarvestDropCalculator;
+        foreach (CharacterSpecialty::cases() as $specialty) {
+            $fairy = new Character(['specialty' => $specialty]);
+            $fairy->level = 1;
+            $this->assertSame('星粒稲の黄金穂', $calculator->drawItem($fairy, $farm)->name);
+        }
+        config(['harvest.drop_rates.epic.base' => 0, 'harvest.drop_rates.base_weights' => ['normal' => 1, 'rare' => 0, 'super_rare' => 0]]);
+        $this->assertContains($calculator->drawItem($fairy, $farm)->name, ['イナゴ', '米']);
     }
 
     public function test_unmapped_legacy_settings_survive_a_failed_migration(): void
