@@ -50,6 +50,10 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 `routes/settings.php` にこの配下の画面とAPIを追加する。管理画面を使う環境の `.env` に `SETTINGS_BASIC_USERNAME` と `SETTINGS_BASIC_PASSWORD` を設定し、HTTPSで開く。設定をキャッシュしている環境ではキャッシュを作り直す。村の読み込みと登録・削除は `/settings/api/villages` を使い、書き込みはBasic認証とCSRFトークンを検証する。
 
+- 設定トップの「チャット禁止の管理」から `/settings/chat-control` を開く。名前・公開ID（`users.text_id`）の部分一致でユーザーを検索し、ID順に50人ずつ表示する。ページを移動しても検索語を保持する。各行で分・時間・日を指定してチャット禁止を設定・変更でき、禁止中は期限と解除ボタンを表示する。
+- 一覧の取得は `GET /settings/chat-control`、設定・変更は `PUT /settings/chat-control/{user}`、解除は `DELETE /settings/chat-control/{user}` を使う。すべてBasic認証の対象で、書き込み時はフォームのCSRFトークンも検証する。期間を変更すると、操作時点から入力した期間で期限を設定する。
+- 茶禁は既存の `chat_bans` を使う。設定・変更時は有効な旧記録に終了日時を入れて新しい1件を登録し、解除時は有効な全記録に終了日時を入れる。Basic認証の管理者にはゲームアカウントIDがないため `moderator_user_id` はNULLになる。
+
 - `routes/web.php`: Google / X（twitter-oauth-2）/ LINEのSocialiteログイン・callbackを定義。
 - `app/Http/Controllers/LoginController.php`: SNSログイン後にユーザー・連携アカウントを取得／作成し、Laravel認証ログインする。
 - `app/Services/UserService.php`: SNS新規アカウントの生成、アバター保存の処理。
@@ -162,7 +166,8 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 | `app/Enums/ChatMessageType.php` | チャット8区分を整数で定義 |
 | `app/Models/ChatMessage.php` | チャット履歴モデル、soft delete、公開除外属性 |
 | `app/Models/ChatBan.php` | ユーザー単位の茶禁モデル、期限内の判定 |
-| `app/Http/Requests/Api/StoreChatMessageRequest.php` | 送信種別と本文、宛先フィールド、茶禁を検証 |
+| `app/Http/Requests/Api/StoreChatMessageRequest.php` | 送信種別と本文、宛先フィールドを検証 |
+| `app/Http/Middleware/EnsureChatAllowed.php` | 連投判定前に茶禁の残り時間を通知。保存時にも管理操作と同じ送信者行をロックして再確認する |
 | `app/Http/Controllers/Api/ChatController.php` | 履歴取得、公開IDの宛先確認、所属村・DM相手の再確認、保存と配信 |
 | `app/Events/ChatMessage.php` | Reverb向けブロードキャストイベント、イベント名 `chat-message` |
 | `routes/channels.php` | DMの非公開チャネル購読権限 |
@@ -177,6 +182,7 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 |---|---|---|
 | `GET /api/chat/messages` | ルート自体は非認証 | 全体。ログイン時はユーザー所属村の履歴、送受信DM、閲覧可能なシャウトを含む |
 | `GET /api/chat/recipient?text_id=...` | 認証・プロフィール設定済み、60回/分 | 公開ID完全一致で宛先の `id`, `name`, `text_id` を返す |
+| `GET /api/chat/send-permission` | 認証・プロフィール設定済み、60回/分 | シャウトの測位前に送信可否を確認。送信可なら204、茶禁中なら422と残り時間を返す |
 | `POST /api/chat/send` | 認証・プロフィール設定済み、15回/分 | `type`（`village`, `global`, `direct`, `shout_3`, `shout_6`）と `message`。個人宛は `recipient_text_id` と `recipient_user_id` を照合。叫ぶ場合は `origin_h3` を検証 |
 
 - DMの宛先検索は **`users.text_id`** で行い、DBの `chat_messages.recipient_user_id` に保存。**キャラクターは送信に不要**。

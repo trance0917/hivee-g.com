@@ -16,9 +16,18 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         //
         $middleware->statefulApi();
+        // 設定画面はCSRF・対象ユーザーのモデル解決より前にBasic認証を通す。
         $middleware->prependToPriorityList(
-            \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+            \Illuminate\Session\Middleware\StartSession::class,
             \App\Http\Middleware\AuthenticateSettings::class,
+        );
+        $middleware->prependToPriorityList(
+            \Illuminate\Routing\Middleware\ThrottleRequests::class,
+            \App\Http\Middleware\EnsureChatAllowed::class,
+        );
+        $middleware->prependToPriorityList(
+            \App\Http\Middleware\EnsureChatAllowed::class,
+            \App\Http\Middleware\RequireProfileSetup::class,
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {

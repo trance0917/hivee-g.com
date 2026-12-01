@@ -11,6 +11,8 @@
         <h1 class="mb-6 text-2xl font-bold">Hivee 設定</h1>
         <a class="block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
            href="{{ route('settings.villages') }}">村の登録・削除</a>
+        <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
+           href="{{ route('settings.chat-control.index') }}">チャット禁止の管理</a>
     </main>
 </body>
 </html>

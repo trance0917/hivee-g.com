@@ -7,6 +7,7 @@ use App\Events\ChatMessage as ChatMessageEvent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreChatMessageRequest;
 use App\Models\ChatMessage;
+use App\Models\ChatBan;
 use App\Models\User;
 use App\Services\ShoutChat;
 use Illuminate\Http\JsonResponse;
@@ -106,6 +107,9 @@ class ChatController extends Controller
         $shoutChannels = $steps === null ? [] : $shout->channels($user, $origin, $steps);
 
         $message = DB::transaction(function () use ($request, $user, $type, $origin): ChatMessage {
+            // 茶禁の設定・解除と同じユーザー行をロックし、送信受付後の変更も保存前に確認する。
+            $sender = User::query()->lockForUpdate()->findOrFail($user->id);
+            ChatBan::ensureCanSend($sender);
             $recipient = null;
             if ($type === ChatMessageType::Direct) {
                 $recipient = User::query()->matchingTextId($request->validated('recipient_text_id'))
@@ -120,8 +124,7 @@ class ChatController extends Controller
             // 所属村を移動する処理が将来追加されても、旧所属村への誤送信を防ぐ。
             $villageId = null;
             if ($type === ChatMessageType::VillageMember) {
-                $villageId = DB::table('users')->where('id', $user->id)
-                    ->lockForUpdate()->value('village_id');
+                $villageId = $sender->village_id;
                 if ($villageId === null) {
                     throw ValidationException::withMessages([
                         'message' => 'ユーザーの所属村が設定されていません。',
@@ -146,7 +149,7 @@ class ChatController extends Controller
             $message->save();
 
             return $message->setRelation('user', $user)->setRelation('recipient', $recipient);
-        });
+        }, attempts: 3);
 
         $channels = match ($type) {
             ChatMessageType::Global => ['chat.global'],

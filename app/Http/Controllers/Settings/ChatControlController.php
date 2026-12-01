@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Http\Controllers\Settings;
+
+use App\Http\Controllers\Controller;
+use App\Models\ChatBan;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+class ChatControlController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $input = $request->validate(['q' => ['nullable', 'string', 'max:255']]);
+        $search = trim($input['q'] ?? '');
+        $users = User::query()->select(['id', 'name', 'text_id'])->with('activeChatBan');
+        if ($search !== '') {
+            // 公開IDに使える「_」も、部分一致検索では文字として扱う。
+            $pattern = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $users->where(function ($query) use ($pattern) {
+                $query->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("text_id LIKE ? ESCAPE '!'", [$pattern]);
+            });
+        }
+
+        return view('settings.chat-control', [
+            'users' => $users->orderBy('id')->paginate(50)->appends(['q' => $search]),
+            'search' => $search,
+        ]);
+    }
+
+    public function update(Request $request, User $user): RedirectResponse
+    {
+        $secondsPerUnit = match ($request->input('unit')) {
+            'days' => 86400,
+            'hours' => 3600,
+            default => 60,
+        };
+        // DATETIME に格納できる期限まで受け付ける。
+        $now = now()->startOfSecond();
+        $maximum = intdiv($now->copy()->setDateTime(9999, 12, 31, 23, 59, 59)->timestamp - $now->timestamp, $secondsPerUnit);
+        $data = $request->validate([
+            'duration' => ['bail', 'required', 'integer', 'min:1', 'max:'.$maximum],
+            'unit' => ['required', 'string', 'in:minutes,hours,days'],
+        ], [
+            'duration.*' => '禁止期間は1以上の整数で、保存できる期間内で指定してください。',
+            'unit.*' => '期間の単位は分・時間・日から選んでください。',
+        ]);
+        $this->replaceBan($user, $now->addSeconds((int) $data['duration'] * $secondsPerUnit));
+
+        return $this->backToList($request)->with('status', $user->name.' のチャット禁止期間を設定しました。');
+    }
+
+    public function destroy(Request $request, User $user): RedirectResponse
+    {
+        $this->replaceBan($user, null);
+
+        return $this->backToList($request)->with('status', $user->name.' のチャット禁止を解除しました。');
+    }
+
+    private function replaceBan(User $user, ?Carbon $expiresAt): void
+    {
+        DB::transaction(function () use ($user, $expiresAt): void {
+            User::query()->lockForUpdate()->findOrFail($user->id);
+            // 過去の記録を残し、既存の無期限・重複レコードもまとめて終了する。
+            ChatBan::query()->where('user_id', $user->id)->active()->update(['expires_at' => now()]);
+            if ($expiresAt !== null) {
+                ChatBan::create(['user_id' => $user->id, 'expires_at' => $expiresAt]);
+            }
+        });
+    }
+
+    private function backToList(Request $request): RedirectResponse
+    {
+        return redirect()->route('settings.chat-control.index', $request->only(['q', 'page']));
+    }
+}

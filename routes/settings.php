@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\VillageController;
+use App\Http\Controllers\Settings\ChatControlController;
 use App\Http\Middleware\AuthenticateSettings;
 use App\Models\Prefecture;
 use App\Models\Terrain;
@@ -8,6 +9,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::class)->group(function () {
     Route::view('/', 'settings.index')->name('index');
+    Route::get('/chat-control', [ChatControlController::class, 'index'])->name('chat-control.index');
+    Route::put('/chat-control/{user}', [ChatControlController::class, 'update'])->whereNumber('user')->name('chat-control.update');
+    Route::delete('/chat-control/{user}', [ChatControlController::class, 'destroy'])->whereNumber('user')->name('chat-control.destroy');
     Route::redirect('/map-setting', '/settings/villages');
     Route::get('/villages', function () {
         return view('settings.villages', [

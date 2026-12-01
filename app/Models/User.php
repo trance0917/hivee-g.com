@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
@@ -118,6 +119,14 @@ class User extends Authenticatable
     public function village(): BelongsTo
     {
         return $this->belongsTo(Village::class);
+    }
+
+    /** 既存の禁止期間が重なっている場合は無期限、次に最も遅い期限を優先する。 */
+    public function activeChatBan(): HasOne
+    {
+        return $this->hasOne(ChatBan::class)->active()
+            ->orderByRaw('CASE WHEN expires_at IS NULL THEN 0 ELSE 1 END')
+            ->orderByDesc('expires_at');
     }
 
     /** 妖精はユーザーが保有する複数の採集要員。 */

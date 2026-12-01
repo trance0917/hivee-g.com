@@ -3,10 +3,8 @@
 namespace App\Http\Requests\Api;
 
 use App\Enums\ChatMessageType;
-use App\Models\ChatBan;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 class StoreChatMessageRequest extends FormRequest
 {
@@ -40,15 +38,6 @@ class StoreChatMessageRequest extends FormRequest
             'recipient_text_id.*' => '個人チャットの宛先を確認してください。',
             'recipient_user_id.*' => '個人チャットの宛先を確認してください。',
         ];
-    }
-
-    public function after(): array
-    {
-        return [function (Validator $validator): void {
-            if ($validator->errors()->isEmpty() && ChatBan::query()->where('user_id', $this->user()->id)->active()->exists()) {
-                $validator->errors()->add('message', '現在チャットを送信できません。');
-            }
-        }];
     }
 
     public function chatType(): ChatMessageType

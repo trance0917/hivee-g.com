@@ -11,14 +11,16 @@ class SettingsAccessTest extends TestCase
         config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
         $this->withoutVite();
 
-        foreach (['/settings', '/settings/', '/settings/villages', '/settings/api/villages', '/settings/missing'] as $path) {
+        foreach (['/settings', '/settings/', '/settings/villages', '/settings/api/villages', '/settings/chat-control', '/settings/missing'] as $path) {
             $this->get($path)->assertUnauthorized()->assertHeader('WWW-Authenticate', 'Basic realm="Hivee Settings", charset="UTF-8"');
         }
         $this->postJson('/settings/api/villages')->assertUnauthorized();
+        $this->put('/settings/chat-control/1')->assertUnauthorized();
+        $this->delete('/settings/chat-control/1')->assertUnauthorized();
         $this->get('/')->assertOk();
 
         $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
-        $this->get('/settings', $headers)->assertOk()->assertSee('/settings/villages');
+        $this->get('/settings', $headers)->assertOk()->assertSee('/settings/villages')->assertSee('/settings/chat-control');
         $this->get('/settings/map-setting', $headers)->assertRedirect('/settings/villages');
         $this->get('/settings/missing', $headers)->assertNotFound();
         $this->postJson('/settings/api/villages', [], $headers)->assertUnprocessable();

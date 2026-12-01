@@ -243,6 +243,9 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         try {
             let origin: string | undefined;
             if (isShoutDestination(payload.type)) {
+                // 茶禁中の人には、位置情報の許可を求める前に残り時間を案内する。
+                await axios.get('/api/chat/send-permission', { loadingScope, signal: controller.signal });
+                if (controller.signal.aborted) return;
                 setIsLocating(true);
                 try {
                     origin = await getShoutOrigin(H3_RESOLUTION);
