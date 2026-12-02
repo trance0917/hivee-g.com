@@ -44,6 +44,7 @@ class CreateCharacterTest extends TestCase
             $table->string('name');
             $table->boolean('is_developable')->nullable();
             $table->boolean('can_pass')->default(true);
+            $table->decimal('movement_cost', 4, 2)->default(1);
             $table->string('color')->default('#aaccee');
         });
         Schema::create('prefectures', function (Blueprint $table) {
@@ -90,6 +91,8 @@ class CreateCharacterTest extends TestCase
             $table->timestamps();
             $table->unique(['user_id', 'slot']);
         });
+        (require database_path('migrations/2026_12_02_020000_add_travel_to_characters.php'))->up();
+        (require database_path('migrations/2026_12_02_030000_add_travel_path_to_characters.php'))->up();
     }
 
     public function test_first_social_login_requires_profile_setup_and_can_resume_before_joining(): void
@@ -383,6 +386,96 @@ class CreateCharacterTest extends TestCase
         $service->award($village, 1000000);
         $this->getJson('/api/initial-data')->assertJsonPath('user.village.level', 100)
             ->assertJsonPath('user.village.exp_progress_percent', 100);
+    }
+
+    public function test_travel_rechecks_routes_and_ownership_and_finishes_once_at_the_deadline(): void
+    {
+        $this->freezeSecond();
+        $url = '/api/villages/882e60eaa3fffff/travel';
+        $this->getJson($url)->assertUnauthorized();
+        $owner = User::create(['name' => '旅人']);
+        $this->actingAs($owner);
+        $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $character = $this->postJson('/api/characters', ['name' => '小春', 'specialty' => 1])
+            ->assertOk()->json('characters.0.id');
+        $start = $url.'/'.$character;
+        $quote = ['origin_id' => 8, 'seconds' => 13];
+        DB::table('village_neighbors')->insert(['hex_id' => '882e60eaa1fffff', 'neighbor_hex_id' => '882e60eaa3fffff']);
+        DB::table('terrains')->where('code', 'plain')->update(['movement_cost' => 1.25]);
+        $this->getJson($url)->assertOk()->assertJsonPath('characters.0.steps', 1)->assertJsonPath('characters.0.seconds', 13);
+        DB::table('villages')->where('id', 9)->update(['can_pass' => false]);
+        $this->postJson($start, $quote)->assertUnprocessable();
+        DB::table('terrains')->where('code', 'plain')->update(['can_pass' => false]);
+        DB::table('villages')->update(['can_pass' => true]);
+        $this->postJson($start, ['origin_id' => 8, 'seconds' => 1])->assertConflict();
+        $this->actingAs(User::create(['name' => '別人']))->postJson($start, $quote)->assertNotFound();
+        $this->actingAs($owner)->postJson($start, $quote)->assertOk()
+            ->assertJsonPath('characters.0.village_id', 8)->assertJsonPath('characters.0.destination_village.id', 9)
+            ->assertJsonPath('characters.0.destination_village.hex_id', '882e60eaa3fffff')
+            ->assertJsonPath('characters.0.travel_path', ['882e60eaa1fffff', '882e60eaa3fffff'])
+            ->assertJsonPath('characters.0.destination_village.display_name', '平地');
+        $this->postJson($start, $quote)->assertConflict()->assertJsonPath('message', 'このキャラクターは移動中です。');
+        $this->travel(12)->seconds();
+        $this->assertSame(0, \App\Services\CharacterArrivals::settle());
+        $this->travel(1)->second();
+        $this->assertSame(1, \App\Services\CharacterArrivals::settle());
+        $this->assertSame(0, \App\Services\CharacterArrivals::settle());
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('characters.0.stay_village.id', 9)
+            ->assertJsonPath('characters.0.destination_village_id', null)->assertJsonPath('characters.0.arrives_at', null)
+            ->assertJsonPath('characters.0.destination_village', null)
+            ->assertJsonPath('characters.0.travel_path', null)
+            ->assertJsonPath('characters.0.departed_at', null);
+        $this->postJson($start, $quote)->assertConflict();
+    }
+
+    public function test_candidates_show_and_sort_by_the_steps_on_the_actual_travel_path(): void
+    {
+        DB::table('terrains')->insert(['code' => 'mud', 'name' => '泥地', 'movement_cost' => 8]);
+        foreach ([10 => 'mud', 11 => 'plain', 12 => 'plain'] as $id => $terrain) {
+            DB::table('villages')->insert(['id' => $id, 'terrain_code' => $terrain, 'hex_id' => 'test'.$id,
+                'latitude' => 34.7, 'longitude' => 135.5]);
+        }
+        $from = '882e60eaa1fffff';
+        $to = '882e60eaa3fffff';
+        foreach ([[$from, 'test10'], ['test10', $to], [$from, 'test11'], ['test11', 'test12'], ['test12', $to]] as [$a, $b]) {
+            DB::table('village_neighbors')->insert(['hex_id' => $a, 'neighbor_hex_id' => $b]);
+        }
+        $routes = app(\App\Services\VillageTravelRoutes::class);
+        $detour = [$from, 'test11', 'test12', $to];
+        $this->assertSame(['steps' => 3, 'seconds' => 30, 'path' => $detour], $routes->toDestination(9, [8])[8]);
+        $this->assertSame([], $routes->toDestination(8, [9]));
+
+        $owner = User::create(['name' => '旅人']);
+        foreach ([8, 10, 9, 11] as $slot => $origin) {
+            DB::table('characters')->insert(['user_id' => $owner->id, 'slot' => $slot + 1,
+                'name' => '妖精', 'level' => 5 + $slot, 'specialty' => $slot === 1 ? 2 : 1, 'village_id' => $origin]);
+        }
+        $response = $this->actingAs($owner)->getJson('/api/villages/'.$to.'/travel')->assertOk();
+        $this->assertSame([9, 10, 11, 8], array_column($response->json('characters'), 'origin_id'));
+        $this->assertSame([0, 1, 2, 3], array_column($response->json('characters'), 'steps'));
+        $this->assertSame([1, 2, 1, 1], array_column($response->json('characters'), 'specialty'));
+        $this->assertSame([7, 6, 8, 5], array_column($response->json('characters'), 'level'));
+        $response->assertJsonPath('characters.0.unavailable', 'ここに駐屯中');
+
+        $candidate = $response->json('characters.3');
+        $this->postJson('/api/villages/'.$to.'/travel/'.$candidate['id'], $candidate)->assertOk()
+            ->assertJsonPath('characters.0.travel_path', $detour);
+
+        // 泥地経由も30秒になったら、同じ所要時間のうち短い2マス経路を採用する。
+        DB::table('terrains')->where('code', 'mud')->update(['movement_cost' => 2]);
+        $this->assertSame(['steps' => 2, 'seconds' => 30, 'path' => [$from, 'test10', $to]], $routes->toDestination(9, [8])[8]);
+    }
+
+    public function test_travel_migration_rolls_back_without_changing_the_stationed_village(): void
+    {
+        $this->actingAs(User::create(['name' => '旅人']));
+        $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $this->postJson('/api/characters', ['name' => '小春', 'specialty' => 1])->assertOk();
+        $migration = require database_path('migrations/2026_12_02_020000_add_travel_to_characters.php');
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('characters', 'destination_village_id'));
+        $migration->up();
+        $this->assertDatabaseHas('characters', ['village_id' => 8, 'destination_village_id' => null, 'arrives_at' => null]);
     }
 
     public function test_character_names_follow_the_allowed_character_rules(): void

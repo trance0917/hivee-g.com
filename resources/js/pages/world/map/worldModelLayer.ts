@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createSpiritTreeModels } from './spiritTreeModels';
 import type { SpiritTree } from './spiritTreeModels';
+import { makeTravelTrack, sampleTravelTrack, type TravelTrack } from './characterTravelTrack';
 
 const modelUrls: Readonly<Record<number, string | undefined>> = {
     1: '/assets/images/characters/map-hunter.glb',
@@ -22,8 +23,28 @@ const GROUP_SPREAD_METERS = 400;
 const MODEL_TILT_RADIANS = -Math.PI / 9;
 const TREE_MIN_ZOOM = 11;
 
-export type StationedCharacter = { id: number; hexId: string; specialty: number };
-type Placement = { model: Group; transform: Matrix4 };
+export type MapCharacter = {
+    id: number;
+    hexId: string;
+    specialty: number;
+    trip: { path: string[]; start: number; end: number } | null;
+};
+type Placement = { model: Group; transform: Matrix4; track: TravelTrack | null };
+
+function cellPosition(hex: string, east = 0, south = 0) {
+    const [lat, lng] = cellToLatLng(hex);
+    const center = MercatorCoordinate.fromLngLat([lng, lat]);
+    const meter = center.meterInMercatorCoordinateUnits();
+    return { x: center.x + east * meter, y: center.y + south * meter, meter };
+}
+
+function stationedPosition(hex: string, residents: MapCharacter[], character: MapCharacter) {
+    const index = residents.indexOf(character);
+    // 精霊樹用の中央を空け、1体目は南東に置く。追加の妖精はセル内で北へ並べる。
+    const east = EAST_OFFSET_METERS + (index % 2) * 100;
+    const spacing = GROUP_SPREAD_METERS / Math.max(2, residents.length - 1);
+    return cellPosition(hex, east, SOUTH_OFFSET_METERS - index * spacing);
+}
 
 /** GLBごとに原点と縮尺が異なるため、底面の中心を地面にそろえる。 */
 function fitModelToCell(model: Group): Group {
@@ -61,7 +82,7 @@ function disposeModel(model: Group, sharedAssets: boolean): void {
 
 /** MapLibreと同じWebGLコンテキストを使い、静止モデルは地図の再描画時だけ描く。 */
 export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & {
-    setCharacters: (characters: StationedCharacter[]) => void;
+    setCharacters: (characters: MapCharacter[]) => void;
     setTrees: (trees: SpiritTree[]) => void;
 } {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -74,6 +95,7 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
     const camera = new Camera();
     const projection = new Matrix4();
     const upright = new Matrix4().makeRotationX(Math.PI / 2);
+    const scale = new Vector3();
     const light = new DirectionalLight(0xfff0dc, 2);
     light.position.set(-1, 3, 2);
     const faceLight = new DirectionalLight(0xfff9f2, 1.3);
@@ -81,7 +103,7 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
     const trees = createSpiritTreeModels((url, onLoad) => { void loadModel(url, onLoad); }, () => map.triggerRepaint());
     scene.add(trees.group);
     let renderer: WebGLRenderer | undefined;
-    let characters: StationedCharacter[] = [];
+    let characters: MapCharacter[] = [];
     let lastPositions = '';
 
     function clearPlacements(): void {
@@ -95,36 +117,33 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
 
     function rebuildPlacements(): void {
         clearPlacements();
-        const byHex = new Map<string, StationedCharacter[]>();
         for (const character of characters) {
-            const residents = byHex.get(character.hexId) ?? [];
-            residents.push(character);
-            byHex.set(character.hexId, residents);
-        }
+            const url = modelUrls[character.specialty];
+            const source = url ? charactersByUrl.get(url) : undefined;
+            if (!source) continue;
 
-        for (const [hexId, residents] of byHex) {
-            const [lat, lng] = cellToLatLng(hexId);
-            const center = MercatorCoordinate.fromLngLat([lng, lat]);
-            const meter = center.meterInMercatorCoordinateUnits();
-
-            residents.forEach((character, index) => {
-                const url = modelUrls[character.specialty];
-                const source = url ? charactersByUrl.get(url) : undefined;
-                if (!source) return;
-
-                // 精霊樹用の中央を空け、1体目は南東に置く。追加の妖精はセル内で北へ並べる。
-                const east = EAST_OFFSET_METERS + (index % 2) * 100;
-                const spacing = GROUP_SPREAD_METERS / Math.max(2, residents.length - 1);
-                const south = SOUTH_OFFSET_METERS - index * spacing;
-                const transform = new Matrix4()
-                    .makeTranslation(center.x + east * meter, center.y + south * meter, 0)
-                    .scale(new Vector3(meter, -meter, meter))
-                    .multiply(upright);
-                const model = clone(source);
-                model.visible = false;
-                scene.add(model);
-                placements.push({ model, transform });
-            });
+            const residents = characters.filter(other => other.hexId === character.hexId);
+            const origin = stationedPosition(character.hexId, residents, character);
+            const transform = new Matrix4().makeTranslation(origin.x, origin.y, 0)
+                .scale(scale.set(origin.meter, -origin.meter, origin.meter)).multiply(upright);
+            let track: TravelTrack | null = null;
+            const trip = character.trip;
+            if (trip) {
+                const destination = trip.path[trip.path.length - 1];
+                // 終点も到着時の駐屯位置にそろえ、初期データが更新された瞬間の位置飛びを防ぐ。
+                const atArrival = characters.filter(other => {
+                    const otherTrip = other.trip;
+                    const hex = otherTrip && otherTrip.end <= trip.end ? otherTrip.path.at(-1) : other.hexId;
+                    return hex === destination;
+                });
+                const points = [origin, ...trip.path.slice(1, -1).map(hex => cellPosition(hex)),
+                    stationedPosition(destination, atArrival, character)];
+                track = makeTravelTrack(points, trip.start, trip.end);
+            }
+            const model = clone(source);
+            model.visible = false;
+            scene.add(model);
+            placements.push({ model, transform, track });
         }
         map.triggerRepaint();
     }
@@ -188,14 +207,28 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
                 renderer.render(scene, camera);
             }
             trees.group.visible = false;
-            for (const { model, transform } of placements) {
+            const now = Date.now();
+            let traveling = false;
+            for (const { model, transform, track } of placements) {
+                let heading = facing;
+                if (track) {
+                    const point = sampleTravelTrack(track, now);
+                    const cameraX = (map.getCenter().lng + 180) / 360;
+                    transform.makeTranslation(point.x + Math.round(cameraX - point.x), point.y, 0)
+                        .scale(scale.set(point.meter, -point.meter, point.meter)).multiply(upright);
+                    if (point.moving) {
+                        traveling = true;
+                        heading = point.heading;
+                    }
+                }
                 // 緯度経度の平行移動を先にカメラ行列へ合成し、GPU上の丸めによる位置ぶれを防ぐ。
                 camera.projectionMatrix.multiplyMatrices(projection, transform);
-                model.rotation.y = facing;
+                model.rotation.y = heading;
                 model.visible = true;
                 renderer.render(scene, camera);
                 model.visible = false;
             }
+            if (traveling) map.triggerRepaint();
         },
         onRemove() {
             controller.abort();

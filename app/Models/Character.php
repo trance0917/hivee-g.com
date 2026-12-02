@@ -28,6 +28,9 @@ class Character extends Model
             'exp' => 'integer',
             'level' => 'integer',
             'specialty' => CharacterSpecialty::class,
+            'departed_at' => 'datetime',
+            'arrives_at' => 'datetime',
+            'travel_path' => 'array',
         ];
     }
 
@@ -58,5 +61,10 @@ class Character extends Model
     public function stayVillage(): BelongsTo
     {
         return $this->belongsTo(Village::class, 'village_id');
+    }
+
+    public function destinationVillage(): BelongsTo
+    {
+        return $this->belongsTo(Village::class, 'destination_village_id');
     }
 }

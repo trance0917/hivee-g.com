@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Character;
 use App\Models\User;
+use App\Services\CharacterArrivals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -25,15 +26,23 @@ class InitialDataController extends Controller
         // 村選択と同じ表示名を返す。地形のリレーションはアクセサでの計算に使う。
         $user?->village?->append(['display_name', 'exp_progress_percent'])
             ->makeHidden(['name', 'terrain_code', 'terrain']);
+        if ($user) {
+            CharacterArrivals::settle($user->id);
+        }
         $characters = $user
             ? Character::query()
                 ->where('user_id', $user->id)
                 // 地図に使う滞在先は妖精ごとに取得する。ユーザーの所属村とは別の座標になる。
                 ->with('stayVillage:id,hex_id,latitude,longitude')
+                ->with(['destinationVillage:id,hex_id,name,terrain_code', 'destinationVillage.terrain:code,name'])
                 ->orderBy('slot')
-                ->get(['id', 'user_id', 'slot', 'village_id', 'name', 'specialty', 'avatar', 'level', 'exp'])
+                ->get(['id', 'user_id', 'slot', 'village_id', 'name', 'specialty', 'avatar', 'level', 'exp',
+                    'destination_village_id', 'departed_at', 'arrives_at', 'travel_path'])
                 ->append('exp_progress_percent')
             : collect();
+        foreach ($characters as $character) {
+            $character->destinationVillage?->append('display_name')->makeHidden(['terrain', 'terrain_code']);
+        }
 
         return response()->json([
             'user' => $user,

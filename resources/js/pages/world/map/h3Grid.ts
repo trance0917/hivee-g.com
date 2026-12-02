@@ -1,37 +1,11 @@
 import * as maplibregl from 'maplibre-gl';
-import { cellToBoundary, polygonToCells } from 'h3-js';
-import type { Feature, FeatureCollection, Polygon } from 'geojson';
-import { BG_GRID_MIN_ZOOM, H3_RESOLUTION } from '@/pages/world/map/config';
+import type { FeatureCollection, Polygon } from 'geojson';
+import { cellRing } from './cellRing';
 
 // const BG_SOURCE = 'bg-grid';
 const SELECTED_SOURCE = 'hex-grid';
 
-function polygonFromCell(hex: string): Feature<Polygon> {
-    // true = H3から[経度, 緯度]（GeoJSON順）で取得する。
-    const boundary = cellToBoundary(hex, true);
-    const ring = boundary.map(([lng, lat]) => [lng, lat]);
-
-    if (ring.length > 0) {
-        const first = ring[0];
-        const last = ring[ring.length - 1];
-        if (first[0] !== last[0] || first[1] !== last[1]) {
-            ring.push([...first]);
-        }
-    }
-
-    return {
-        type: 'Feature',
-        properties: { id: hex },
-        geometry: { type: 'Polygon', coordinates: [ring] },
-    };
-}
-
-function collection(hexes: Iterable<string>): FeatureCollection<Polygon> {
-    return {
-        type: 'FeatureCollection',
-        features: Array.from(hexes, polygonFromCell),
-    };
-}
+const BAND_COUNT = 16;
 
 /** マップのload後、レイヤーを作る（React側には置かない）。 */
 export function addH3Layers(map: maplibregl.Map): void {
@@ -52,13 +26,18 @@ export function addH3Layers(map: maplibregl.Map): void {
     if (!map.getSource(SELECTED_SOURCE)) {
         map.addSource(SELECTED_SOURCE, {
             type: 'geojson',
-            data: collection([]),
+            data: { type: 'FeatureCollection', features: [] },
+            tolerance: 0,
         });
         map.addLayer({
             id: 'hex-fill',
             type: 'fill',
             source: SELECTED_SOURCE,
-            paint: { 'fill-color': '#3b82f6', 'fill-opacity': 0.4 },
+            paint: {
+                'fill-color': '#3b82f6',
+                'fill-opacity': ['number', ['feature-state', 'opacity'], 0],
+                'fill-antialias': false,
+            },
         });
     }
 }
@@ -86,8 +65,42 @@ export function updateVisibleGrid(map: maplibregl.Map): void {
 }
 
 /** 選択レイヤー全体を置き換え、現在のセルだけを描画する。 */
-export function updateSelectedGrid(map: maplibregl.Map, activeHex: string | null): void {
+export function updateSelectedGrid(map: maplibregl.Map, activeHex: string | null): () => void {
     const source = map.getSource(SELECTED_SOURCE) as maplibregl.GeoJSONSource | undefined;
-    if (!source) return;
-    source.setData(collection(activeHex === null ? [] : [activeHex]));
+    if (!source || !activeHex) {
+        source?.setData({ type: 'FeatureCollection', features: [] });
+        return () => {};
+    }
+    // 内側から外側へ隣接する帯を一度だけ生成する。アニメーション中は透明度のみを更新。
+    const ring = cellRing(activeHex);
+    const rings = Array.from({ length: BAND_COUNT }, (_, i) => ring((i + 1) / BAND_COUNT));
+    const data: FeatureCollection<Polygon> = {
+        type: 'FeatureCollection',
+        features: rings.map((outer, i) => ({
+            type: 'Feature',
+            id: i,
+            properties: { id: activeHex },
+            geometry: { type: 'Polygon', coordinates: i ? [outer, [...rings[i - 1]].reverse()] : [outer] },
+        })),
+    };
+    source.setData(data);
+
+    const start = performance.now();
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const opacity = new Array<number>(BAND_COUNT);
+    let frame = 0;
+    function reveal(now: number) {
+        const progress = motion.matches ? 1 : Math.min(1, (now - start) / 520);
+        for (let i = 0; i < BAND_COUNT; i++) {
+            // 各帯を少しずつ遅らせてフェードし、縁まで達すると元の選択色に落ち着く。
+            const t = Math.min(1, Math.max(0, (progress - 0.62 * i / (BAND_COUNT - 1)) / 0.38));
+            const value = 0.4 * t * t * (3 - 2 * t);
+            if (opacity[i] === value) continue;
+            opacity[i] = value;
+            map.setFeatureState({ source: SELECTED_SOURCE, id: i }, { opacity: value });
+        }
+        if (progress < 1) frame = requestAnimationFrame(reveal);
+    }
+    reveal(start);
+    return () => cancelAnimationFrame(frame);
 }

@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { useWorldStore } from '../../stores/useWorldStore';
 import { useWorldUIStore } from '../../stores/useWorldUIStore';
 import PanelFrame from './PanelFrame';
+import { useCharacters } from '@/stores/useInitialDataStore';
 
 type VillageDetails = {
     id: number;
@@ -21,6 +22,10 @@ export default function HexInfoPanel() {
     const closeWindow = useWorldUIStore((state) => state.closeWindow);
     const loadingScope = useId();
     const [result, setResult] = useState<Result | null>(null);
+    const characters = useCharacters();
+    const incoming = characters.filter(character => character.destination_village?.hex_id === activeHex);
+    // 到着時は開いている村の駐屯数もサーバーの集計から取り直す。
+    const ownStationedCount = characters.filter(character => character.stay_village?.hex_id === activeHex).length;
 
     useEffect(() => {
         if (!isOpen || !activeHex) return;
@@ -40,7 +45,7 @@ export default function HexInfoPanel() {
             setResult({ hex: activeHex, error: message });
         });
         return () => controller.abort();
-    }, [isOpen, activeHex, loadingScope]);
+    }, [isOpen, activeHex, loadingScope, ownStationedCount]);
 
     if (!isOpen) return null;
     const current = result?.hex === activeHex ? result : null;
@@ -61,6 +66,9 @@ export default function HexInfoPanel() {
                         {current && 'error' in current ? current.error : activeHex ? '村の情報を読み込み中…' : 'マップ上のマスを選んでください。'}
                     </p>
                 )}
+                {incoming.length > 0 && <ul aria-label="この村に向かう妖精" className="mt-2 space-y-1 border-t border-purple-200 px-2 pt-2 text-sm text-purple-900">
+                    {incoming.map(character => <li key={character.id}>{character.name}が移動中</li>)}
+                </ul>}
             </PanelFrame>
         </div>
     );

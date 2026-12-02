@@ -18,7 +18,7 @@ import { addH3Layers, updateSelectedGrid, updateVisibleGrid } from '@/pages/worl
 import { attachRegisteredHexLayer } from '@/pages/world/map/registeredHexLayer';
 import type { RegisteredHex } from '@/pages/world/map/registeredHexLayer';
 import { attachVillageHighlights } from '@/pages/world/map/villageHighlightLayer';
-import type { createWorldModelLayer, StationedCharacter } from '@/pages/world/map/worldModelLayer';
+import type { createWorldModelLayer, MapCharacter } from '@/pages/world/map/worldModelLayer';
 import type { SpiritTree } from '@/pages/world/map/spiritTreeModels';
 
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
@@ -33,11 +33,18 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
     const homeLevel: number | undefined = home?.level;
     const characters = useCharacters();
     const stationed = useMemo(() => {
-        const locations: StationedCharacter[] = [];
+        const locations: MapCharacter[] = [];
         for (const character of characters) {
             const hexId = character.stay_village?.hex_id;
             if (typeof hexId === 'string' && isValidCell(hexId)) {
-                locations.push({ id: character.id, hexId, specialty: character.specialty });
+                const path = character.travel_path;
+                const start = Date.parse(character.departed_at);
+                const end = Date.parse(character.arrives_at);
+                const validTrip = Array.isArray(path) && path.length >= 2 && path[0] === hexId
+                    && path.at(-1) === character.destination_village?.hex_id && end > start
+                    && path.every(cell => typeof cell === 'string' && isValidCell(cell));
+                locations.push({ id: character.id, hexId, specialty: character.specialty,
+                    trip: validTrip ? { path, start, end } : null });
             }
         }
         return locations;
@@ -52,7 +59,6 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         return trees;
     }, [registered, homeHex, homeLevel]);
     const centerRef = useRef(homeCenter);
-    const activeHex = useWorldStore((state) => state.activeHex);
 
     // 地図を作り直さず、クリック時点の最新の入村状態に従って振り分ける。
     const handleHexClick = useEffectEvent((hex: string, map: maplibregl.Map, clickLongitude: number) => {
@@ -96,6 +102,8 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         });
         mapRef.current = map;
         let cleanupRegisteredHexes: (() => void) | null = null;
+        let unsubscribeSelection: (() => void) | undefined;
+        let cancelReveal: (() => void) | undefined;
 
         const onMoveEnd = (event: maplibregl.MapMovementEvent & { villageMenuHex?: string }) => {
             updateVisibleGrid(map);
@@ -115,7 +123,12 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             cleanupRegisteredHexes = attachRegisteredHexLayer(map, setRegistered);
             updateVillageHighlights.current = attachVillageHighlights(map);
             updateVisibleGrid(map);
-            updateSelectedGrid(map, useWorldStore.getState().activeHex);
+            const select = ({ activeHex }: { activeHex: string | null }) => {
+                cancelReveal?.();
+                cancelReveal = updateSelectedGrid(map, activeHex);
+            };
+            select(useWorldStore.getState());
+            unsubscribeSelection = useWorldStore.subscribe(select);
             map.on('moveend', onMoveEnd);
             map.on('movestart', closeMenu);
             map.on('resize', closeMenu);
@@ -126,6 +139,9 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         map.on('load', onLoad);
         return () => {
             cleanupRegisteredHexes?.(); // 画面離脱時にAPI取得を中断
+            unsubscribeSelection?.();
+            cancelReveal?.();
+            updateVillageHighlights.current?.dispose();
             map.off('load', onLoad);
             map.off('moveend', onMoveEnd);
             map.off('movestart', closeMenu);
@@ -146,8 +162,9 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
 
     useEffect(() => {
         // レイヤー作成後と入村確定時に強調するセルを切り替える。
-        if (ready) updateVillageHighlights.current?.(homeHex, stationed.map(({ hexId }) => hexId));
-    }, [ready, homeHex, stationed]);
+        if (ready) updateVillageHighlights.current?.update(homeHex, stationed.map(({ hexId }) => hexId),
+            characters.flatMap(character => character.destination_village ? [character.destination_village.hex_id] : []));
+    }, [ready, homeHex, stationed, characters]);
 
     useEffect(() => {
         const map = mapRef.current;
@@ -175,8 +192,4 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         return () => { cancelled = true; };
     }, [ready, stationed, spiritTrees]);
 
-    useEffect(() => {
-        const map = mapRef.current;
-        if (map) updateSelectedGrid(map, activeHex);
-    }, [activeHex]);
 }

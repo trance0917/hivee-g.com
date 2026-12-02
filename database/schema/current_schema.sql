@@ -54,9 +54,16 @@ CREATE TABLE `characters` (
   `exp` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '妖精の累計経験値',
   `created_at` timestamp NULL DEFAULT NULL COMMENT '作成日時',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT '更新日時',
+  `destination_village_id` bigint(20) unsigned DEFAULT NULL COMMENT '移動先の村。駐屯中はNULL',
+  `departed_at` datetime DEFAULT NULL COMMENT '現在の移動の出発時刻',
+  `arrives_at` datetime DEFAULT NULL COMMENT '到着予定時刻。到着処理後はNULL',
+  `travel_path` json DEFAULT NULL COMMENT '出発から到着まで順に並べたH3セルID。駐屯中はNULL',
   PRIMARY KEY (`id`),
   UNIQUE KEY `characters_user_slot_unique` (`user_id`,`slot`),
   KEY `characters_village_id_foreign` (`village_id`),
+  KEY `characters_destination_village_id_foreign` (`destination_village_id`),
+  KEY `characters_arrives_at_index` (`arrives_at`),
+  CONSTRAINT `characters_destination_village_id_foreign` FOREIGN KEY (`destination_village_id`) REFERENCES `villages` (`id`),
   CONSTRAINT `characters_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `characters_village_id_foreign` FOREIGN KEY (`village_id`) REFERENCES `villages` (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザーが所有する妖精。滞在村・得意分野・成長を管理する。';
@@ -219,7 +226,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '適用済みのマイグレーション名。拡張子は含まない。',
   `batch` int(11) NOT NULL COMMENT '同じ実行回に適用されたマイグレーションのバッチ番号。',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=66 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
+) ENGINE=InnoDB AUTO_INCREMENT=68 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -303,7 +310,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=573043 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
+) ENGINE=InnoDB AUTO_INCREMENT=667253 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'タグが付く監視記録のUUID（telescope_entries.uuid）。',

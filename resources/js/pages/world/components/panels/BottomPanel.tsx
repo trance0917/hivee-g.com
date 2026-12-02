@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { travelDuration } from './travelDuration';
 import PanelFrame from '@/pages/world/components/panels/PanelFrame';
 import ChatPanel from '@/pages/world/components/panels/ChatPanel';
 import { useCharacters, useUser } from '@/stores/useInitialDataStore';
@@ -8,6 +9,16 @@ import ExperienceGauge from './ExperienceGauge';
 import HexInfoPanel from './HexInfoPanel';
 
 const panelControlClass = 'rounded border border-amber-300/80 bg-amber-50/95 px-[7px] py-[2px] font-bold text-amber-950 shadow-sm hover:bg-white focus-visible:outline-2 focus-visible:outline-amber-700';
+
+function TravelStatus({ name, arrivesAt }: { name: string; arrivesAt: string }) {
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const seconds = Math.max(0, Math.ceil((Date.parse(arrivesAt) - now) / 1000));
+    return <p className="text-xs text-stone-700">{name}へ移動中 · {seconds ? '残り' + travelDuration(seconds) : '到着を確認中'}</p>;
+}
 
 function VillageFocusButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled: boolean }) {
     return (
@@ -57,10 +68,13 @@ export default function BottomPanel() {
                                     action={<VillageFocusButton label="所属村へ戻る" onClick={() => showOnMap(resetView)} disabled={!ready} />} />}
                                 {characters.map((character) => {
                                     const stay = character.stay_village;
-                                    return <ExperienceGauge key={character.id} name={character.name} level={character.level}
-                                        percent={character.exp_progress_percent} kind="character"
+                                    return <div key={character.id}><ExperienceGauge name={character.name} level={character.level}
+                                        percent={character.exp_progress_percent} kind="character" specialty={character.specialty}
                                         action={stay && <VillageFocusButton label={`${character.name}の滞在村を表示`}
-                                            onClick={() => showOnMap(() => focusVillage([stay.longitude, stay.latitude]))} disabled={!ready} />} />;
+                                            onClick={() => showOnMap(() => focusVillage([stay.longitude, stay.latitude]))} disabled={!ready} />} />
+                                        {character.arrives_at && <TravelStatus name={character.destination_village?.display_name ?? '目的地'}
+                                            arrivesAt={character.arrives_at} />}
+                                    </div>;
                                 })}
                             </aside>
 

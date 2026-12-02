@@ -3,12 +3,13 @@ import { useWorldMapController } from '../context/WorldMapContext';
 import type { VillageMenuAnchor } from '../map/villageMenuLayout';
 import './VillageActionMenu.css';
 
-export default function VillageActionMenu({ village, onClose }: {
+export default function VillageActionMenu({ village, onClose, onMove }: {
     village: VillageMenuAnchor;
     onClose: () => void;
+    onMove: () => void;
 }) {
     const menu = useRef<HTMLDivElement>(null);
-    const { focusVillage, zoomIn, zoomOut, resetView } = useWorldMapController();
+    const { zoomIn, zoomOut, resetView } = useWorldMapController();
 
     useEffect(() => {
         function onPointerDown(event: PointerEvent) {
@@ -27,7 +28,7 @@ export default function VillageActionMenu({ village, onClose }: {
 
     // 12時を0度として時計回り。機能を変更するときは該当する項目の動作だけを差し替える。
     const actions = [
-        { label: 'この村を中央に表示', angle: 0, path: 'M12 2v4m0 12v4M2 12h4m12 0h4 M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0Z', run: () => focusVillage(village.center) },
+        { label: 'この村へキャラクターを移動', angle: 0, path: 'M5 21V3m0 1c5-4 9 4 15 0l-3 5 3 4c-6 4-10-4-15 0', run: onMove },
         { label: 'この村を拡大', angle: 45, path: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M7 10h6m-3-3v6', run: () => zoomIn(village.center) },
         { label: 'この村を縮小', angle: 90, path: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M7 10h6', run: () => zoomOut(village.center) },
         { label: '初期表示の位置へ戻る', angle: 135, path: 'm2 11 10-8 10 8M5 9v12h5v-7h4v7h5V9', run: resetView },

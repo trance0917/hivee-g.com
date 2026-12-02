@@ -1,20 +1,25 @@
 import type { CSSProperties, ReactNode } from 'react';
+import CharacterName from './CharacterName';
 
 const fillColors = {
     character: 'linear-gradient(180deg, #d9ba80, #b69153 32%, #a27e48 72%, #926d3b)',
     spiritTree: 'linear-gradient(180deg, #afc991, #7f9f66 32%, #5e814e 72%, #4e6d43)',
 };
 
-type Props = { name: string; level: number; percent: number; kind: keyof typeof fillColors; action?: ReactNode };
+type Props = { name: string; level: number; percent: number; action?: ReactNode } & (
+    { kind: 'character'; specialty: 1 | 2 } | { kind: 'spiritTree'; specialty?: never }
+);
 
 /** 到達判定・切り捨てはサーバーで共通化し、画面では末尾の0を含めて2桁表示する。 */
-export default function ExperienceGauge({ name, level, percent, kind, action }: Props) {
+export default function ExperienceGauge({ name, level, percent, kind, specialty, action }: Props) {
     const percentage = `${percent.toFixed(2)}%`;
 
     return (
         <div>
             <div className="mb-[3px] flex items-center justify-between gap-1">
-                <p className="min-w-0 break-words font-semibold">{name}</p>
+                <p className="min-w-0 break-words font-semibold">
+                    {kind === 'character' ? <CharacterName name={name} specialty={specialty} compact /> : name}
+                </p>
                 {action}
             </div>
             <div className="relative overflow-hidden rounded border border-stone-300 bg-slate-500/25 ">

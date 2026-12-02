@@ -13,6 +13,23 @@ export function useExperienceSync() {
         let running = false;
         let pending = false;
         let retry: number | undefined;
+        let arrivalTimer: number | undefined;
+
+        // 移動がある間だけ、最初の到着予定に合わせて同じ初期データを読み直す。
+        function scheduleArrival() {
+            window.clearTimeout(arrivalTimer);
+            const times = useInitialDataStore.getState().characters
+                .filter(character => character.arrives_at)
+                .map(character => Date.parse(character.arrives_at)).filter(Number.isFinite);
+            if (times.length) {
+                const delay = Math.min(...times) - Date.now() + 200;
+                arrivalTimer = window.setTimeout(refresh, Math.min(2147483647, Math.max(1500, delay)));
+            }
+        }
+        const unsubscribe = useInitialDataStore.subscribe((state, previous) => {
+            if (state.characters !== previous.characters) scheduleArrival();
+        });
+        scheduleArrival();
 
         async function refresh() {
             if (controller.signal.aborted || document.hidden) return;
@@ -53,6 +70,8 @@ export function useExperienceSync() {
         document.addEventListener('visibilitychange', refresh);
         return () => {
             controller.abort();
+            unsubscribe();
+            window.clearTimeout(arrivalTimer);
             window.clearTimeout(retry);
             document.removeEventListener('visibilitychange', refresh);
             for (const channel of channels) window.Echo.leave(channel);

@@ -7,6 +7,7 @@ import VillageSelectionPanel from './components/panels/VillageSelectionPanel';
 import WorldMap from '@/pages/world/components/WorldMap';
 import WorldMapGuide from './components/guides/WorldMapGuide';
 import VillageActionMenu from './components/VillageActionMenu';
+import CharacterTravelModal from './components/panels/CharacterTravelModal';
 import type { VillageMenuAnchor } from './map/villageMenuLayout';
 
 import TopPanel from '@/pages/world/components/panels/TopPanel';
@@ -25,6 +26,7 @@ export default function Index() {
     // 入村候補はこの画面だけの一時状態。正式な所属はAPIの成功時に反映する。
     const [candidateHex, setCandidateHex] = useState<string | null>(null);
     const [menuAnchor, setMenuAnchor] = useState<VillageMenuAnchor | null>(null);
+    const [travelHex, setTravelHex] = useState<string | null>(null);
     const closeVillageMenu = useCallback(() => setMenuAnchor(null), []);
 
     const [isLeaveToWorld, setIsLeaveToWorld] = useState(false);
@@ -49,8 +51,10 @@ export default function Index() {
             <div className="relative h-screen w-screen overflow-hidden">
                 <WorldMap onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
                 {!needsVillage && menuAnchor && (
-                    <VillageActionMenu key={menuAnchor.hex} village={menuAnchor} onClose={closeVillageMenu} />
+                    <VillageActionMenu key={menuAnchor.hex} village={menuAnchor} onClose={closeVillageMenu}
+                        onMove={() => setTravelHex(menuAnchor.hex)} />
                 )}
+                {travelHex && <CharacterTravelModal key={travelHex} hex={travelHex} onClose={() => setTravelHex(null)} />}
                 <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10">
                     <WorldMapGuide />
                 </div>

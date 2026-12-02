@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { makeTravelTrack, sampleTravelTrack } from '../resources/js/pages/world/map/characterTravelTrack.ts';
+
+const point = (x, y) => ({ x, y, meter: 1 });
+const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9);
+
+test('長さの違う2区間を等時間で進み、曲がり角で向きが変わる', () => {
+    const track = makeTravelTrack([point(0.2, 0.2), point(0.4, 0.2), point(0.4, 0.3)], 1000, 5000);
+    const east = sampleTravelTrack(track, 2000);
+    close(east.x, 0.3);
+    close(east.y, 0.2);
+    close(east.heading, Math.PI / 2);
+    const corner = sampleTravelTrack(track, 3000);
+    close(corner.x, 0.4);
+    close(corner.y, 0.2);
+    const turning = sampleTravelTrack(track, 3180);
+    close(turning.heading, Math.PI / 4);
+    const south = sampleTravelTrack(track, 4000);
+    close(south.x, 0.4);
+    close(south.y, 0.25);
+    close(south.heading, 0);
+    const arrived = sampleTravelTrack(track, 7000);
+    close(arrived.y, 0.3);
+    assert.equal(arrived.moving, false);
+});
+
+test('日付変更線の隣接マスへは短い側を通る', () => {
+    const track = makeTravelTrack([point(0.999, 0.5), point(0.001, 0.5)], 1000, 2000);
+    close(sampleTravelTrack(track, 1500).x, 1);
+    close(sampleTravelTrack(track, 1500).heading, Math.PI / 2);
+});

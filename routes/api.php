@@ -4,6 +4,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\InitialDataController;
 use App\Http\Controllers\Api\ChatController;
+use App\Http\Controllers\Api\CharacterTravelController;
 use App\Http\Controllers\Api\VillageController;
 use App\Http\Controllers\Api\VillageMembershipController;
 use App\Http\Controllers\Api\ProfileSetupController;
@@ -25,6 +26,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware([RequireProfileSetup::class, 'throttle:15,1'])->group(function () {
         Route::post('/villages/{village:hex_id}/join', [VillageMembershipController::class, 'join']);
         Route::post('/characters', \App\Http\Controllers\Api\CreateCharacterController::class);
+        Route::get('/villages/{village:hex_id}/travel', [CharacterTravelController::class, 'candidates']);
+        Route::post('/villages/{village:hex_id}/travel/{character}', [CharacterTravelController::class, 'depart'])
+            ->whereNumber('character');
     });
     Route::post('/chat/send', [ChatController::class, 'store'])
         ->middleware([RequireProfileSetup::class, EnsureChatAllowed::class, 'throttle:15,1', 'throttle:chat-shout']);
