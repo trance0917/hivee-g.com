@@ -5,7 +5,7 @@ import ChatRecipientLookup from './ChatRecipientLookup';
 import { H3_RESOLUTION } from '@/pages/world/map/config';
 import { getShoutOrigin } from './shoutLocation';
 import { chatError } from './chatError';
-import { chatComposerReducer, draftKey, initialComposer, isShoutDestination, makeChatPayload, type ChatDestination, type ChatRecipient } from './chatComposer';
+import { CHAT_MESSAGE_LIMIT, chatComposerReducer, chatMessageLength, draftKey, initialComposer, isShoutDestination, makeChatPayload, type ChatDestination, type ChatRecipient } from './chatComposer';
 import { useUser } from '@/stores/useInitialDataStore';
 
 /** 全チャットをひとつのタイムラインに表示。種類切替では再取得しない。 */
@@ -99,6 +99,8 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
     const { destination, recipient } = composer;
     const key = draftKey(composer);
     const input = composer.drafts[key] ?? '';
+    const inputLength = chatMessageLength(input);
+    const overLimit = inputLength > CHAT_MESSAGE_LIMIT;
     const canWrite = !!user && (destination !== 'village' || user.village_id != null)
         && (destination !== 'direct' || !!recipient);
     const [isSending, setIsSending] = useState(false);
@@ -229,11 +231,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         }
 
         const payload = makeChatPayload(composer);
-        if (!canWrite || !payload || submission.current) return;
-        if (Array.from(payload.message).length > 100) {
-            setError('本文は1〜100文字で入力してください。');
-            return;
-        }
+        if (!canWrite || !payload || overLimit || submission.current) return;
 
         const controller = new AbortController();
         submission.current = controller;
@@ -315,7 +313,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                                 <p>入力欄の左で送り先を選びます。</p>
                                 <p>「叫ぶ」は現在地を1段目に数え、選んだ範囲の村人に届きます。</p>
                                 <p>個人宛は公開IDを確認するか、ログの相手の名前を押して返信できます。</p>
-                                <p>右上のAll／色ボタンで表示種類を切り替えられます。本文は最大100文字です。</p>
+                                <p>右上のAll／色ボタンで表示種類を切り替えられます。本文は最大{CHAT_MESSAGE_LIMIT}文字です。</p>
                             </div>
                         );
                     }
@@ -387,11 +385,18 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                         : destination === 'direct' ? '宛先を選んでください' : '入村後に村チャットが使えます'}
                     readOnly={!canWrite || isSending}
                     aria-label="チャット入力"
+                    aria-invalid={overLimit || undefined}
+                    aria-describedby={user ? 'chat-message-length' : undefined}
                     className={`min-w-0 flex-1 rounded border border-slate-300/80 px-[5px] py-[5px] text-[13px] text-slate-600 outline-none focus:border-slate-400/60 ${!user ? 'cursor-not-allowed placeholder:text-red-400 bg-slate-200' : 'bg-white/50'}`}
                 />
+                {user && (
+                    <span id="chat-message-length" className={`shrink-0 self-center whitespace-nowrap text-xs tabular-nums ${overLimit ? 'font-semibold text-red-700' : 'text-slate-600'}`}>
+                        {inputLength} / {CHAT_MESSAGE_LIMIT}
+                    </span>
+                )}
                 <button
                     type="submit"
-                    disabled={!canWrite || !input.trim() || isSending}
+                    disabled={!canWrite || inputLength === 0 || overLimit || isSending}
                     className="rounded px-[10px] py-[5px] bg-blue-400 text-white text-[14px] disabled:cursor-not-allowed disabled:bg-slate-400/80"
                 >
                     {isLocating ? '位置情報を取得中' : isSending ? '送信中' : destination === 'global'

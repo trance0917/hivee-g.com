@@ -34,7 +34,7 @@
                 <tr>
                     <th scope="col" class="p-3">ユーザー</th>
                     <th scope="col" class="p-3">現在の状態</th>
-                    <th scope="col" class="p-3">今からの禁止期間</th>
+                    <th scope="col" class="p-3">禁止設定</th>
                 </tr>
             </thead>
             <tbody>
@@ -60,13 +60,15 @@
                             <form method="post" action="{{ route('settings.chat-control.update', $params) }}" class="flex items-center gap-1">
                                 @csrf
                                 @method('PUT')
-                                <input type="number" name="duration" min="1" step="1" required placeholder="期間"
-                                       aria-label="{{ $user->name }} の禁止期間" class="w-20 rounded border border-slate-300 px-2 py-1">
                                 <select name="unit" aria-label="{{ $user->name }} の期間の単位" class="rounded border border-slate-300 px-2 py-1">
                                     <option value="minutes">分</option>
                                     <option value="hours">時間</option>
                                     <option value="days">日</option>
                                 </select>
+                                <input type="number" name="duration" min="1" step="1" required placeholder="期間"
+                                       aria-label="{{ $user->name }} の禁止期間" class="w-20 rounded border border-slate-300 px-2 py-1">
+                                <input type="text" name="reason" maxlength="500" value="{{ $ban?->reason }}" placeholder="禁止の理由（任意）"
+                                       aria-label="{{ $user->name }} の禁止理由" class="rounded border border-slate-300 px-2 py-1">
                                 <button class="whitespace-nowrap rounded bg-slate-800 px-3 py-1 text-white">{{ $ban ? '期間を変更' : '禁止する' }}</button>
                             </form>
                             @if ($ban)

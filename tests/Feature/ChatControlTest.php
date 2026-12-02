@@ -64,6 +64,23 @@ class ChatControlTest extends TestCase
         $this->actingAs($user)->postJson('/api/chat/send', ['type' => 'global', 'message' => '解除後'])->assertCreated();
     }
 
+    public function test_reason_is_optional_and_preserved_in_ban_history(): void
+    {
+        $user = User::create(['name' => '小春']);
+        $this->withBasicAuth('admin', 'secret');
+        $path = '/settings/chat-control/'.$user->id;
+        $period = ['unit' => 'minutes', 'duration' => 30];
+        $reason = str_repeat('理', 500);
+        $this->put($path, $period + ['reason' => $reason])->assertRedirect();
+        $original = $user->activeChatBan()->firstOrFail();
+        $this->assertSame($reason, $original->reason);
+        $this->get('/settings/chat-control')->assertOk()->assertSee($reason);
+        $this->putJson($path, $period + ['reason' => $reason.'由'])->assertJsonValidationErrors('reason');
+        $this->put($path, $period + ['reason' => ''])->assertRedirect();
+        $this->assertNull($user->activeChatBan()->firstOrFail()->reason);
+        $this->assertSame($reason, $original->refresh()->reason);
+    }
+
     public function test_all_chat_destinations_report_remaining_time_until_expiry(): void
     {
         $user = User::create(['name' => '小春']);

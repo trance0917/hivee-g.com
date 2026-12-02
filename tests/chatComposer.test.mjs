@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getShoutOrigin } from '../resources/js/pages/world/components/panels/shoutLocation.ts';
-import { chatComposerReducer as reduce, draftKey, initialComposer, makeChatPayload } from '../resources/js/pages/world/components/panels/chatComposer.ts';
+import { CHAT_MESSAGE_LIMIT, chatComposerReducer as reduce, chatMessageLength, draftKey, initialComposer, makeChatPayload } from '../resources/js/pages/world/components/panels/chatComposer.ts';
 
 const alice = { id: 1, name: 'はち', text_id: 'alice' };
 const bob = { id: 2, name: 'はち', text_id: 'bob' };
+
+test('本文の先頭記号と絵文字を100文字の上限に含める', () => {
+    const message = '*#@ ' + '🌸'.repeat(96);
+    assert.equal(chatMessageLength(' ' + message + ' '), CHAT_MESSAGE_LIMIT);
+    assert.equal(chatMessageLength(message + '🌸'), CHAT_MESSAGE_LIMIT + 1);
+});
 
 test('村が初期値で、記号を含む本文も選んだ送り先にだけ送る', () => {
     const village = reduce(initialComposer, { type: 'edit', text: ' ** 本文 ' });

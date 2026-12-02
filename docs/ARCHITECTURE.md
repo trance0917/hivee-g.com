@@ -51,6 +51,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 `routes/settings.php` にこの配下の画面とAPIを追加する。管理画面を使う環境の `.env` に `SETTINGS_BASIC_USERNAME` と `SETTINGS_BASIC_PASSWORD` を設定し、HTTPSで開く。設定をキャッシュしている環境ではキャッシュを作り直す。村の読み込みと登録・削除は `/settings/api/villages` を使い、書き込みはBasic認証とCSRFトークンを検証する。
 
 - 設定トップの「チャット禁止の管理」から `/settings/chat-control` を開く。名前・公開ID（`users.text_id`）の部分一致でユーザーを検索し、ID順に50人ずつ表示する。ページを移動しても検索語を保持する。各行で分・時間・日を指定してチャット禁止を設定・変更でき、禁止中は期限と解除ボタンを表示する。
+- 各行には期間の単位、数値、管理用の禁止理由、設定ボタンが並ぶ。禁止理由は任意で500文字まで。空欄は `chat_bans.reason` に NULL として保存する。期間変更時は現在の理由をフォームに表示し、変更前の理由は元の禁止履歴に残す。
 - 一覧の取得は `GET /settings/chat-control`、設定・変更は `PUT /settings/chat-control/{user}`、解除は `DELETE /settings/chat-control/{user}` を使う。すべてBasic認証の対象で、書き込み時はフォームのCSRFトークンも検証する。期間を変更すると、操作時点から入力した期間で期限を設定する。
 - 茶禁は既存の `chat_bans` を使う。設定・変更時は有効な旧記録に終了日時を入れて新しい1件を登録し、解除時は有効な全記録に終了日時を入れる。Basic認証の管理者にはゲームアカウントIDがないため `moderator_user_id` はNULLになる。
 

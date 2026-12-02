@@ -72,9 +72,11 @@ class ChatDisplayNameTest extends TestCase
         Event::assertDispatched(ChatMessageEvent::class, fn ($event) =>
             array_column($event->broadcastOn(), 'name') === ['private-chat.village.12']);
 
-        $globalBody = '@abc '.str_repeat('花', 95);
+        $globalBody = '*#@ '.str_repeat('🌸', 96);
         $this->postJson('/api/chat/send', ['type' => 'global', 'message' => $globalBody])
             ->assertCreated()->assertJsonPath('message.message', $globalBody)->assertJsonPath('message.type', 3);
+        $this->postJson('/api/chat/send', ['type' => 'global', 'message' => $globalBody.'🌸'])
+            ->assertUnprocessable()->assertJsonValidationErrors('message');
         Event::assertDispatched(ChatMessageEvent::class, fn ($event) =>
             array_column($event->broadcastOn(), 'name') === ['chat.global']);
         $this->getJson('/api/chat/messages')->assertOk()->assertJsonCount(2, 'messages');

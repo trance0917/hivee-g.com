@@ -1,5 +1,12 @@
 export type ChatDestination = 'village' | 'global' | 'direct' | 'shout_3' | 'shout_6';
 
+export const CHAT_MESSAGE_LIMIT = 100;
+
+// Laravel の max と同じく、本文を Unicode のコードポイント単位で数える。
+export function chatMessageLength(input: string): number {
+    return Array.from(input.trim()).length;
+}
+
 export function isShoutDestination(destination: ChatDestination): boolean {
     return destination === 'shout_3' || destination === 'shout_6';
 }
