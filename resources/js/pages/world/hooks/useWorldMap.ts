@@ -4,6 +4,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 maplibregl.setWorkerUrl(workerUrl);
 import { isValidCell, latLngToCell } from 'h3-js';
+import { centerVillageForMenu, villageMenuAtDestination, type VillageMenuAnchor } from '../map/villageMenuLayout';
 import { playSoundEffect } from '@/audio/soundEffects';
 import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { useWorldMapController } from '@/pages/world/context/WorldMapContext';
@@ -21,7 +22,7 @@ import type { createWorldModelLayer, StationedCharacter } from '@/pages/world/ma
 import type { SpiritTree } from '@/pages/world/map/spiritTreeModels';
 
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
-export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVillagePick?: (hex: string) => void): void {
+export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVillageMenu: (anchor: VillageMenuAnchor | null) => void, onVillagePick?: (hex: string) => void): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
     const modelLayer = useRef<ReturnType<typeof createWorldModelLayer> | null>(null);
     const [registered, setRegistered] = useState<RegisteredHex[]>([]);
@@ -54,7 +55,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
     const activeHex = useWorldStore((state) => state.activeHex);
 
     // 地図を作り直さず、クリック時点の最新の入村状態に従って振り分ける。
-    const handleHexClick = useEffectEvent((hex: string) => {
+    const handleHexClick = useEffectEvent((hex: string, map: maplibregl.Map, clickLongitude: number) => {
         void playSoundEffect('click-2');
         if (onVillagePick) {
             onVillagePick(hex);
@@ -63,6 +64,11 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         // イベント内ではgetState()を使い、古いReactクロージャを参照しない。
         useWorldStore.getState().setActiveHex(hex);
         useWorldUIStore.getState().openWindow('hexInfo');
+        if (!registered.some((village) => village.hex_id === hex)) {
+            onVillageMenu(null);
+            return;
+        }
+        centerVillageForMenu(map, hex, clickLongitude);
     });
 
     // 初回はこの座標で地図を生成し、入村確定時は表示中の地図の中心だけを更新する。
@@ -91,10 +97,17 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
         mapRef.current = map;
         let cleanupRegisteredHexes: (() => void) | null = null;
 
-        const onMoveEnd = () => updateVisibleGrid(map);
+        const onMoveEnd = (event: maplibregl.MapMovementEvent & { villageMenuHex?: string }) => {
+            updateVisibleGrid(map);
+            const hex = event.villageMenuHex;
+            if (hex && hex === useWorldStore.getState().activeHex) {
+                onVillageMenu(villageMenuAtDestination(map, hex));
+            }
+        };
+        const closeMenu = () => onVillageMenu(null);
         const onMapClick = (e: maplibregl.MapMouseEvent) => {
             const hex = latLngToCell(e.lngLat.lat, e.lngLat.lng, H3_RESOLUTION);
-            handleHexClick(hex);
+            handleHexClick(hex, map, e.lngLat.lng);
         };
         const onLoad = () => {
             addH3Layers(map);
@@ -104,6 +117,8 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             updateVisibleGrid(map);
             updateSelectedGrid(map, useWorldStore.getState().activeHex);
             map.on('moveend', onMoveEnd);
+            map.on('movestart', closeMenu);
+            map.on('resize', closeMenu);
             map.on('click', onMapClick);
             registerMap(map);
         };
@@ -113,6 +128,8 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             cleanupRegisteredHexes?.(); // 画面離脱時にAPI取得を中断
             map.off('load', onLoad);
             map.off('moveend', onMoveEnd);
+            map.off('movestart', closeMenu);
+            map.off('resize', closeMenu);
             map.off('click', onMapClick);
             registerMap(null);
             map.remove();  // 再表示時の二重初期化やWebGLリソース漏れを防ぐ。
@@ -120,7 +137,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
             updateVillageHighlights.current = null;
             mapRef.current = null;
         };
-    }, [container, registerMap]);
+    }, [container, registerMap, onVillageMenu]);
 
     useEffect(() => {
         // MapLibreは下余白の半分だけ中心を上にずらす。所属村を基準にし、パネル操作では更新しない。

@@ -10,8 +10,8 @@ type MapController = {
     homeCenter: [number, number];
     ready: boolean;
     registerMap: (map: Map | null) => void;
-    zoomIn: () => void;
-    zoomOut: () => void;
+    zoomIn: (around?: [number, number]) => void;
+    zoomOut: (around?: [number, number]) => void;
     focusVillage: (center: [number, number]) => void;
     resetView: () => void;
 };
@@ -31,8 +31,12 @@ export function WorldMapProvider({ children }: PropsWithChildren) {
         mapRef.current = map;
         setReady(map !== null);
     }, []);
-    const zoomIn = useCallback(() => mapRef.current?.zoomIn({ duration: 300 }), []);
-    const zoomOut = useCallback(() => mapRef.current?.zoomOut({ duration: 300 }), []);
+    const zoomBy = useCallback((step: number, around?: [number, number]) => {
+        const map = mapRef.current;
+        if (map) map.zoomTo(map.getZoom() + step, { duration: 300, around });
+    }, []);
+    const zoomIn = useCallback((around?: [number, number]) => zoomBy(1, around), [zoomBy]);
+    const zoomOut = useCallback((around?: [number, number]) => zoomBy(-1, around), [zoomBy]);
     const focusVillage = useCallback((center: [number, number]) => {
         mapRef.current?.flyTo({
             center,

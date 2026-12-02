@@ -126,16 +126,22 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 |---|---|
 | `resources/js/pages/world/Index.tsx` | ワールド画面のレイアウト・パネル構成 |
 | `resources/js/pages/world/components/WorldMap.tsx` | 地図コンテナ |
+| `resources/js/pages/world/components/VillageActionMenu.tsx` | 登録済みの村を選ぶと現在のズームと向きで画面中央へ移動し、到着後に0度から180度まで45度間隔で操作ボタンが開く。ボタンの直径と円弧の半径は投影したセルの幅に応じて変わる。アイコンと動作は `actions` で管理。地図移動、外側のタップ、Escで閉じる。初回入村中は村選択を優先する。 |
+| `resources/js/pages/world/components/guides/` | ワールドの画面ガイド。地図右上の説明本文は `WorldMapGuide.tsx`。新しいガイドは画面別のTSXで `<GuideModal title="…">` に本文を渡す。段落の間に `figure`・`img`（代替テキスト付き）・`figcaption` を置ける。アイコン、開閉、スクロールは共通。 |
 | `resources/js/pages/world/hooks/useWorldMap.ts` | MapLibreの生成、イベント、H3セルクリック、破棄 |
 | `resources/js/pages/world/context/WorldMapContext.tsx` | ズーム、視点リセット等のマップ操作API |
 | `resources/js/pages/world/map/config.ts` | 地図中心・ズーム・H3解像度・スタイルURL |
 | `resources/js/pages/world/map/h3Grid.ts` | 選択セルをH3境界からGeoJSONへ変換、描画更新 |
+| `resources/js/pages/world/map/villageMenuLayout.ts` | 初期表示用の地図余白を考慮して選択村を画面中央へ移す。到着時にH3セルの頂点を画面に投影し、表示幅をメニューに渡す。 |
 | `resources/js/pages/world/map/registeredHexLayer.ts` | 登録済みセルをAPI取得し、地形色で描画 |
 | `resources/js/pages/world/stores/useWorldStore.ts` | ワールドで選択中のセルIDを1件保持。未選択時は `null` |
 | `resources/js/pages/world/stores/useWorldUIStore.ts` | パネルの開閉状態 |
 | `resources/js/pages/world/components/panels/HexInfoPanel.tsx` | 選択セルの村情報を取得し、下部パネルのチャット枠の上に表示 |
 
 ### 観測済みの挙動
+
+- 村の操作メニューは上から順に「この村を中央に表示」「この村を拡大」「この村を縮小」「初期表示の位置へ戻る」「メニューを閉じる」。拡大・縮小は選択村を基準に行う。中央への移動がドラッグで中断され、目的地に届かなかった場合はメニューを開かない。
+- 操作ボタンの表示直径は24〜44 CSS px。タッチ端末は小さい表示でも44 CSS pxのタップ範囲を確保する。地図右上のガイドは直径28 CSS pxの丸に18 CSS pxの「？」を表示し、44 CSS pxの範囲で開ける。
 
 - 現在のH3解像度設定は `8`（`config.ts`）。
 - 所属村がなければ梅田（緯度 `34.699549`、経度 `135.486715`）を中心に開く。所属村は画面中央から100 CSS px上（初期ズームで約1マス）に表示する。入村直後・視点リセットも同じ配置。下部パネルの開閉・拡大・縮小では地図の視点を維持する。

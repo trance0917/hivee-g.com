@@ -1,0 +1,50 @@
+/* 到着後のセルの表示幅に追従する。低ズームでも隣のボタンと重ならない下限を設ける。 */
+.village-action-menu {
+    --radius: clamp(42px, calc(var(--cell-width) * .70), 100px);
+    --button-size: clamp(24px, calc(var(--cell-width) * .32), 44px);
+    position: absolute;
+    z-index: 25;
+    pointer-events: none;
+}
+
+.village-action-menu button {
+    position: absolute;
+    inset: calc(var(--button-size) / -2) auto auto calc(var(--button-size) / -2);
+    display: grid;
+    place-items: center;
+    width: var(--button-size);
+    height: var(--button-size);
+    border: 1px solid #be995e;
+    border-radius: 50%;
+    background: linear-gradient(#fffdf5, #f2e5c9);
+    color: #71502d;
+    box-shadow: inset 0 0 0 2px #fffcf2, 0 2px 5px #48352045;
+    pointer-events: auto;
+    transform: rotate(var(--angle)) translateY(calc(-1 * var(--radius))) rotate(calc(-1 * var(--angle)));
+    animation: village-action-open 200ms ease-out backwards;
+}
+
+/* タッチ端末では見た目だけ縮小し、指で押せる範囲とボタン同士の間隔を確保する。 */
+@media (pointer: coarse) {
+    .village-action-menu { --radius: clamp(60px, calc(var(--cell-width) * .70), 100px); }
+    .village-action-menu button::before {
+        content: '';
+        position: absolute;
+        inset: calc((var(--button-size) - 44px) / 2);
+        border-radius: inherit;
+    }
+}
+
+.village-action-menu button:is(:hover, :focus-visible) {
+    background: #fff;
+    outline: 2px solid #8a663e;
+}
+
+@keyframes village-action-open {
+    from { opacity: 0; transform: rotate(0deg) translateY(0) rotate(0deg) scale(.65); }
+    to { opacity: 1; transform: rotate(var(--angle)) translateY(calc(-1 * var(--radius))) rotate(calc(-1 * var(--angle))) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .village-action-menu button { animation: none; }
+}

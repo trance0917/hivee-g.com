@@ -1,10 +1,13 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSceneBgm } from '@/audio/useSceneBgm';
 import CharacterCreationModal from '@/pages/world/components/panels/CharacterCreationModal';
 import { useUser } from '@/stores/useInitialDataStore';
 import VillageSelectionPanel from './components/panels/VillageSelectionPanel';
 import WorldMap from '@/pages/world/components/WorldMap';
+import WorldMapGuide from './components/guides/WorldMapGuide';
+import VillageActionMenu from './components/VillageActionMenu';
+import type { VillageMenuAnchor } from './map/villageMenuLayout';
 
 import TopPanel from '@/pages/world/components/panels/TopPanel';
 
@@ -21,6 +24,8 @@ export default function Index() {
     const needsVillage = user != null && user.village_id == null;
     // 入村候補はこの画面だけの一時状態。正式な所属はAPIの成功時に反映する。
     const [candidateHex, setCandidateHex] = useState<string | null>(null);
+    const [menuAnchor, setMenuAnchor] = useState<VillageMenuAnchor | null>(null);
+    const closeVillageMenu = useCallback(() => setMenuAnchor(null), []);
 
     const [isLeaveToWorld, setIsLeaveToWorld] = useState(false);
     const [isEnterToWorld, setIsEnterToWorld] = useState(false);
@@ -42,7 +47,13 @@ export default function Index() {
     return (
         <WorldMapProvider>
             <div className="relative h-screen w-screen overflow-hidden">
-                <WorldMap onVillagePick={needsVillage ? setCandidateHex : undefined} />
+                <WorldMap onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
+                {!needsVillage && menuAnchor && (
+                    <VillageActionMenu key={menuAnchor.hex} village={menuAnchor} onClose={closeVillageMenu} />
+                )}
+                <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10">
+                    <WorldMapGuide />
+                </div>
                 {/* /worldに入ったときだけ、未作成ユーザーに最初の妖精を選んでもらう。 */}
                 {needsVillage ? (
                     <VillageSelectionPanel hex={candidateHex} onCancel={() => setCandidateHex(null)} />

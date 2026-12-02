@@ -74,7 +74,7 @@ CREATE TABLE `chat_bans` (
   KEY `cb_active_user_idx` (`user_id`,`expires_at`),
   CONSTRAINT `chat_bans_moderator_user_id_foreign` FOREIGN KEY (`moderator_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `chat_bans_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー単位のチャット送信制限。';
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー単位のチャット送信制限。';
 
 CREATE TABLE `chat_messages` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT 'チャットID。最新50件や過去履歴のカーソル取得に使用',
@@ -100,7 +100,7 @@ CREATE TABLE `chat_messages` (
   KEY `chat_messages_recipient_user_id_foreign` (`recipient_user_id`),
   CONSTRAINT `chat_messages_recipient_user_id_foreign` FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `chat_messages_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=68 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー主体のチャット履歴。種別によって範囲やDM宛先を持つ。';
+) ENGINE=InnoDB AUTO_INCREMENT=80 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー主体のチャット履歴。種別によって範囲やDM宛先を持つ。';
 
 CREATE TABLE `consumable_effects` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -219,7 +219,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '適用済みのマイグレーション名。拡張子は含まない。',
   `batch` int(11) NOT NULL COMMENT '同じ実行回に適用されたマイグレーションのバッチ番号。',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=64 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
+) ENGINE=InnoDB AUTO_INCREMENT=66 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -303,7 +303,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=555961 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
+) ENGINE=InnoDB AUTO_INCREMENT=573043 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'タグが付く監視記録のUUID（telescope_entries.uuid）。',
@@ -417,6 +417,29 @@ CREATE TABLE `village_neighbors` (
   KEY `village_neighbors_hex_id_index` (`hex_id`),
   KEY `village_neighbors_neighbor_hex_id_index` (`neighbor_hex_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=18693 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='登録済みH3セル間の有向隣接ペア。';
+
+CREATE TABLE `village_special_drop_items` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '限定品の配置ID',
+  `village_id` bigint(20) unsigned NOT NULL COMMENT '特別抽選を設定した村ID',
+  `rarity` enum('normal','rare') NOT NULL COMMENT '村内の特別抽選枠',
+  `item_id` bigint(20) unsigned NOT NULL COMMENT '当選時に渡す品目ID。全カテゴリが対象',
+  `initial_quantity` int(10) unsigned NOT NULL COMMENT '村に配置した総個数',
+  `remaining_quantity` int(10) unsigned NOT NULL COMMENT '全プレイヤー共有の残り個数。0は品切れ',
+  `weight` int(10) unsigned NOT NULL DEFAULT '1' COMMENT '在庫のある同一枠の候補間で使う相対的な重み',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `village_id` (`village_id`,`rarity`,`item_id`),
+  KEY `item_id` (`item_id`),
+  CONSTRAINT `village_special_drop_items_ibfk_1` FOREIGN KEY (`village_id`) REFERENCES `village_special_drop_tables` (`village_id`) ON DELETE CASCADE,
+  CONSTRAINT `village_special_drop_items_ibfk_2` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='村の特別ドロップ候補と数量限定在庫';
+
+CREATE TABLE `village_special_drop_tables` (
+  `village_id` bigint(20) unsigned NOT NULL COMMENT '特別抽選を行う収穫先の村ID',
+  `normal_rate_bps` smallint(5) unsigned NOT NULL COMMENT '収穫1回あたりの特別ノーマル当選率。100で1%',
+  `rare_rate_bps` smallint(5) unsigned NOT NULL COMMENT '収穫1回あたりの特別レア当選率。100で1%',
+  PRIMARY KEY (`village_id`),
+  CONSTRAINT `village_special_drop_tables_ibfk_1` FOREIGN KEY (`village_id`) REFERENCES `villages` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='村ごとの追加ドロップ抽選設定。合計当選率の残りははずれ';
 
 CREATE TABLE `villages` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '村の内部ID。ユーザーの所属村と妖精の滞在村が参照する。',
