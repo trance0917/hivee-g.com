@@ -2,6 +2,7 @@ import { cellToBoundary, isValidCell } from 'h3-js';
 import axios from 'axios';
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
+import { MAP_MIN_ZOOM } from './config';
 
 /** MapSample3 と同じAPIレスポンス。 */
 export type RegisteredHex = {
@@ -119,6 +120,8 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
         }, beforeId);
     }
     async function refreshViewport(): Promise<void> {
+        // 長距離の経路確認でのみ使う広域ズームでは、全域の村一覧を取得しない。
+        if (map.getZoom() < MAP_MIN_ZOOM) return;
         const bounds = map.getBounds();
         const visible = {
             south: bounds.getSouth(), north: bounds.getNorth(),

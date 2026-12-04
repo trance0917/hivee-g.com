@@ -458,6 +458,10 @@ class CreateCharacterTest extends TestCase
         $response->assertJsonPath('characters.0.unavailable', 'ここに駐屯中');
 
         $candidate = $response->json('characters.3');
+        $this->assertSame($detour, $candidate['path']);
+        $changedPreview = array_merge($candidate, ['path' => [$from, 'test10', $to]]);
+        $this->postJson('/api/villages/'.$to.'/travel/'.$candidate['id'], $changedPreview)
+            ->assertConflict()->assertJsonPath('message', '移動経路が変わりました。選び直してください。');
         $this->postJson('/api/villages/'.$to.'/travel/'.$candidate['id'], $candidate)->assertOk()
             ->assertJsonPath('characters.0.travel_path', $detour);
 

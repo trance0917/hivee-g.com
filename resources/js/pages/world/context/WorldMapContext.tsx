@@ -4,6 +4,7 @@ import type { Map } from 'maplibre-gl';
 
 import { MAP_BEARING, MAP_CENTER, MAP_PITCH, MAP_ZOOM } from '@/pages/world/map/config';
 import { useUser } from '@/stores/useInitialDataStore';
+import { showTravelRoute } from '../map/travelRoutePreview';
 
 /** 複数パネルから操作するための共通インターフェース。マップ本体はZustandには入れない。 */
 type MapController = {
@@ -14,6 +15,7 @@ type MapController = {
     zoomOut: (around?: [number, number]) => void;
     focusVillage: (center: [number, number]) => void;
     resetView: () => void;
+    previewTravelRoute: (path: string[], dialog: HTMLDialogElement) => (() => void) | undefined;
 };
 
 const Context = createContext<MapController | null>(null);
@@ -47,10 +49,13 @@ export function WorldMapProvider({ children }: PropsWithChildren) {
         });
     }, []);
     const resetView = useCallback(() => focusVillage(homeCenter), [focusVillage, homeCenter]);
+    const previewTravelRoute = useCallback((path: string[], dialog: HTMLDialogElement) => {
+        if (mapRef.current) return showTravelRoute(mapRef.current, path, dialog);
+    }, []);
 
     const value = useMemo(
-        () => ({ ready, registerMap, zoomIn, zoomOut, focusVillage, resetView, homeCenter }),
-        [ready, registerMap, zoomIn, zoomOut, focusVillage, resetView, homeCenter],
+        () => ({ ready, registerMap, zoomIn, zoomOut, focusVillage, resetView, homeCenter, previewTravelRoute }),
+        [ready, registerMap, zoomIn, zoomOut, focusVillage, resetView, homeCenter, previewTravelRoute],
     );
 
     return <Context.Provider value={value}>{children}</Context.Provider>;

@@ -21,8 +21,14 @@ import { attachVillageHighlights } from '@/pages/world/map/villageHighlightLayer
 import type { createWorldModelLayer, MapCharacter } from '@/pages/world/map/worldModelLayer';
 import type { SpiritTree } from '@/pages/world/map/spiritTreeModels';
 
+export type WorldMapInteractions = {
+    cellSelectionLocked: boolean;
+    onVillageMenu: (anchor: VillageMenuAnchor | null) => void;
+    onVillagePick?: (hex: string) => void;
+};
+
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
-export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVillageMenu: (anchor: VillageMenuAnchor | null) => void, onVillagePick?: (hex: string) => void): void {
+export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVillageMenu, onVillagePick, cellSelectionLocked }: WorldMapInteractions): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
     const modelLayer = useRef<ReturnType<typeof createWorldModelLayer> | null>(null);
     const [registered, setRegistered] = useState<RegisteredHex[]>([]);
@@ -62,6 +68,8 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, onVilla
 
     // 地図を作り直さず、クリック時点の最新の入村状態に従って振り分ける。
     const handleHexClick = useEffectEvent((hex: string, map: maplibregl.Map, clickLongitude: number) => {
+        // 移動先は小窓を閉じるまで固定する。ドラッグ・ホイール・ピンチはMapLibreに任せる。
+        if (cellSelectionLocked) return;
         void playSoundEffect('click-2');
         if (onVillagePick) {
             onVillagePick(hex);

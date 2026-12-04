@@ -28,6 +28,7 @@ class CharacterTravelController extends Controller
                 'origin_id' => $character->village_id,
                 'steps' => $route['steps'] ?? null,
                 'seconds' => $route['seconds'] ?? null,
+                'path' => $route['path'] ?? null,
                 'unavailable' => match (true) {
                     $character->destination_village_id !== null => '移動中',
                     $character->village_id === $village->id => 'ここに駐屯中',
@@ -47,6 +48,7 @@ class CharacterTravelController extends Controller
         $quote = $request->validate([
             'origin_id' => ['required', 'integer'],
             'seconds' => ['required', 'integer', 'min:0'],
+            'path' => ['sometimes', 'array', 'list'],
         ]);
         CharacterArrivals::settle($request->user()->id);
         DB::transaction(function () use ($request, $character, $village, $routes, $quote): void {
@@ -59,6 +61,8 @@ class CharacterTravelController extends Controller
             $route = $routes->toDestination($village->id, [$traveler->village_id])[$traveler->village_id] ?? null;
             abort_unless($route, 422, '通行できる経路がありません。');
             abort_if($route['seconds'] !== (int) $quote['seconds'], 409, '移動時間が変わりました。選び直してください。');
+            // 同じ秒数でも道筋が変わった場合は、新しい経路を見てから出発してもらう。
+            abort_if(isset($quote['path']) && $quote['path'] !== $route['path'], 409, '移動経路が変わりました。選び直してください。');
             $departure = now()->startOfSecond();
             $traveler->destination_village_id = $village->id;
             $traveler->travel_path = $route['path'];

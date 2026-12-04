@@ -1,0 +1,36 @@
+/* 縦画面は下、横画面は右に寄せ、ルートが見える連続した領域を確保する。 */
+.character-travel-dialog[data-route-preview] {
+    inset: auto 0 max(0.25rem, env(safe-area-inset-bottom));
+    margin: 0 auto;
+    max-height: 52dvh;
+}
+
+/* 背景は見た目だけ重ねる。地図に届くドラッグ・ホイール・タッチ操作を遮らない。 */
+.world-screen:has(.character-travel-dialog[open])::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    pointer-events: none;
+    background: rgb(255 255 255 / 25%);
+    backdrop-filter: blur(4px);
+}
+
+.world-screen:has(.character-travel-dialog[data-route-preview][open])::after {
+    background: rgb(255 255 255 / 8%);
+    backdrop-filter: blur(0.5px);
+}
+
+@media (min-width: 36rem) and (orientation: landscape) {
+    .character-travel-dialog[data-route-preview] {
+        inset: 0 max(0.5rem, env(safe-area-inset-right)) 0 auto;
+        margin: auto 0;
+        width: min(42vw, 26rem);
+        max-height: 94dvh;
+    }
+}
+
+/* プレビュー中もパネルはマウントしたまま、チャットの受信や開閉状態を維持する。 */
+.world-screen:has(.character-travel-dialog[data-route-preview][open]) .world-hud {
+    visibility: hidden;
+}

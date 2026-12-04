@@ -27,6 +27,7 @@ export default function Index() {
     const [candidateHex, setCandidateHex] = useState<string | null>(null);
     const [menuAnchor, setMenuAnchor] = useState<VillageMenuAnchor | null>(null);
     const [travelHex, setTravelHex] = useState<string | null>(null);
+    const travelOpen = travelHex !== null;
     const closeVillageMenu = useCallback(() => setMenuAnchor(null), []);
 
     const [isLeaveToWorld, setIsLeaveToWorld] = useState(false);
@@ -48,14 +49,14 @@ export default function Index() {
 
     return (
         <WorldMapProvider>
-            <div className="relative h-screen w-screen overflow-hidden">
-                <WorldMap onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
+            <div className="world-screen relative h-screen w-screen overflow-hidden">
+                <WorldMap cellSelectionLocked={travelOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
                 {!needsVillage && menuAnchor && (
                     <VillageActionMenu key={menuAnchor.hex} village={menuAnchor} onClose={closeVillageMenu}
                         onMove={() => setTravelHex(menuAnchor.hex)} />
                 )}
                 {travelHex && <CharacterTravelModal key={travelHex} hex={travelHex} onClose={() => setTravelHex(null)} />}
-                <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10">
+                <div inert={travelOpen} className="world-hud absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10">
                     <WorldMapGuide />
                 </div>
                 {/* /worldに入ったときだけ、未作成ユーザーに最初の妖精を選んでもらう。 */}
@@ -64,7 +65,7 @@ export default function Index() {
                 ) : (
                     <CharacterCreationModal />
                 )}
-                <div className="pointer-events-none absolute top-[15px] inset-0 z-10">
+                <div inert={travelOpen} className="world-hud pointer-events-none absolute top-[15px] inset-0 z-10">
                     <div className={`flex justify-center z-[10] transition-all duration-1000 ease-in-out
                     ${
                         isLeaveToWorld

@@ -4,8 +4,10 @@ import { useInitialDataStore, useUser } from '@/stores/useInitialDataStore';
 import PanelFrame from './PanelFrame';
 import CharacterName from './CharacterName';
 import { travelDuration } from './travelDuration';
+import { useWorldMapController } from '../../context/WorldMapContext';
+import './CharacterTravelModal.css';
 
-type Candidate = { id: number; name: string; level: number; specialty: 1 | 2; origin_id: number; steps: number | null; seconds: number | null; unavailable: string | null };
+type Candidate = { id: number; name: string; level: number; specialty: 1 | 2; origin_id: number; steps: number | null; seconds: number | null; path: string[] | null; unavailable: string | null };
 type Options = { village_name: string; characters: Candidate[] };
 
 export default function CharacterTravelModal({ hex, onClose }: { hex: string; onClose: () => void }) {
@@ -13,6 +15,7 @@ export default function CharacterTravelModal({ hex, onClose }: { hex: string; on
     const sending = useRef(false);
     const loadingScope = useId();
     const user = useUser();
+    const { ready, previewTravelRoute } = useWorldMapController();
     const url = '/api/villages/' + encodeURIComponent(hex) + '/travel';
     const [options, setOptions] = useState<Options | null>(null);
     const [selected, setSelected] = useState<Candidate | null>(null);
@@ -22,9 +25,14 @@ export default function CharacterTravelModal({ hex, onClose }: { hex: string; on
 
     useEffect(() => {
         const element = dialog.current;
-        element?.showModal();
+        // 地図にも入力を渡せる小窓として開く。閉じる操作は送信中ガードを通す。
+        element?.show();
         return () => element?.close();
     }, []);
+
+    useEffect(() => {
+        if (ready && selected?.path && dialog.current) return previewTravelRoute(selected.path, dialog.current);
+    }, [ready, selected, previewTravelRoute]);
 
     useEffect(() => {
         if (!user) return;
@@ -41,7 +49,7 @@ export default function CharacterTravelModal({ hex, onClose }: { hex: string; on
         setBusy(true);
         try {
             const { data } = await axios.post(url + '/' + selected.id, {
-                origin_id: selected.origin_id, seconds: selected.seconds,
+                origin_id: selected.origin_id, seconds: selected.seconds, path: selected.path,
             }, { loadingScope });
             useInitialDataStore.getState().setInitialData(data);
             onClose();
@@ -57,15 +65,16 @@ export default function CharacterTravelModal({ hex, onClose }: { hex: string; on
     }
 
     return (
-        <dialog ref={dialog} aria-label="キャラクターの移動" onCancel={(event) => { event.preventDefault(); if (!sending.current) onClose(); }}
-            className="m-auto max-h-[94dvh] w-[min(96vw,28rem)] overflow-auto border-0 bg-transparent p-4 backdrop:bg-white/25 backdrop:backdrop-blur-[4px]">
+        <dialog ref={dialog} closedby="closerequest" aria-label="キャラクターの移動" onCancel={(event) => { event.preventDefault(); if (!sending.current) onClose(); }}
+            data-route-preview={selected ? 'true' : undefined}
+            className="character-travel-dialog fixed inset-0 z-40 m-auto h-fit max-h-[94dvh] w-[min(96vw,28rem)] overflow-auto border-0 bg-transparent p-4">
             <PanelFrame title={options ? options.village_name + 'への移動' : 'キャラクターの移動'}
                 loadingScope={loadingScope} onClose={busy ? undefined : onClose}>
                 <div className="space-y-3 px-3 py-3 text-sm">
                     {!user ? <p>キャラクターの移動にはログインしてください。</p> : selected ? (
                         <>
                             <p><CharacterName {...selected} />をこの村に移動させます。よろしいですか？</p>
-                            <p>移動時間　{travelDuration(selected.seconds!)}</p>
+                            <p>移動距離　{selected.steps}マス　·　移動時間　{travelDuration(selected.seconds!)}</p>
                             <button type="button" className="world-primary-button" disabled={busy} onClick={depart}>出発する</button>
                             <button type="button" className="underline" disabled={busy} onClick={() => setSelected(null)}>選び直す</button>
                         </>

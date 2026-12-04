@@ -97,7 +97,9 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 両方のPOSTは保存後に [InitialDataController](../app/Http/Controllers/Api/InitialDataController.php) を呼ぶ。フロントが応答を `setInitialData` に渡すと、同じ `/world` 上で所属村・所有数の条件が再評価されて次の画面に切り替わる。
 
-[村選択パネル](../resources/js/pages/world/components/panels/VillageSelectionPanel.tsx) は案内と確認の両方に `PanelFrame` を使う。「了解」で地図を操作可能にし、候補を閉じる「×」では所属を保存しない。背面はログイン画面と同じ白25%・ぼかし4px。「了解」「入村する」「このキャラクターで始める」は [共通ボタンのCSS](../resources/css/app.css) の `.world-primary-button` を使う。
+[村選択パネル](../resources/js/pages/world/components/panels/VillageSelectionPanel.tsx) は案内と確認の両方に `PanelFrame` を使う。「了解」で地図を操作可能にし、候補を閉じる「×」では所属を保存しない。背面はログイン画面と同じ白25%・ぼかし4px。
+
+「了解」「入村する」「このキャラクターで始める」「出発する」とプロフィールの「登録」は、金縁と茶色のグラデーションを持つ `.world-primary-button` を共用する。文字は16px、上下の余白は各9px、枠線は1pxで、1行のボタンは高さ44pxになる。角丸はTailwindの `rounded`（4px）。[共通ボタンのCSS](../resources/css/app.css)
 
 妖精作成画面には外枠やロゴを置かず、見出しを上部、選択した系統の説明、名前欄、確定ボタンを紋章の下に置く。素材は `public/assets/images/characters/` の `select-hunter.png`・`select-gatherer.png`（立ち絵）と `select-emblem-hunter.png`・`select-emblem-gatherer.png`（選択用の紋章）。中央の紋章はラジオボタンとして操作でき、対応する立ち絵と選択状態を共有する。[専用CSS](../resources/js/pages/world/components/panels/CharacterCreationModal.css) が未選択時の彩度30%、選択時の発色、名前欄、狭い画面での配置を担当する。表示時のフェードは600msで、端末の「動きを減らす」設定時は省略する。
 
@@ -144,8 +146,12 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - マス選択時は青い塗りが中心から外周へ約0.5秒で広がる。別のマスを選ぶと演出も切り替わる。移動先は紫の破線に沿う光が約3秒周期で明滅する。端末で「動きを減らす」を設定している場合はどちらも静止表示になる。
 
 - 村の操作メニューは上から順に「この村へキャラクターを移動」「この村を拡大」「この村を縮小」「初期表示の位置へ戻る」「メニューを閉じる」。拡大・縮小は選択村を基準に行う。中央への移動がドラッグで中断され、目的地に届かなかった場合はメニューを開かない。
-- 移動モーダルは `GET /api/villages/{hex}/travel` で所有妖精の候補を読み、確定時の `POST /api/villages/{hex}/travel/{character}` で出発する。サーバーは所有者の妖精を行ロックし、駐屯地・移動状態と最新の見積もりを検証する。応答は初期データと同じ形式。
+- 移動の小窓は `GET /api/villages/{hex}/travel` で所有妖精の候補と経路を読み、確定時の `POST /api/villages/{hex}/travel/{character}` で出発する。サーバーは所有者の妖精を行ロックし、駐屯地・移動状態と最新の見積もりを検証する。確認した経路が変わった場合は、所要時間が同じでもHTTP 409を返す。成功時の応答は初期データと同じ形式。
+- 妖精の候補一覧から出発確認まで、小窓の外ではドラッグ・スワイプで地図を移動し、ホイール・ピンチで拡縮できる。この間は目的村を固定し、別のマスをタップしても村の選択・詳細・操作メニューは切り替わらない。小窓を閉じるとマスを再び選べる。
 - 候補取得と出発はどちらも `VillageTravelRoutes::toDestination()` を使う。`village_neighbors` の通行可能な辺を目的村から逆向きに探索し、出発村ごとに経路を復元する。経路上のH3セル列を `path`、その区間数（`count($path) - 1`）を `steps`、地形係数から求めた所要秒数を `seconds` として返す。候補APIは `steps` の昇順で「○マス先・所要時間」を表示できるように値を渡す。[経路選択と迂回時の表示例](GAME_RULES.md#2-マップ開拓移動)
+- 妖精を選ぶと、`travelRoutePreview.ts` が候補の `path` に沿って、出発地・通過マス・目的地の中心に淡いピンクの光点を描く。光点の基準直径はマス幅の約17.6%で、各中心をズームに応じて幅3〜5pxの同色の線で結ぶ。点と線にはぼかしをかける。
+- 出発確認では背景のぼかしを4pxから0.5pxに弱める。小窓は幅36rem以上の横画面で右側、それ以外では下部に配置する。`travelRouteCamera.ts` は小窓の実寸から地図の空き領域を求め、選択時の傾きと方角を保って経路を収める。その倍率で収まらないときだけ引き、選び直し・終了時に元の視点へ戻す。
+- 経路の光点は芯と線を静止させ、外側の光だけが約3.2秒周期でゆっくり膨らんで淡くなる。端末で「動きを減らす」を選んでいる間は静止表示にし、タブが非表示の間はアニメーションを休止する。
 - 移動中は出発村を `characters.village_id` に保ち、目的村・出発時刻・到着予定を保存する。`CharacterArrivals::settle()` は期限到来分の駐屯地を更新して移動情報をクリアする。運用環境ではLaravelスケジューラを起動する（cronで毎分 `php artisan schedule:run`、または `php artisan schedule:work`）。到着タスクは毎秒実行される。初期データ取得・候補取得・出発時にも本人の期限済み移動を確定する。
 - 出発時の最小コスト経路をH3 IDの配列として `characters.travel_path` に保存し、初期データにも含める。GLBは出発・到着の駐屯位置と途中のセル中心を順に結ぶ。表示上の各区間には総所要時間を均等配分し、進行方向に合わせてモデルを回転する。再表示時は出発時刻と到着予定から位置を復元し、到着処理で経路もNULLに戻す。
 - 操作ボタンの表示直径は24〜44 CSS px。タッチ端末は小さい表示でも44 CSS pxのタップ範囲を確保する。地図右上のガイドは直径28 CSS pxの丸に18 CSS pxの「？」を表示し、44 CSS pxの範囲で開ける。

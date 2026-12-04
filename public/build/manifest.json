@@ -1,6 +1,20 @@
 {
+  "_config-B8-mEBLf.css": {
+    "file": "assets/config-B8-mEBLf.css",
+    "src": "_config-B8-mEBLf.css"
+  },
+  "_config-BpfjwSFd.js": {
+    "file": "assets/config-BpfjwSFd.js",
+    "name": "config",
+    "css": [
+      "assets/config-B8-mEBLf.css"
+    ],
+    "assets": [
+      "assets/maplibre-gl-worker-MfjJLauD.js"
+    ]
+  },
   "resources/css/app.css": {
-    "file": "assets/app-lar-iJ3V.css",
+    "file": "assets/app-bbdivLYR.css",
     "name": "app",
     "names": [
       "app.css"
@@ -9,15 +23,36 @@
     "isEntry": true
   },
   "resources/js/main.tsx": {
-    "file": "assets/main-yv-OL0bg.js",
+    "file": "assets/main-DzXJY8NI.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,
-    "css": [
-      "assets/main-B8-mEBLf.css"
+    "imports": [
+      "_config-BpfjwSFd.js"
     ],
-    "assets": [
-      "assets/maplibre-gl-worker-MfjJLauD.js"
+    "dynamicImports": [
+      "resources/js/pages/world/map/worldModelLayer.ts"
+    ],
+    "css": [
+      "assets/main-6aOoYFCm.css"
+    ]
+  },
+  "resources/js/pages/world/map/worldModelLayer.ts": {
+    "file": "assets/worldModelLayer-DDQT4Epb.js",
+    "name": "worldModelLayer",
+    "src": "resources/js/pages/world/map/worldModelLayer.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_config-BpfjwSFd.js"
+    ]
+  },
+  "resources/js/settings/villages.tsx": {
+    "file": "assets/villages-D7gYTahM.js",
+    "name": "villages",
+    "src": "resources/js/settings/villages.tsx",
+    "isEntry": true,
+    "imports": [
+      "_config-BpfjwSFd.js"
     ]
   }
 }
