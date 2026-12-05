@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PanelFrame from '../panels/PanelFrame';
 import { ShopProducts } from './ShopProducts';
+import { WeaponDetails } from '../WeaponDetails';
 import { History, Receipt } from './ShopOrders';
 import {
     coins,
@@ -337,7 +338,8 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                             <img src={product.image} width="52" height="52" alt="" />
                                             <b>{product.name}</b>
                                         </div>
-                                        <p>{product.description}</p>
+                                        {product.description && <p>{product.description}</p>}
+                                        {product.weapon && <WeaponDetails weapon={product.weapon} />}
                                         <label className="shop-actions">
                                             数量{' '}
                                             <input

@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\InitialDataController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\CharacterTravelController;
 use App\Http\Controllers\Api\CharacterHarvestController;
+use App\Http\Controllers\Api\CharacterWeaponController;
 use App\Http\Controllers\Api\ShopController;
 use App\Http\Controllers\Api\VillageController;
 use App\Http\Controllers\Api\VillageMembershipController;
@@ -18,6 +19,14 @@ Route::get('/initial-data', InitialDataController::class);
 Route::get('/chat/messages', [ChatController::class, 'index']);
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware([RequireProfileSetup::class, 'cache.headers:private;no_store'])->group(function () {
+        Route::get('/characters/{character}/weapons', [CharacterWeaponController::class, 'show'])->whereNumber('character');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::put('/characters/{character}/weapons', [CharacterWeaponController::class, 'update'])->whereNumber('character');
+            Route::post('/characters/{character}/unload', [CharacterWeaponController::class, 'unload'])->whereNumber('character');
+            Route::post('/workshop/crafts', [CharacterWeaponController::class, 'craft']);
+        });
+    });
     Route::prefix('shop')->middleware([RequireProfileSetup::class, 'cache.headers:private;no_store'])->group(function () {
         Route::get('/', [ShopController::class, 'index']);
         Route::get('/orders', [ShopController::class, 'history']);

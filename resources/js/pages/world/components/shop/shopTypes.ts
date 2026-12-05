@@ -1,4 +1,5 @@
 import type { PendingCharacter } from '@/stores/useInitialDataStore';
+import type { WeaponInfo } from '../WeaponDetails';
 
 export type Kind = 'topup' | 'item';
 type OrderKind = Kind | 'fairy';
@@ -7,7 +8,8 @@ export type Product = {
     id: number;
     code: string;
     name: string;
-    description: string;
+    description: string | null;
+    weapon: WeaponInfo | null;
     category: 'equipment' | 'consumable' | 'other';
     filter: string;
     price: number;

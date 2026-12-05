@@ -76,11 +76,10 @@ class ShopCheckout
     private function deliver(int $userId, int $itemId, int $quantity): void
     {
         $stock = DB::table('user_items')->where('user_id', $userId);
-        $limit = 200 + DB::table('user_inventory_expansions')->where('user_id', $userId)->sum('added_quantity');
+        $limit = WarehouseStock::capacity($userId);
         if ($stock->sum('quantity') + $quantity > $limit) {
             throw ValidationException::withMessages(['quantity' => '購入すると倉庫の上限を超えます。']);
         }
-        $quantity += (int) $stock->where('item_id', $itemId)->value('quantity');
-        DB::table('user_items')->updateOrInsert(['user_id' => $userId, 'item_id' => $itemId], ['quantity' => $quantity]);
+        WarehouseStock::change($userId, $itemId, $quantity);
     }
 }

@@ -71,8 +71,9 @@ export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
             ${expanded ? '[&_section>div[aria-busy]]:max-h-[18dvh]' : '[&_section>div[aria-busy]]:max-h-[min(65dvh,calc(100dvh-240px))]'}`}>
             <PanelFrame title={title} titleTooltip={village ? '村ID: ' + village.id : undefined}
                 heading={village && <span className="flex items-center gap-2 px-1 pr-7">
+                    {/* 精霊樹の透過図版は、成長段階が替わっても同じ正方形に表示する。 */}
                     {tree?.modelStage && <img src={`/assets/images/trees/stage-${tree.modelStage}.webp`}
-                        alt={tree.modelName} className="h-[72px] w-[94px] shrink-0 rounded object-contain mix-blend-multiply" />}
+                        alt={tree.modelName} width={80} height={80} className="size-20 shrink-0 object-contain" />}
                     <span className="break-all">{title}{village.can_join && <span className="block text-xs text-green-800">Lv. {village.level}</span>}</span>
                 </span>}
                 loadingScope={loadingScope} compactSpinner onClose={() => closeWindow('hexInfo')}>

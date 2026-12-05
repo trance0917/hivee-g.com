@@ -6,6 +6,7 @@ use App\Enums\CharacterSpecialty;
 use App\Models\Character;
 use App\Models\Item;
 use App\Models\Terrain;
+use App\Models\TerrainHarvestItem;
 use LogicException;
 
 final class HarvestDropCalculator
@@ -70,11 +71,17 @@ final class HarvestDropCalculator
     /** 収穫処理から呼ぶ入口。1回の抽選結果を収穫地の実際の品目に解決する。 */
     public function drawItem(Character $character, Terrain $terrain): Item
     {
+        return $this->drawSlot($character, $terrain)->item;
+    }
+
+    /** 系統・レア度は当選した枠で判定する。同じ品が複数の枠にあっても正しく区別する。 */
+    public function drawSlot(Character $character, Terrain $terrain): TerrainHarvestItem
+    {
         $slot = $this->draw($character);
         return $terrain->harvestSlots()
             ->where('specialty', $slot['specialty']?->value)
             ->where('rarity', $slot['rarity'])
-            ->firstOrFail()->item;
+            ->firstOrFail();
     }
 
     private function levelRate(array $setting, int $steps): int

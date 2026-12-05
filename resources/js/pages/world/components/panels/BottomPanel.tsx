@@ -7,6 +7,7 @@ import { useWorldMapController } from '../../context/WorldMapContext';
 import { useExperienceSync } from '../../hooks/useExperienceSync';
 import ExperienceGauge from './ExperienceGauge';
 import CharacterHarvestModal from './CharacterHarvestModal';
+import CharacterWeaponModal from './CharacterWeaponModal';
 import HexInfoPanel from './HexInfoPanel';
 
 const panelControlClass = 'rounded border border-amber-300/80 bg-amber-50/95 px-[7px] py-[2px] font-bold text-amber-950 shadow-sm hover:bg-white focus-visible:outline-2 focus-visible:outline-amber-700';
@@ -42,6 +43,7 @@ export default function BottomPanel() {
     const [isExpanded, setIsExpanded] = useState(false);
     // 収穫対象はこのダイアログを開いている間だけ選択する。
     const [harvester, setHarvester] = useState<{ id: number; name: string } | null>(null);
+    const [armory, setArmory] = useState<{ id: number; name: string } | null>(null);
     const heightClass = isExpanded ? 'h-[calc(80dvh-3rem)]' : 'h-[min(200px,calc(80dvh-3rem))]';
 
     function showOnMap(focus: () => void) {
@@ -79,6 +81,8 @@ export default function BottomPanel() {
                                             arrivesAt={character.arrives_at} />}
                                         {stay && !character.arrives_at && <button type="button" className={panelControlClass}
                                             onClick={() => setHarvester({ id: character.id, name: character.name })}>収穫</button>}
+                                        <button type="button" className={`ml-1 ${panelControlClass}`}
+                                            onClick={() => setArmory({ id: character.id, name: character.name })}>武器</button>
                                     </div>;
                                 })}
                             </aside>
@@ -109,6 +113,7 @@ export default function BottomPanel() {
                 </div>
             </div>
             {harvester && <CharacterHarvestModal key={harvester.id} {...harvester} onClose={() => setHarvester(null)} />}
+            {armory && <CharacterWeaponModal key={armory.id} {...armory} onClose={() => setArmory(null)} />}
         </div>
     );
 }

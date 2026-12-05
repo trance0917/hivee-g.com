@@ -13,6 +13,10 @@ return [
     ],
     // 販売対象だけを掲載。装備の部位は equipment_definitions を参照する。
     'products' => [
+        'twig_bow' => ['price' => 100],
+        'amber_sword' => ['price' => 100],
+        'bud_staff' => ['price' => 100],
+        'leaf_sickle' => ['price' => 100],
         'twin_harvest_bell' => ['price' => 50, 'filter' => 'character'],
         'golden_harvest_bells' => ['price' => 90, 'filter' => 'character'],
         'midnight_harvest_bells' => ['price' => 130, 'filter' => 'character'],

@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { WeaponAffinity } from '../WeaponDetails';
 import { coins, type FairyOffer, type Product, type Kind } from './shopTypes';
 
 const categories = { all: 'すべて', equipment: '装備品', consumable: '消耗品', other: 'その他' } as const;
 type Category = keyof typeof categories;
 const filters: Record<Exclude<Category, 'all'>, Record<string, string>> = {
-    equipment: { head: '頭', body: '服', arms: '腕', feet: '靴', amulet: 'アミュレット', belt: 'ベルト' },
+    equipment: { weapon: '武器', head: '頭', body: '服', arms: '腕', feet: '靴', amulet: 'アミュレット', belt: 'ベルト' },
     consumable: { character: 'キャラクター', tree: '精霊樹', user: 'ユーザー' },
     other: { souvenir: '記念品', exchange: '交換品' },
 };
@@ -69,6 +70,7 @@ export function ShopProducts({
                             <small>
                                 {categories[p.category]} · {filters[p.category][p.filter]}
                             </small>
+                            {p.weapon && <WeaponAffinity weapon={p.weapon} />}
                         </span>
                         <strong>{coins(p.price)}</strong>
                         <span aria-hidden="true">›</span>

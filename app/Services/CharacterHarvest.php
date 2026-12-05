@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Character;
 use App\Models\Item;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class CharacterHarvest
@@ -28,7 +29,7 @@ final class CharacterHarvest
                 'quantity' => (int) $row->carried + ($atHome ? (int) $row->stored : 0)]);
         $latest = DB::table('character_harvests')->where('character_id', $fairy->id)->orderByDesc('sequence')->first();
         $weight = $this->weight($fairy);
-        $capacity = $this->capacity($fairy);
+        $capacity = $this->capacity($fairy, WeaponEffects::active($fairy));
 
         return [
             'village_id' => $fairy->village_id, 'village_name' => $village?->display_name,
@@ -63,15 +64,20 @@ final class CharacterHarvest
                 409, '妖精の駐屯地が変わったか、移動中です。');
             $terrain = $fairy->stayVillage?->terrain;
             abort_unless($terrain && $terrain->harvestSlots()->count() === 7, 422, 'ここには収穫品が設定されていません。');
-            abort_if($this->weight($fairy) >= $this->capacity($fairy), 409, 'カバンがいっぱいです。');
+            $effects = WeaponEffects::active($fairy);
+            abort_if($this->weight($fairy) >= $this->capacity($fairy, $effects), 409, 'カバンがいっぱいです。');
             $bonus = $bellCode === null ? 0 : $this->useBell($owner, $fairy, $bellCode);
 
             // 追加分も同じ地形・得意系統で個別抽選する。村の数量限定枠は収穫1回につき1度だけ。
             $items = [];
             for ($i = 0; $i <= $bonus; $i++) {
-                $reward = $this->drops->drawItem($fairy, $terrain);
+                $slot = $this->drops->drawSlot($fairy, $terrain);
+                $reward = $slot->item;
+                // 武器は当選した通常枠の個数だけを補正する。村の限定在庫には適用しない。
+                $quantity = $slot->specialty === null ? 1 : WeaponEffects::count($effects,
+                    strtolower($slot->specialty->name).'_'.$slot->rarity.'_quantity', 1);
                 $items[$reward->id] ??= ['item' => $reward, 'quantity' => 0];
-                $items[$reward->id]['quantity']++;
+                $items[$reward->id]['quantity'] += $quantity;
             }
             $special = $this->drawVillageItem($villageId);
             if ($special) {
@@ -102,10 +108,10 @@ final class CharacterHarvest
             ->where('bag.character_id', $fairy->id)->sum(DB::raw('bag.quantity * items.unit_weight'));
     }
 
-    private function capacity(Character $fairy): int
+    private function capacity(Character $fairy, Collection $effects): int
     {
-        // 妖精の基本重量上限。装備・永久増量の実装時には同じ判定箇所へ適用する。
-        return 100 + 10 * $fairy->level;
+        // 基本重量上限に装備効果を適用する。永久増量も導入時には同じ判定箇所へ加える。
+        return WeaponEffects::count($effects, 'bag_capacity', 100 + 10 * $fairy->level);
     }
 
     private function useBell(User $owner, Character $fairy, string $code): int

@@ -135,15 +135,56 @@ CREATE TABLE `consumable_effects` (
   CONSTRAINT `consumable_effects_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消費アイテムを使うと発動する効果。';
 
+CREATE TABLE `craft_receipts` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint(20) unsigned NOT NULL COMMENT '製作者',
+  `reference` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '操作単位の取引番号',
+  `recipe_id` bigint(20) unsigned NOT NULL COMMENT '使用したレシピ',
+  `item_id` bigint(20) unsigned NOT NULL COMMENT '確定時の完成品',
+  `quantity` int(10) unsigned NOT NULL COMMENT '確定時の完成個数',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '製作日時',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `craft_receipts_user_id_reference_unique` (`user_id`,`reference`),
+  KEY `craft_receipts_recipe_id_foreign` (`recipe_id`),
+  KEY `craft_receipts_item_id_foreign` (`item_id`),
+  CONSTRAINT `craft_receipts_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
+  CONSTRAINT `craft_receipts_recipe_id_foreign` FOREIGN KEY (`recipe_id`) REFERENCES `craft_recipes` (`id`),
+  CONSTRAINT `craft_receipts_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='確定済み製作の記録。同一依頼による材料の二重消費を防ぐ';
+
+CREATE TABLE `craft_recipe_ingredients` (
+  `recipe_id` bigint(20) unsigned NOT NULL COMMENT 'レシピ',
+  `item_id` bigint(20) unsigned NOT NULL COMMENT '消費する材料',
+  `quantity` int(10) unsigned NOT NULL COMMENT '1回に使う個数',
+  PRIMARY KEY (`recipe_id`,`item_id`),
+  KEY `craft_recipe_ingredients_item_id_foreign` (`item_id`),
+  CONSTRAINT `craft_recipe_ingredients_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
+  CONSTRAINT `craft_recipe_ingredients_recipe_id_foreign` FOREIGN KEY (`recipe_id`) REFERENCES `craft_recipes` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='製作に必要な品目と個数。材料は全カテゴリに対応';
+
+CREATE TABLE `craft_recipes` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'レシピの固定コード',
+  `output_item_id` bigint(20) unsigned NOT NULL COMMENT '完成品',
+  `output_quantity` int(10) unsigned NOT NULL DEFAULT '1' COMMENT '1回の完成数',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `craft_recipes_code_unique` (`code`),
+  KEY `craft_recipes_output_item_id_foreign` (`output_item_id`),
+  CONSTRAINT `craft_recipes_output_item_id_foreign` FOREIGN KEY (`output_item_id`) REFERENCES `items` (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='倉庫の材料を使う製作レシピ';
+
 CREATE TABLE `equipment_definitions` (
   `item_id` bigint(20) unsigned NOT NULL COMMENT '装備品の品目ID',
   `slot_code` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '装着可能な部位',
   `set_id` bigint(20) unsigned DEFAULT NULL COMMENT 'セットID。単品装備はNULL',
+  `weapon_type_code` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '武器枠の武器種。他部位はNULL',
   PRIMARY KEY (`item_id`),
   UNIQUE KEY `equipment_definitions_item_id_slot_code_unique` (`item_id`,`slot_code`),
   KEY `equipment_definitions_set_id_foreign` (`set_id`),
+  KEY `equipment_definitions_weapon_type_code_foreign` (`weapon_type_code`),
   CONSTRAINT `equipment_definitions_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
-  CONSTRAINT `equipment_definitions_set_id_foreign` FOREIGN KEY (`set_id`) REFERENCES `equipment_sets` (`id`)
+  CONSTRAINT `equipment_definitions_set_id_foreign` FOREIGN KEY (`set_id`) REFERENCES `equipment_sets` (`id`),
+  CONSTRAINT `equipment_definitions_weapon_type_code_foreign` FOREIGN KEY (`weapon_type_code`) REFERENCES `weapon_types` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='装備できる品目の部位と所属セット。';
 
 CREATE TABLE `equipment_effects` (
@@ -155,7 +196,7 @@ CREATE TABLE `equipment_effects` (
   PRIMARY KEY (`id`),
   KEY `equipment_effects_item_id_foreign` (`item_id`),
   CONSTRAINT `equipment_effects_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `equipment_definitions` (`item_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='装備単体に付く能力効果。';
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='装備単体に付く能力効果。';
 
 CREATE TABLE `equipment_set_effects` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -209,7 +250,7 @@ CREATE TABLE `items` (
   UNIQUE KEY `items_code_unique` (`code`),
   KEY `items_category_id_foreign` (`category_id`),
   CONSTRAINT `items_category_id_foreign` FOREIGN KEY (`category_id`) REFERENCES `item_categories` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=274 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='収穫・装備・消費・課金に共通する品目マスタ。';
+) ENGINE=InnoDB AUTO_INCREMENT=278 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='収穫・装備・消費・課金に共通する品目マスタ。';
 
 CREATE TABLE `job_batches` (
   `id` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'ジョブバッチの識別子。',
@@ -242,7 +283,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '適用済みのマイグレーション名。拡張子は含まない。',
   `batch` int(11) NOT NULL COMMENT '同じ実行回に適用されたマイグレーションのバッチ番号。',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=74 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
+) ENGINE=InnoDB AUTO_INCREMENT=76 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -323,7 +364,7 @@ CREATE TABLE `shop_coin_entries` (
   KEY `shop_coin_entries_user_id_id_index` (`user_id`,`id`),
   CONSTRAINT `shop_coin_entries_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `shop_orders` (`id`),
   CONSTRAINT `shop_coin_entries_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップ専用コインの確定済み増減。1注文に1仕訳。';
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップ専用コインの確定済み増減。1注文に1仕訳。';
 
 CREATE TABLE `shop_orders` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -348,7 +389,7 @@ CREATE TABLE `shop_orders` (
   UNIQUE KEY `shop_orders_provider_provider_reference_unique` (`provider`,`provider_reference`),
   KEY `shop_orders_user_id_kind_id_index` (`user_id`,`kind`,`id`),
   CONSTRAINT `shop_orders_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップの購入依頼と注文時点の明細。退会後も取引記録を保持する。';
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップの購入依頼と注文時点の明細。退会後も取引記録を保持する。';
 
 CREATE TABLE `telescope_entries` (
   `sequence` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '監視記録の連番。',
@@ -365,7 +406,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=2587224 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
+) ENGINE=InnoDB AUTO_INCREMENT=2935652 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'タグが付く監視記録のUUID（telescope_entries.uuid）。',
@@ -431,7 +472,7 @@ CREATE TABLE `user_items` (
   KEY `user_items_item_id_foreign` (`item_id`),
   CONSTRAINT `user_items_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
   CONSTRAINT `user_items_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー倉庫の品目別所持数。装備中の品を除く。';
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー倉庫の品目別所持数。装備中の品を除く。';
 
 CREATE TABLE `user_social_accounts` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT 'SNS連携レコードの内部ID。',
@@ -526,5 +567,23 @@ CREATE TABLE `villages` (
   CONSTRAINT `villages_prefecture_id_foreign` FOREIGN KEY (`prefecture_id`) REFERENCES `prefectures` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `villages_terrain_code_foreign` FOREIGN KEY (`terrain_code`) REFERENCES `terrains` (`code`) ON UPDATE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=3740 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='地図上の登録済みH3セル。地形・入村可否・精霊樹の成長を管理する。';
+
+CREATE TABLE `weapon_type_effects` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `weapon_type_code` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '効果を共有する武器種',
+  `stat_code` varchar(48) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '効果の対象能力',
+  `operation` enum('add','percent','percentage_points') COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '装備基本効果と共通の演算',
+  `value` decimal(12,4) NOT NULL COMMENT '効果量。percentの5は5%',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `weapon_type_effects_weapon_type_code_stat_code_operation_unique` (`weapon_type_code`,`stat_code`,`operation`),
+  CONSTRAINT `weapon_type_effects_weapon_type_code_foreign` FOREIGN KEY (`weapon_type_code`) REFERENCES `weapon_types` (`code`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='武器種の得意系統だけに加算する効果';
+
+CREATE TABLE `weapon_types` (
+  `code` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '武器種コード',
+  `name` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '武器種の表示名',
+  `bonus_specialty` tinyint(3) unsigned NOT NULL COMMENT '追加効果の系統。1=狩猟、2=採集。装備制限ではない',
+  PRIMARY KEY (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='武器種と追加効果を得意とする妖精の系統';
 
 SET FOREIGN_KEY_CHECKS = @OLD_FOREIGN_KEY_CHECKS;

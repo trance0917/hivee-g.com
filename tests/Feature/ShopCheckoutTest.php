@@ -71,6 +71,28 @@ class ShopCheckoutTest extends TestCase
         return ['reference' => (string) Str::uuid(), 'kind' => 'fairy', 'code' => "fairy-slot-{$slot}", 'unit_coins' => $price, 'quantity' => 1];
     }
 
+    public function test_gatherer_owner_can_buy_a_hunting_weapon_once_and_view_its_effects(): void
+    {
+        (require database_path('migrations/2026_11_30_010010_create_equipment_effects_table.php'))->up();
+        (require database_path('migrations/2026_12_05_050000_create_weapon_and_crafting_tables.php'))->up();
+        $category = DB::table('item_categories')->insertGetId(['code' => 'equipment', 'name' => '装備品']);
+        $id = DB::table('items')->insertGetId(['code' => 'twig_bow', 'name' => '若枝の弓', 'category_id' => $category]);
+        DB::table('weapon_types')->insert(['code' => 'bow', 'name' => '弓', 'bonus_specialty' => 1]);
+        DB::table('equipment_definitions')->insert(['item_id' => $id, 'slot_code' => 'weapon', 'weapon_type_code' => 'bow']);
+        DB::table('weapon_type_effects')->insert(['weapon_type_code' => 'bow', 'stat_code' => 'hunting_normal_quantity',
+            'operation' => 'add', 'value' => 1]);
+        $this->addStarter();
+        DB::table('characters')->where('user_id', 1)->update(['specialty' => 2]);
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('products.0.filter', 'weapon')
+            ->assertJsonPath('products.0.weapon.specialty', 1)->assertJsonCount(1, 'products.0.weapon.bonus');
+        $this->postJson(self::URL, $this->topup('100'))->assertOk();
+        $buy = array_replace($this->bell(), ['code' => 'twig_bow', 'unit_coins' => 100]);
+        $this->postJson(self::URL, $buy)->assertOk()->assertJsonPath('entry.balance_after', 0);
+        $this->postJson(self::URL, $buy)->assertOk();
+        $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $id, 'quantity' => 1]);
+        $this->getJson(self::URL.'?kind=item')->assertJsonCount(1, 'data')->assertJsonPath('data.0.product_name', '若枝の弓');
+    }
+
     private function addStarter(): void
     {
         DB::table('users')->where('id', 1)->update(['village_id' => 8]);
