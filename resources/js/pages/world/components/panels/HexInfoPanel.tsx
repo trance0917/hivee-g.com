@@ -3,6 +3,8 @@ import { useEffect, useId, useState } from 'react';
 import { useWorldStore } from '../../stores/useWorldStore';
 import { useWorldUIStore } from '../../stores/useWorldUIStore';
 import PanelFrame from './PanelFrame';
+import VillageHarvestItems, { type HarvestItem } from './VillageHarvestItems';
+import VillageStats from './VillageStats';
 import { useCharacters } from '@/stores/useInitialDataStore';
 
 type VillageDetails = {
@@ -11,6 +13,7 @@ type VillageDetails = {
     residents_count: number;
     stationed_characters_count: number;
     level: number;
+    harvest_items: HarvestItem[];
 };
 
 type Result = { hex: string; village: VillageDetails } | { hex: string; error: string };
@@ -33,7 +36,7 @@ export default function HexInfoPanel() {
         setResult(null);
         // 連続してセルをクリックしたときは、古い村の応答で上書きしない。
         axios.get<VillageDetails>('/api/villages/' + encodeURIComponent(activeHex), {
-            signal: controller.signal, loadingScope,
+            params: { with_harvest_items: true }, signal: controller.signal, loadingScope,
         }).then(({ data }) => {
             if (!controller.signal.aborted) setResult({ hex: activeHex, village: data });
         }).catch((error) => {
@@ -52,15 +55,14 @@ export default function HexInfoPanel() {
     const village = current && 'village' in current ? current.village : null;
 
     return (
-        <div className="mb-6 w-72 max-w-full">
+        <div className="mb-6 w-96 max-w-full">
             <PanelFrame title={village?.name || '村の情報'} titleTooltip={village ? '村ID: ' + village.id : undefined}
                 loadingScope={loadingScope} compactSpinner onClose={() => closeWindow('hexInfo')}>
                 {village ? (
-                    <dl className="space-y-2 px-2 py-1 text-sm">
-                        <div className="flex justify-between gap-2"><dt>村人</dt><dd>{village.residents_count} 人</dd></div>
-                        <div className="flex justify-between gap-2"><dt>駐屯中の妖精</dt><dd>{village.stationed_characters_count} 体</dd></div>
-                        <div className="flex justify-between gap-2"><dt>精霊樹のレベル</dt><dd>Lv {village.level}</dd></div>
-                    </dl>
+                    <div className="px-2 pb-2">
+                        <VillageStats level={village.level} residents={village.residents_count} stationed={village.stationed_characters_count} />
+                        <VillageHarvestItems key={village.id} items={village.harvest_items} />
+                    </div>
                 ) : (
                     <p className="px-2 py-1 text-sm text-slate-500" role="status">
                         {current && 'error' in current ? current.error : activeHex ? '村の情報を読み込み中…' : 'マップ上のマスを選んでください。'}

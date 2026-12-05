@@ -138,7 +138,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 | `resources/js/pages/world/map/registeredHexLayer.ts` | 登録済みセルをAPI取得し、地形色で描画 |
 | `resources/js/pages/world/stores/useWorldStore.ts` | ワールドで選択中のセルIDを1件保持。未選択時は `null` |
 | `resources/js/pages/world/stores/useWorldUIStore.ts` | パネルの開閉状態 |
-| `resources/js/pages/world/components/panels/HexInfoPanel.tsx` | 選択セルの村情報を取得し、下部パネルのチャット枠の上に表示 |
+| `resources/js/pages/world/components/panels/HexInfoPanel.tsx` | 選択セルの村情報を取得し、チャット枠の上に表示。`GET /api/villages/{hex_id}?with_harvest_items=true` で地形の収穫枠（`source: terrain`）と選択した村で入手可能な限定枠（`source: village`）を順に取得する。精霊樹Lv・村人数・駐屯数のアイコンは `VillageStats`、収穫品の画像と品名の吹き出しは `VillageHarvestItems` が担当 |
 
 ### 観測済みの挙動
 
@@ -167,6 +167,17 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 地図が破棄されるときにイベント解除・API abort・`map.remove()` の処理がある。
 - `h3Grid.ts` の**背景全面グリッド生成処理はコメントアウトされている**。地図の見た目だけで全面グリッド機能が完成していると判定しない。
 - MapLibreスタイルは `VITE_MAPTILER_KEY` があればMapTiler、なければMapLibreデモスタイルを利用する分岐がある（キーの値は文書化しない）。
+
+### 駐屯地での収穫
+
+ワールド下部の妖精欄から開く [CharacterHarvestModal](../resources/js/pages/world/components/panels/CharacterHarvestModal.tsx) は、駐屯地で使える鈴と収穫結果を表示する。以下のAPIは所有する妖精に対して実行できる。どちらも到着済みの移動を先に反映する。[CharacterHarvestController](../app/Http/Controllers/Api/CharacterHarvestController.php)
+
+| API | 処理 |
+|---|---|
+| `GET /api/characters/{character}/harvest` | 駐屯地、カバン重量と上限、鈴の残数、次の収穫番号、直前の結果を返す。 |
+| `POST /api/characters/{character}/harvest` | 村・収穫番号・選んだ鈴を照合し、鈴消費、抽選、限定在庫の減算、カバンへの加算、履歴保存を一括で確定する。獲得品と更新後の状態を返す。 |
+
+`character_harvests` は妖精IDと収穫番号の組を一意にする。同じ村・鈴での再送は保存済みの結果を返し、同じ番号で村や鈴が異なる場合は409を返す。[収穫処理](../app/Services/CharacterHarvest.php)・[APIテスト](../tests/Feature/CharacterHarvestTest.php)
 
 ### DBとの関係
 
@@ -296,7 +307,7 @@ vite.config.js                          # Vite / alias @ / TLS等
 
 - キャラクターの枠課金・決済、体力・移動距離の消費式
 - 行軍値・開拓度の算定／永続化
-- アイテム獲得・在庫操作APIと画面、共同収集。品目・在庫・装備のテーブルと、[レベル別ドロップ枠の抽選](GAME_RULES.md#3-アイテムの種類)は実装済み。収穫処理からの呼び出しは未実装。
+- 倉庫への回収・装備操作・共同収集。
 - ユーザー所属村の変更、妖精の専用帰還ボタン・荷物回収、手動奉納、精霊樹の成長
 - 通貨、アイテム取引、サブスク制限
 - 祭り・討伐・財宝・装備・お守り

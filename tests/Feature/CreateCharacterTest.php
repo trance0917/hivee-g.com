@@ -204,6 +204,88 @@ class CreateCharacterTest extends TestCase
             ->assertJsonPath('residents_count', 1)->assertJsonPath('stationed_characters_count', 2);
     }
 
+    private function createHarvestPreviewTables(): void
+    {
+        foreach ([
+            '2026_11_30_010000_create_item_categories_table',
+            '2026_11_30_010001_create_items_table',
+            '2026_11_30_010002_create_terrain_harvest_items_table',
+            '2026_12_01_010003_move_epic_items_into_terrain_harvest_items',
+            '2026_12_02_010000_create_village_special_drop_tables',
+            '2026_12_02_010001_create_village_special_drop_items',
+        ] as $migration) {
+            (require database_path("migrations/{$migration}.php"))->up();
+        }
+    }
+
+    public function test_village_harvest_preview_lists_only_its_terrain_in_rarity_then_specialty_order(): void
+    {
+        $this->createHarvestPreviewTables();
+
+        DB::table('terrains')->insert(['code' => 'farmland', 'name' => '農地']);
+        DB::table('villages')->where('id', 9)->update(['terrain_code' => 'farmland']);
+        $category = DB::table('item_categories')->insertGetId(['code' => 'harvest', 'name' => '収穫物']);
+        // 登録順で表示してしまうと、エピックが先頭になり狩猟・採集も逆になるデータ。
+        foreach ([
+            ['windbound_susuki', '風結びのススキ', 'epic', null],
+            ['four_leaf_clover', '四つ葉のクローバー', 'super_rare', 2],
+            ['pheasant_tail', 'キジの尾羽', 'super_rare', 1],
+            ['akebi', 'アケビ', 'rare', 2],
+            ['hare_fur', 'ノウサギの毛束', 'rare', 1],
+            ['mugwort', 'ヨモギ', 'normal', 2],
+            ['locust', 'トノサマバッタ', 'normal', 1],
+        ] as [$code, $name, $rarity, $specialty]) {
+            $item = DB::table('items')->insertGetId(['code' => $code, 'name' => $name, 'category_id' => $category]);
+            DB::table('terrain_harvest_items')->insert(['terrain_code' => 'plain', 'item_id' => $item, 'rarity' => $rarity, 'specialty' => $specialty]);
+        }
+
+        $this->actingAs(User::create(['name' => 'test']));
+        $plain = '/api/villages/882e60eaa1fffff';
+        $this->getJson($plain)->assertOk()->assertJsonMissingPath('harvest_items');
+        $response = $this->getJson($plain.'?with_harvest_items=true')->assertOk()
+            ->assertJsonPath('harvest_items.0.name', 'トノサマバッタ')->assertJsonPath('harvest_items.0.category_code', 'harvest')
+            ->assertJsonPath('harvest_items.0.specialty', 1)->assertJsonPath('harvest_items.6.specialty', null)
+            ->assertJsonPath('harvest_items.6.rarity', 'epic');
+        $this->assertSame(['locust', 'mugwort', 'hare_fur', 'akebi', 'pheasant_tail', 'four_leaf_clover', 'windbound_susuki'],
+            array_column($response->json('harvest_items'), 'code'));
+        $this->getJson('/api/villages/882e60eaa3fffff?with_harvest_items=true')->assertOk()->assertJsonPath('harvest_items', []);
+    }
+
+    public function test_harvest_preview_appends_available_special_items_only_for_the_selected_village(): void
+    {
+        $this->createHarvestPreviewTables();
+        $this->actingAs(User::create(['name' => 'test']));
+        // 同じ地形の2村。片方は特別レアを停止しており、もう片方には品切れの配置がある。
+        DB::table('village_special_drop_tables')->insert([
+            ['village_id' => 8, 'normal_rate_bps' => 1000, 'rare_rate_bps' => 100],
+            ['village_id' => 9, 'normal_rate_bps' => 1000, 'rare_rate_bps' => 0],
+        ]);
+        $equipment = DB::table('item_categories')->insertGetId(['code' => 'equipment', 'name' => '装備品']);
+        $food = DB::table('item_categories')->insertGetId(['code' => 'harvest', 'name' => '収穫物']);
+        $rice = DB::table('items')->insertGetId(['code' => 'rice', 'name' => '米', 'category_id' => $food]);
+        $ring = DB::table('items')->insertGetId(['code' => 'ring', 'name' => '指輪', 'category_id' => $equipment]);
+        DB::table('terrain_harvest_items')->insert(['terrain_code' => 'plain', 'item_id' => $rice, 'specialty' => 2, 'rarity' => 'normal']);
+
+        foreach ([
+            [8, $ring, 'rare', 1], [8, $rice, 'normal', 2], [8, $ring, 'normal', 1], [8, $rice, 'rare', 0],
+            [9, $ring, 'rare', 1], [9, $ring, 'normal', 1],
+        ] as [$village, $item, $rarity, $remaining]) {
+            DB::table('village_special_drop_items')->insert([
+                'village_id' => $village, 'item_id' => $item, 'rarity' => $rarity,
+                'initial_quantity' => 2, 'remaining_quantity' => $remaining,
+            ]);
+        }
+        $items = $this->getJson('/api/villages/882e60eaa1fffff?with_harvest_items=true')->assertOk()->json('harvest_items');
+        $this->assertSame(['rice', 'rice', 'ring', 'ring'], array_column($items, 'code'));
+        $this->assertSame(['terrain', 'village', 'village', 'village'], array_column($items, 'source'));
+        $this->assertSame(['normal', 'normal', 'normal', 'rare'], array_column($items, 'rarity'));
+        $this->assertSame('equipment', $items[3]['category_code']);
+        $this->assertNull($items[3]['specialty']);
+        $this->getJson('/api/villages/882e60eaa3fffff?with_harvest_items=true')->assertOk()
+            ->assertJsonCount(2, 'harvest_items')->assertJsonPath('harvest_items.1.name', '指輪')
+            ->assertJsonPath('harvest_items.1.rarity', 'normal');
+    }
+
     public function test_first_village_selection_uses_terrain_name_and_cannot_transfer_membership(): void
     {
         // 表示・キャンセル相当のGETは所属を変更しない。確定済みの再送だけを許す。

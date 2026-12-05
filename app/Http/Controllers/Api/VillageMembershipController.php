@@ -11,18 +11,26 @@ use Illuminate\Support\Facades\DB;
 
 class VillageMembershipController extends Controller
 {
-    public function show(Village $village): JsonResponse
+    public function show(Request $request, Village $village): JsonResponse
     {
         $village->loadCount(['residents', 'stationedCharacters']);
         // 名前のない村だけ、地形マスタから表示名を取得する。
-        return response()->json([
+        $details = [
             'id' => $village->id,
             'name' => $village->display_name,
             'can_join' => $village->allowsInitialMembership(),
             'residents_count' => $village->residents_count,
             'stationed_characters_count' => $village->stationed_characters_count,
             'level' => $village->level,
-        ]);
+        ];
+
+        // ワールドの村情報を開いたときだけ収穫枠を読む。初回入村の確認画面でもこのAPIを使う。
+        if ($request->boolean('with_harvest_items')) {
+            $terrainItems = $village->terrain?->harvestItemPreviews() ?? collect();
+            $details['harvest_items'] = $terrainItems->concat($village->specialDropItemPreviews());
+        }
+
+        return response()->json($details);
     }
 
     public function join(Request $request, Village $village, InitialDataController $initialData): JsonResponse

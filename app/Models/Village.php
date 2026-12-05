@@ -84,6 +84,26 @@ class Village extends Model
         return $this->hasMany(Character::class, 'village_id');
     }
 
+    public function specialDropItems(): BelongsToMany
+    {
+        return $this->belongsToMany(Item::class, 'village_special_drop_items');
+    }
+
+    /** この村で今入手可能な限定品だけを、特別ノーマル→特別レア、同じ枠では配置順に返す。 */
+    public function specialDropItemPreviews(): \Illuminate\Support\Collection
+    {
+        return $this->specialDropItems()->toBase()
+            ->join('village_special_drop_tables as rates', 'rates.village_id', '=', 'village_special_drop_items.village_id')
+            ->join('item_categories', 'item_categories.id', '=', 'items.category_id')
+            ->where('remaining_quantity', '>', 0)
+            ->whereRaw("CASE rarity WHEN 'normal' THEN rates.normal_rate_bps WHEN 'rare' THEN rates.rare_rate_bps ELSE 0 END > 0")
+            ->orderBy('rarity')
+            ->orderBy('village_special_drop_items.id')
+            ->select(['items.code', 'items.name', 'item_categories.code as category_code', 'rarity'])
+            ->selectRaw("'village' as source, NULL as specialty")
+            ->get();
+    }
+
     /** 村選択と所属村の表示で、村名が未設定のときだけ地形名を使う。 */
     protected function displayName(): Attribute
     {
