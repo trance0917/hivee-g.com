@@ -50,6 +50,7 @@
     padding: 8px 12px;
 }
 .shop-wallet button,
+.shop-add-fairy,
 .shop-filters button,
 .shop-actions input {
     border: 1px solid #d4bc93;
@@ -64,6 +65,24 @@
 }
 .shop-sub .shop-filters {
     margin-top: 3px;
+}
+.shop-category-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 12px 0 8px;
+}
+.shop-category-row .shop-filters {
+    margin: 0;
+}
+.shop-add-fairy {
+    margin-inline-start: auto;
+    color: #714915;
+}
+.shop-add-fairy small {
+    white-space: nowrap;
 }
 .shop-sub .shop-filters button {
     font-size: 13px;

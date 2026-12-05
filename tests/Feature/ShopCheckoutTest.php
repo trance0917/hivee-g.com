@@ -32,7 +32,18 @@ class ShopCheckoutTest extends TestCase
         Schema::create('users', function (Blueprint $t) {
             $t->id();
             $t->string('name');
+            $t->unsignedBigInteger('village_id')->nullable();
             $t->softDeletes();
+        });
+        Schema::create('characters', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('user_id')->constrained();
+            $t->unsignedBigInteger('village_id');
+            $t->unsignedTinyInteger('slot');
+            $t->unsignedTinyInteger('specialty')->nullable();
+            $t->string('name')->nullable();
+            $t->timestamps();
+            $t->unique(['user_id', 'slot']);
         });
         foreach (['2026_11_30_010000', '2026_11_30_010001', '2026_11_30_010003', '2026_11_30_010005',
             '2026_11_30_010006', '2026_11_30_010007', '2026_11_30_010008', '2026_12_01_010000'] as $prefix) {
@@ -53,6 +64,69 @@ class ShopCheckoutTest extends TestCase
     private function bell(int $qty = 1): array
     {
         return ['reference' => (string) Str::uuid(), 'kind' => 'item', 'code' => 'twin_harvest_bell', 'unit_coins' => 50, 'quantity' => $qty];
+    }
+
+    private function fairy(int $slot, int $price): array
+    {
+        return ['reference' => (string) Str::uuid(), 'kind' => 'fairy', 'code' => "fairy-slot-{$slot}", 'unit_coins' => $price, 'quantity' => 1];
+    }
+
+    private function addStarter(): void
+    {
+        DB::table('users')->where('id', 1)->update(['village_id' => 8]);
+        DB::table('characters')->insert(['user_id' => 1, 'slot' => 1, 'village_id' => 8, 'name' => '春風', 'specialty' => 1]);
+        $this->actingAs(User::findOrFail(1));
+    }
+
+    public function test_fairy_orders_validate_the_quote_and_reserve_a_single_paid_slot(): void
+    {
+        $buy = $this->fairy(2, 600);
+        $this->postJson(self::URL, $buy)->assertUnprocessable();
+        $this->addStarter();
+        $this->postJson(self::URL, $buy)->assertUnprocessable()->assertJsonValidationErrors('balance');
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        foreach ([['code' => 'fairy-slot-3'], ['quantity' => 2], ['unit_coins' => 1]] as $invalid) {
+            $this->postJson(self::URL, array_replace($buy, $invalid))->assertUnprocessable();
+        }
+        $this->postJson(self::URL, $buy)->assertOk()->assertJsonPath('entry.balance_after', 1500)->assertJsonPath('pending_character.slot', 2);
+        $this->postJson(self::URL, $buy)->assertOk();
+        $this->postJson(self::URL, array_replace($buy, ['unit_coins' => 900]))->assertConflict();
+        $this->postJson(self::URL, $this->fairy(2, 600))->assertUnprocessable();
+        $this->postJson(self::URL, $this->fairy(3, 900))->assertUnprocessable();
+        $this->assertDatabaseCount('characters', 2);
+        $this->assertDatabaseCount('shop_coin_entries', 2);
+        $this->getJson(self::URL.'?kind=item')->assertJsonCount(1, 'data')->assertJsonPath('data.0.product_name', '妖精の追加（2枠目）')
+            ->assertJsonPath('data.0.entry.delta', -600);
+        $this->getJson(self::URL.'?kind=topup')->assertJsonCount(1, 'data');
+        $this->actingAs(User::findOrFail(2))->getJson(self::URL.'/'.$buy['reference'])->assertNotFound();
+    }
+
+    public function test_all_nine_fairy_prices_and_the_ten_slot_limit(): void
+    {
+        $this->addStarter();
+        $this->postJson(self::URL, $this->topup('18750'))->assertOk();
+        foreach ([600, 900, 1200, 1500, 1800, 2100, 2400, 2700, 3000] as $index => $price) {
+            $slot = $index + 2;
+            $this->getJson('/api/shop')->assertOk()->assertJsonPath('fairy_offer.price', $price)->assertJsonPath('fairy_offer.slot', $slot);
+            $this->postJson(self::URL, $this->fairy($slot, $price))->assertOk();
+            DB::table('characters')->where('slot', $slot)->update(['name' => '妖精', 'specialty' => 2]);
+        }
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('fairy_offer.price', null)->assertJsonPath('balance', 6300);
+        $this->postJson(self::URL, $this->fairy(11, 3000))->assertUnprocessable();
+        $this->assertDatabaseCount('characters', 10);
+    }
+
+    public function test_legacy_extra_fairy_is_free_of_charge_and_failed_booking_releases_the_new_slot(): void
+    {
+        $this->addStarter();
+        DB::table('characters')->insert(['user_id' => 1, 'slot' => 2, 'village_id' => 8, 'name' => '花', 'specialty' => 2]);
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('fairy_offer.slot', 3)->assertJsonPath('fairy_offer.price', 600);
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        ShopCoinEntry::creating(static fn () => throw new \RuntimeException('test write failure'));
+        $this->postJson(self::URL, $this->fairy(3, 600))->assertServerError();
+        $this->assertDatabaseCount('characters', 2);
+        $this->assertDatabaseCount('shop_orders', 1);
+        $this->assertDatabaseCount('shop_coin_entries', 1);
     }
 
     public function test_catalog_has_nine_exact_packs_three_prices_and_only_saleable_items(): void
@@ -164,6 +238,12 @@ class ShopCheckoutTest extends TestCase
         $this->assertDatabaseCount('shop_coin_entries', 2);
         $this->assertEquals(2, DB::table('user_items')->sum('quantity'));
         $this->assertSame(0, app(ShopCheckout::class)->balance(1));
+        $this->addStarter();
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        // 同じ枠を別の注文番号で同時に買っても、新しい妖精と引き落としは1件ずつ。
+        $this->race([$this->fairy(2, 600), $this->fairy(2, 600)], 1);
+        $this->assertDatabaseCount('characters', 2);
+        $this->assertSame(1500, app(ShopCheckout::class)->balance(1));
     }
 
     private function race(array $intents, int $successes): void

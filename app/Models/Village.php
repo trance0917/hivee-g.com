@@ -81,7 +81,7 @@ class Village extends Model
     /** 妖精の滞在村から駐屯数を数える。 */
     public function stationedCharacters(): HasMany
     {
-        return $this->hasMany(Character::class, 'village_id');
+        return $this->hasMany(Character::class, 'village_id')->whereNotNull('specialty');
     }
 
     public function specialDropItems(): BelongsToMany

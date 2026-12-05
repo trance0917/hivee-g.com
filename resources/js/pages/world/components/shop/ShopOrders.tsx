@@ -111,7 +111,7 @@ export function Receipt({ order: o, refresh }: { order: Order; refresh: () => vo
     );
     return (
         <>
-            <p className="shop-success">{o.kind === 'topup' ? '決済が完了しました' : '商品を倉庫に届けました'}</p>
+            <p className="shop-success">{o.kind === 'fairy' ? '妖精の追加が完了しました' : o.kind === 'topup' ? '決済が完了しました' : '商品を倉庫に届けました'}</p>
             <dl className="shop-receipt">
                 {fields.map(([k, v]) => (
                     <div key={k}>

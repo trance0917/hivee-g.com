@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import axios from 'axios';
 
+export type PendingCharacter = { id: number; slot: number };
+
 type InitialDataState = {
     initData: any | null;
     user: any | null;
@@ -81,4 +83,5 @@ export const useInitialDataStore = create<InitialDataState>((set, get) => ({
 
 export const useUser = () => useInitialDataStore((state) => state.user);
 export const useCharacters = () => useInitialDataStore((state) => state.characters);
+export const usePendingCharacter = () => useInitialDataStore((state): PendingCharacter | null => state.initData?.pending_character ?? null);
 

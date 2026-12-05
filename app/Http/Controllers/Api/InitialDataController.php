@@ -40,12 +40,16 @@ class InitialDataController extends Controller
                     'destination_village_id', 'departed_at', 'arrives_at', 'travel_path'])
                 ->append('exp_progress_percent')
             : collect();
+        // 選択待ちの枠だけを別に返す。ゲームで使う妖精一覧に未確定の名前や系統を流さない。
+        $pending = $characters->first(fn (Character $fairy) => $fairy->specialty === null);
+        $characters = $characters->whereNotNull('specialty')->values();
         foreach ($characters as $character) {
             $character->destinationVillage?->append('display_name')->makeHidden(['terrain', 'terrain_code']);
         }
 
         return response()->json([
             'user' => $user,
+            'pending_character' => $pending?->only('id', 'slot'),
             'characters' => $characters,
         ]);
     }

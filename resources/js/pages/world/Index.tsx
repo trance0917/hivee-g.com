@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useSceneBgm } from '@/audio/useSceneBgm';
 import CharacterCreationModal from '@/pages/world/components/panels/CharacterCreationModal';
-import { useUser } from '@/stores/useInitialDataStore';
+import { useCharacters, usePendingCharacter, useUser } from '@/stores/useInitialDataStore';
 import VillageSelectionPanel from './components/panels/VillageSelectionPanel';
 import WorldMap from '@/pages/world/components/WorldMap';
 import WorldMapGuide from './components/guides/WorldMapGuide';
@@ -24,7 +24,9 @@ export default function Index() {
     const navigate = useNavigate();
     const user = useUser();
     const [params, setParams] = useSearchParams();
-    const shopOpen = !!user && (params.get('shop') === '1' || params.has('shop_order'));
+    const pendingFairy = usePendingCharacter();
+    const characters = useCharacters();
+    const shopOpen = !!user && !!user.village_id && characters.length > 0 && !pendingFairy && (params.get('shop') === '1' || params.has('shop_order'));
     function toggleShop(open: boolean) {
         setParams(old => {
             const next = new URLSearchParams(old);
@@ -70,7 +72,7 @@ export default function Index() {
                 <div inert={travelOpen} className="world-hud absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10">
                     <WorldMapGuide />
                 </div>
-                {/* /worldに入ったときだけ、未作成ユーザーに最初の妖精を選んでもらう。 */}
+                {/* /worldでは初回入村を優先し、続いて最初の妖精または購入済みの枠を設定する。 */}
                 {needsVillage ? (
                     <VillageSelectionPanel hex={candidateHex} onCancel={() => setCandidateHex(null)} />
                 ) : (

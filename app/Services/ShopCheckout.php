@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 class ShopCheckout
 {
-    public function __construct(private ShopCatalog $catalog) {}
+    public function __construct(private ShopCatalog $catalog, private ShopFairies $fairies) {}
 
     public function balance(int $userId): int
     {
@@ -22,12 +22,12 @@ class ShopCheckout
     {
         return DB::transaction(function () use ($userId, $intent) {
             // 残高が0で仕訳がまだ無い初回でも直列化できる。収穫処理とも所有者ロックの順序を合わせる。
-            User::query()->lockForUpdate()->findOrFail($userId);
+            $user = User::query()->lockForUpdate()->findOrFail($userId);
             $order = ShopOrder::where('user_id', $userId)->where('reference', $intent['reference'])->first();
             if ($order) {
                 abort_unless($order->kind === $intent['kind'] && $order->product_code === $intent['code']
                     && (int) $order->quantity === $intent['quantity']
-                    && ($intent['kind'] !== 'item' || (int) $order->unit_coins === $intent['unit_coins']),
+                    && ($intent['kind'] === 'topup' || (int) $order->unit_coins === $intent['unit_coins']),
                     409, 'この取引番号は別の注文に使用されています。');
 
                 return $order->load('entry');
@@ -46,6 +46,9 @@ class ShopCheckout
                     'amount_jpy' => $pack['amount_jpy'], 'base_coins' => $pack['base_coins'],
                     'bonus_percent' => $pack['bonus_percent'], 'bonus_coins' => $pack['bonus_coins']];
                 $delta = $pack['base_coins'] + $pack['bonus_coins'];
+            } elseif ($intent['kind'] === 'fairy') {
+                $terms = $this->fairies->reserve($user, $intent, $balance);
+                $delta = -$terms['unit_coins'];
             } else {
                 $product = $this->catalog->products()->get($intent['code']);
                 if (! $product || $product['price'] !== $intent['unit_coins']) {

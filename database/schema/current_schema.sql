@@ -61,9 +61,9 @@ CREATE TABLE `characters` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT 'キャラクター内部ID（DB内の関連付け用）',
   `user_id` bigint(20) unsigned NOT NULL COMMENT '所有ユーザーID（users.id）',
   `village_id` bigint(20) unsigned NOT NULL COMMENT '妖精の滞在村ID（villages.id）。ユーザー所属村users.village_idとは別',
-  `slot` tinyint(3) unsigned NOT NULL DEFAULT '1' COMMENT 'キャラクター枠番号（1～3）。枠解放・範囲検証はアプリ側で判定',
-  `name` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '表示キャラクター名（変更可能）',
-  `specialty` tinyint(3) unsigned NOT NULL COMMENT '得意分野：1=狩猟、2=採集',
+  `slot` tinyint(3) unsigned NOT NULL DEFAULT '1' COMMENT '妖精の所有枠番号（1～10）',
+  `name` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '妖精の表示名。購入後の選択待ちはNULL',
+  `specialty` tinyint(3) unsigned DEFAULT NULL COMMENT '得意分野。1=狩猟、2=採集、NULL=購入後の選択待ち',
   `avatar` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'キャラクター画像のパス。NULLなら既定画像',
   `level` int(10) unsigned NOT NULL DEFAULT '1' COMMENT '妖精の現在レベル',
   `exp` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '妖精の累計経験値',
@@ -241,7 +241,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '適用済みのマイグレーション名。拡張子は含まない。',
   `batch` int(11) NOT NULL COMMENT '同じ実行回に適用されたマイグレーションのバッチ番号。',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=71 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
+) ENGINE=InnoDB AUTO_INCREMENT=73 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -310,6 +310,45 @@ CREATE TABLE `sessions` (
   KEY `sessions_last_activity_index` (`last_activity`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='LaravelのDBセッション。認証や一時的な画面状態を保持する。';
 
+CREATE TABLE `shop_coin_entries` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `order_id` bigint(20) unsigned NOT NULL COMMENT '対応する注文',
+  `user_id` bigint(20) unsigned DEFAULT NULL COMMENT '残高の所有者',
+  `delta` bigint(20) NOT NULL COMMENT 'コイン増減。使用時は負',
+  `balance_after` bigint(20) unsigned NOT NULL COMMENT 'この取引が確定した直後の残高',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '記帳日時',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `shop_coin_entries_order_id_unique` (`order_id`),
+  KEY `shop_coin_entries_user_id_id_index` (`user_id`,`id`),
+  CONSTRAINT `shop_coin_entries_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `shop_orders` (`id`),
+  CONSTRAINT `shop_coin_entries_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップ専用コインの確定済み増減。1注文に1仕訳。';
+
+CREATE TABLE `shop_orders` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint(20) unsigned DEFAULT NULL COMMENT '購入者。物理削除後はNULL',
+  `reference` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '同じ購入の再送・復帰に使う取引番号',
+  `kind` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'topup: コイン購入、item: 商品購入',
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'pending, completed, cancelled, failed',
+  `provider` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'mock: 模擬決済、wallet: コイン残高払い',
+  `provider_reference` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '外部決済の取引識別子',
+  `product_code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '購入時のプランまたは品目コード',
+  `product_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '購入時の表示名',
+  `quantity` int(10) unsigned NOT NULL COMMENT '購入数',
+  `unit_coins` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '商品1個のコイン価格',
+  `amount_jpy` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '決済額（円）',
+  `base_coins` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '基本付与コイン',
+  `bonus_percent` tinyint(3) unsigned NOT NULL DEFAULT '0' COMMENT '購入時のボーナス率（％）',
+  `bonus_coins` int(10) unsigned NOT NULL DEFAULT '0' COMMENT 'ボーナス付与コイン',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '注文受付日時',
+  `completed_at` timestamp NULL DEFAULT NULL COMMENT '取引確定日時',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `shop_orders_user_id_reference_unique` (`user_id`,`reference`),
+  UNIQUE KEY `shop_orders_provider_provider_reference_unique` (`provider`,`provider_reference`),
+  KEY `shop_orders_user_id_kind_id_index` (`user_id`,`kind`,`id`),
+  CONSTRAINT `shop_orders_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップの購入依頼と注文時点の明細。退会後も取引記録を保持する。';
+
 CREATE TABLE `telescope_entries` (
   `sequence` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '監視記録の連番。',
   `uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '監視記録のUUID。',
@@ -325,7 +364,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=1927810 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
+) ENGINE=InnoDB AUTO_INCREMENT=2038806 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'タグが付く監視記録のUUID（telescope_entries.uuid）。',

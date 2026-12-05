@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\CharacterSpecialty;
 use App\Http\Controllers\Controller;
+use App\Models\Character;
 use App\Models\User;
 use App\Rules\DisplayName;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,7 @@ class CreateCharacterController extends Controller
         // ブラウザを経由しない送信にも備え、名前と種類をサーバーで検証する。
         // 名前のunique制約は付けず、同名の妖精を許可する。
         $data = $request->validate([
+            'character_id' => ['sometimes', 'required', 'integer', 'min:1'],
             'name' => DisplayName::rules(),
             'specialty' => ['required', Rule::enum(CharacterSpecialty::class)],
         ], DisplayName::messages() + [
@@ -28,6 +30,15 @@ class CreateCharacterController extends Controller
         DB::transaction(function () use ($request, $data): void {
             // 同じユーザーからの連打・別タブでの作成を直列化する。
             $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
+            // 購入時に確保した本人の枠を完成させる。再送されても別の枠や確定済みの名前は変更しない。
+            if (isset($data['character_id'])) {
+                $fairy = Character::where('user_id', $user->id)->findOrFail($data['character_id']);
+                if ($fairy->specialty === null) {
+                    $fairy->update(['name' => $data['name'], 'specialty' => $data['specialty']]);
+                }
+
+                return;
+            }
             // 保存後の通信切断などで再送されても、2体目は作らず既存データを返す。
             if ($user->characters()->exists()) {
                 return;

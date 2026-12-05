@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { coins, type Product, type Kind } from './shopTypes';
+import { coins, type FairyOffer, type Product, type Kind } from './shopTypes';
 
 const categories = { all: 'すべて', equipment: '装備品', consumable: '消耗品', other: 'その他' } as const;
 type Category = keyof typeof categories;
@@ -10,10 +10,14 @@ const filters: Record<Exclude<Category, 'all'>, Record<string, string>> = {
 };
 export function ShopProducts({
     products,
+    fairyOffer,
+    onAddFairy,
     onPick,
     onHistory,
 }: {
     products: Product[];
+    fairyOffer: FairyOffer;
+    onAddFairy: () => void;
     onPick: (p: Product) => void;
     onHistory: (kind: Kind) => void;
 }) {
@@ -24,19 +28,24 @@ export function ShopProducts({
     );
     return (
         <>
-            <div role="group" aria-label="商品カテゴリ" className="shop-filters">
-                {Object.entries(categories).map(([key, name]) => (
-                    <button
-                        key={key}
-                        aria-pressed={category === key}
-                        onClick={() => {
-                            setCategory(key as Category);
-                            setSub('all');
-                        }}
-                    >
-                        {name}
-                    </button>
-                ))}
+            <div className="shop-category-row">
+                <div role="group" aria-label="商品カテゴリ" className="shop-filters">
+                    {Object.entries(categories).map(([key, name]) => (
+                        <button
+                            key={key}
+                            aria-pressed={category === key}
+                            onClick={() => {
+                                setCategory(key as Category);
+                                setSub('all');
+                            }}
+                        >
+                            {name}
+                        </button>
+                    ))}
+                </div>
+                <button className="shop-add-fairy" disabled={fairyOffer.price === null} onClick={onAddFairy}>
+                    妖精の追加 <small>{fairyOffer.price === null ? fairyOffer.reason : coins(fairyOffer.price)}</small>
+                </button>
             </div>
             {category !== 'all' && (
                 <div className="shop-sub">

@@ -132,7 +132,8 @@ class User extends Authenticatable
     /** 妖精はユーザーが保有する複数の採集要員。 */
     public function characters(): HasMany
     {
-        return $this->hasMany(Character::class);
+        // 移動や収穫を指示できるのは、お迎えが完了した妖精だけ。
+        return $this->hasMany(Character::class)->whereNotNull('specialty');
     }
 
     /** 倉庫にある品目と個数。妖精の装備枠に移した品は含まない。 */

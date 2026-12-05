@@ -87,13 +87,14 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 | ゲスト | 地図。入村と妖精作成の案内は表示しない |
 | ログイン済み・所属村なし | 妖精の所有数にかかわらず、村選択の案内 → マス選択 → 入村確認 |
 | 所属村あり・妖精0体 | 最初の妖精を選択し、名前を入力するモーダル |
-| 所属村あり・妖精1体以上 | 所属村を中心に通常のワールドを表示 |
+| 所属村あり・購入済みの選択待ち枠あり | 追加した妖精の選択を再開。初期データの `pending_character` が対象のIDと枠番号を示す |
+| 所属村あり・妖精1体以上・選択待ちなし | 所属村を中心に通常のワールドを表示 |
 
 | 認証が必要なAPI | サーバーの処理 |
 |---|---|
 | `GET /api/villages/{hex_id}` | [VillageMembershipController](../app/Http/Controllers/Api/VillageMembershipController.php) が候補の名前・所属する村人数・村のレベルなどを返す。`villages.name` がNULLなら `Village::terrain()`（`villages.terrain_code → terrains.code`）を経由して `terrains.name` を使う。未登録セルは404 |
 | `POST /api/villages/{hex_id}/join` | 認証ユーザーの行をロックし、所属村IDと初回入村日時（`users.village_joined_at`）を同時に保存する。同じ村への再送は日時を保持して成功扱い。別の村に所属済みなら409。導入前の入村日時はNULL |
-| `POST /api/characters` | [CreateCharacterController](../app/Http/Controllers/Api/CreateCharacterController.php) が `name` と `specialty` を検証し、ユーザー行をロックして所有の有無を再確認する。所有済みなら追加せず、未所属のユーザーが新規作成しようとした場合は409 |
+| `POST /api/characters` | [CreateCharacterController](../app/Http/Controllers/Api/CreateCharacterController.php) が名前と系統を検証し、ユーザー行をロックする。IDを省略すると入村済みユーザーの最初の妖精を作成する。`character_id` がある場合は本人の購入済みの枠を確定する。どちらも再送で妖精は増えない |
 
 両方のPOSTは保存後に [InitialDataController](../app/Http/Controllers/Api/InitialDataController.php) を呼ぶ。フロントが応答を `setInitialData` に渡すと、同じ `/world` 上で所属村・所有数の条件が再評価されて次の画面に切り替わる。
 
@@ -166,6 +167,8 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 経路の光点は芯と線を静止させ、外側の光だけが約3.2秒周期でゆっくり膨らんで淡くなる。端末で「動きを減らす」を選んでいる間は静止表示にし、タブが非表示の間はアニメーションを休止する。
 - 移動中は出発村を `characters.village_id` に保ち、目的村・出発時刻・到着予定を保存する。`CharacterArrivals::settle()` は期限到来分の駐屯地を更新して移動情報をクリアする。運用環境ではLaravelスケジューラを起動する（cronで毎分 `php artisan schedule:run`、または `php artisan schedule:work`）。到着タスクは毎秒実行される。初期データ取得・候補取得・出発時にも本人の期限済み移動を確定する。
 - 出発時の最小コスト経路をH3 IDの配列として `characters.travel_path` に保存し、初期データにも含める。GLBは出発・到着の駐屯位置と途中のセル中心を順に結ぶ。表示上の各区間には総所要時間を均等配分し、進行方向に合わせてモデルを回転する。再表示時は出発時刻と到着予定から位置を復元し、到着処理で経路もNULLに戻す。
+- 地図上の狩猟系は `map-hunter-elf.glb`、採集系は `map-gatherer-elf.glb` を使う。各モデルの `idle`（駐屯）と `walk`（歩行）を個体ごとに切り替える。[狩猟系の動作見本](images/map-hunter-motion.webp)・[採集系の動作見本](images/map-gatherer-motion.webp)
+- 歩行中は足元を経路上に保って、その妖精を駐屯時の1.8倍で表示する。到着予定時刻に達した時点で通常サイズに戻り、待機動作に切り替わる。倍率を調整する箇所は `WALKING_SCALE`。[地図の妖精モデル描画](../resources/js/pages/world/map/worldModelLayer.ts)
 - 操作ボタンの表示直径は24〜44 CSS px。タッチ端末は小さい表示でも44 CSS pxのタップ範囲を確保する。地図右上のガイドは直径28 CSS pxの丸に18 CSS pxの「？」を表示し、44 CSS pxの範囲で開ける。
 
 - 現在のH3解像度設定は `8`（`config.ts`）。

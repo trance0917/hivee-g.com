@@ -218,6 +218,32 @@ class CreateCharacterTest extends TestCase
         }
     }
 
+    public function test_paid_fairy_survives_reload_and_only_enters_gameplay_after_its_owner_finishes_selection(): void
+    {
+        $owner = User::create(['name' => '春']);
+        $this->actingAs($owner)->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $this->postJson('/api/characters', ['name' => '若葉', 'specialty' => 1])->assertOk();
+        $this->createHarvestPreviewTables();
+        (require database_path('migrations/2026_12_05_020000_create_shop_transactions.php'))->up();
+        (require database_path('migrations/2026_12_05_030000_allow_pending_fairy_selection.php'))->up();
+        config(['shop.mock_payments' => true]);
+        $this->postJson('/api/shop/orders', ['reference' => (string) \Illuminate\Support\Str::uuid(), 'kind' => 'topup', 'code' => '1000', 'quantity' => 1])->assertOk();
+        $purchase = ['reference' => (string) \Illuminate\Support\Str::uuid(), 'kind' => 'fairy', 'code' => 'fairy-slot-2', 'quantity' => 1, 'unit_coins' => 600];
+        $id = $this->postJson('/api/shop/orders', $purchase)->assertOk()->assertJsonPath('pending_character.slot', 2)->json('pending_character.id');
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('pending_character.id', $id)->assertJsonCount(1, 'characters');
+        $this->getJson('/api/villages/882e60eaa1fffff')->assertOk()->assertJsonPath('stationed_characters_count', 1);
+        $this->getJson("/api/characters/$id/harvest")->assertNotFound();
+        $setup = ['character_id' => $id, 'name' => '小春', 'specialty' => 2];
+        $this->postJson('/api/characters', array_replace($setup, ['name' => '123']))->assertUnprocessable();
+        $this->actingAs(User::create(['name' => '秋']))->postJson('/api/characters', $setup)->assertNotFound();
+        $this->actingAs($owner)->postJson('/api/characters', $setup)->assertOk()->assertJsonPath('pending_character', null)
+            ->assertJsonPath('characters.1.name', '小春')->assertJsonPath('characters.1.id', $id)->assertJsonPath('characters.1.village_id', 8);
+        $this->postJson('/api/characters', array_replace($setup, ['name' => '変更']))->assertOk()->assertJsonPath('characters.1.name', '小春');
+        $this->postJson('/api/shop/orders', $purchase)->assertOk()->assertJsonPath('pending_character', null);
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('pending_character', null)->assertJsonCount(2, 'characters');
+        $this->assertDatabaseCount('shop_coin_entries', 2);
+    }
+
     public function test_village_harvest_preview_lists_only_its_terrain_in_rarity_then_specialty_order(): void
     {
         $this->createHarvestPreviewTables();

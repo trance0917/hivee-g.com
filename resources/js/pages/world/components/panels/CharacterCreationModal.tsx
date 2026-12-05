@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { useInitialDataStore } from '@/stores/useInitialDataStore';
+import { useInitialDataStore, usePendingCharacter } from '@/stores/useInitialDataStore';
 import { displayNameError } from '@/validation/displayName';
 import './CharacterCreationModal.css';
 
@@ -13,14 +13,14 @@ const choices = [
 export default function CharacterCreationModal() {
     const user = useInitialDataStore((state) => state.user);
     const characters = useInitialDataStore((state) => state.characters);
-    // /worldで表示され、ログイン済み・所有0体のときだけフォームを作る。
-    // 作成成功後にcharactersが更新されると、ここが再描画されモーダルも閉じる。
-    if (!user || characters.length > 0) return null;
-    // ユーザーが切り替わった場合は、前の入力内容を破棄する。
-    return <CreationForm key={user.id} />;
+    const pending = usePendingCharacter();
+    // 初回と有料枠でフォームを共用する。再読み込み時もDBの選択待ち状態から復帰する。
+    if (!user || (characters.length > 0 && !pending)) return null;
+    // ユーザーや対象の枠が切り替わった場合は、前の入力内容を破棄する。
+    return <CreationForm key={user.id + '-' + (pending?.id ?? 'first')} characterId={pending?.id} />;
 }
 
-function CreationForm() {
+function CreationForm({ characterId }: { characterId?: number }) {
     const dialog = useRef<HTMLDialogElement>(null);
     // refは即座に更新されるため、busyが画面に反映される前の連打も防げる。
     const submitting = useRef(false);
@@ -54,7 +54,7 @@ function CreationForm() {
         setBusy(true);
         setError('');
         try {
-            const { data } = await axios.post('/api/characters', { specialty, name: trimmedName });
+            const { data } = await axios.post('/api/characters', { character_id: characterId, specialty, name: trimmedName });
             // POST成功レスポンスは/api/initial-dataと同じ形式。
             // 全ページ共通のストアを更新すると、上の所有数判定も更新される。
             setInitialData(data);
@@ -80,7 +80,7 @@ function CreationForm() {
             <form className="character-scene" onSubmit={submit}>
                 <header className="character-heading">
                     <h2 id="character-title" tabIndex={-1} autoFocus>キャラクターを選択してください</h2>
-                    <p>あなたとともに、この世界を歩む<br />妖精を選び、名前をつけましょう。</p>
+                    <p>{characterId ? 'お迎えありがとうございます' : 'あなたとともに、この世界を歩む'}<br />妖精を選び、名前をつけましょう。</p>
                 </header>
                 {/* 操作は中央の紋章に集約し、同じ選択状態を左右の立ち絵にも反映する。 */}
                 <div className="character-portraits" aria-hidden="true">

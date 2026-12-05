@@ -14,9 +14,10 @@ import { makeTravelTrack, sampleTravelTrack, type TravelTrack } from './characte
 
 const modelUrls: Readonly<Record<number, string | undefined>> = {
     1: '/assets/images/characters/map-hunter-elf.glb',
-    2: '/assets/images/characters/map-gatherer.glb',
+    2: '/assets/images/characters/map-gatherer-elf.glb',
 };
 const MODEL_SIZE_METERS = 300;
+const WALKING_SCALE = 1.8;
 const EAST_OFFSET_METERS = 235;
 const SOUTH_OFFSET_METERS = 205;
 const GROUP_SPREAD_METERS = 400;
@@ -29,10 +30,10 @@ export type MapCharacter = {
     specialty: number;
     trip: { path: string[]; start: number; end: number } | null;
 };
-type Placement = { model: Group; transform: Matrix4; track: TravelTrack | null; motion: ReturnType<typeof createHunterMotion> };
+type Placement = { model: Group; transform: Matrix4; track: TravelTrack | null; motion: ReturnType<typeof createCharacterMotion> };
 
 /** 地図座標と向きは経路側で管理し、関節だけを個体ごとのミキサーで動かす。 */
-function createHunterMotion(model: Group) {
+function createCharacterMotion(model: Group) {
     const idle = model.animations.find(clip => clip.name === 'idle');
     const walk = model.animations.find(clip => clip.name === 'walk');
     if (!idle || !walk) return null;
@@ -171,7 +172,7 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
             const model = clone(source);
             model.visible = false;
             scene.add(model);
-            placements.push({ model, transform, track, motion: createHunterMotion(model) });
+            placements.push({ model, transform, track, motion: createCharacterMotion(model) });
         }
         map.triggerRepaint();
     }
@@ -183,8 +184,8 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
             const response = await fetch(url, { signal: controller.signal });
             if (!response.ok) throw new Error(`GLBの読み込みに失敗しました (${response.status})`);
             const { scene: source, animations } = await loader.parseAsync(await response.arrayBuffer(), '');
-            // 新しい狩猟モデルだけが待機・歩行の切り替え対象。
-            if (url === modelUrls[1]) source.animations = animations;
+            // 狩猟・採集モデルの待機・歩行クリップを個体のミキサーに渡す。
+            source.animations = animations;
             if (controller.signal.aborted) {
                 disposeModel(source, true);
                 return;
@@ -251,8 +252,10 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
                 if (track) {
                     const point = sampleTravelTrack(track, now);
                     const cameraX = (map.getCenter().lng + 180) / 360;
+                    // 歩行アニメーションと同じ判定で、足元を基準に妖精だけを拡大する。
+                    const modelMeter = point.meter * (point.moving ? WALKING_SCALE : 1);
                     transform.makeTranslation(point.x + Math.round(cameraX - point.x), point.y, 0)
-                        .scale(scale.set(point.meter, -point.meter, point.meter)).multiply(upright);
+                        .scale(scale.set(modelMeter, -modelMeter, modelMeter)).multiply(upright);
                     if (point.moving) {
                         moving = true;
                         traveling = true;

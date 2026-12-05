@@ -3,43 +3,58 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Character;
 use App\Models\ShopOrder;
 use App\Services\ShopCatalog;
 use App\Services\ShopCheckout;
+use App\Services\ShopFairies;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class ShopController extends Controller
 {
-    public function index(Request $request, ShopCatalog $catalog, ShopCheckout $checkout)
+    public function index(Request $request, ShopCatalog $catalog, ShopCheckout $checkout, ShopFairies $fairies)
     {
         return response()->json(['balance' => $checkout->balance($request->user()->id), 'products' => $catalog->products()->values(),
+            'fairy_offer' => $fairies->offer($request->user()),
             'packs' => $catalog->packs()->values(), 'mock_payments' => (bool) config('shop.mock_payments')]);
     }
 
     public function store(Request $request, ShopCheckout $checkout)
     {
-        $intent = $request->validate(['reference' => ['required', 'uuid'], 'kind' => ['required', Rule::in(['topup', 'item'])],
+        $intent = $request->validate(['reference' => ['required', 'uuid'], 'kind' => ['required', Rule::in(['topup', 'item', 'fairy'])],
             'code' => ['required', 'string', 'max:100'], 'quantity' => ['required', 'integer', 'between:1,2147483647'],
-            'unit_coins' => ['required_if:kind,item', 'integer', 'min:1']]);
+            'unit_coins' => ['required_if:kind,item,fairy', 'integer', 'min:1']]);
         $intent['quantity'] = (int) $intent['quantity'];
         if (isset($intent['unit_coins'])) {
             $intent['unit_coins'] = (int) $intent['unit_coins'];
         }
 
-        return response()->json($checkout->purchase($request->user()->id, $intent));
+        return $this->receipt($checkout->purchase($request->user()->id, $intent));
     }
 
     public function show(Request $request, string $reference)
     {
-        return ShopOrder::with('entry')->where('user_id', $request->user()->id)->where('reference', $reference)->firstOrFail();
+        return $this->receipt(ShopOrder::with('entry')->where('user_id', $request->user()->id)->where('reference', $reference)->firstOrFail());
+    }
+
+    private function receipt(ShopOrder $order)
+    {
+        // 再送・明細からの復帰でも、すでに選択を終えた枠をもう一度開かない。
+        if ($order->kind === 'fairy') {
+            $order->setAttribute('pending_character', Character::where('user_id', $order->user_id)
+                ->whereNull('specialty')->orderBy('slot')->first(['id', 'slot'])?->only('id', 'slot'));
+        }
+
+        return response()->json($order);
     }
 
     public function history(Request $request)
     {
         $params = $request->validate(['kind' => ['required', Rule::in(['topup', 'item'])], 'page' => ['sometimes', 'integer', 'min:1']]);
 
-        return ShopOrder::with('entry')->where('user_id', $request->user()->id)->where('kind', $params['kind'])
+        return ShopOrder::with('entry')->where('user_id', $request->user()->id)
+            ->whereIn('kind', $params['kind'] === 'item' ? ['item', 'fairy'] : ['topup'])
             ->latest('id')->simplePaginate(20);
     }
 }

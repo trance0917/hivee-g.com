@@ -1,4 +1,8 @@
+import type { PendingCharacter } from '@/stores/useInitialDataStore';
+
 export type Kind = 'topup' | 'item';
+type OrderKind = Kind | 'fairy';
+export type FairyOffer = { slot: number; code: string; price: number | null; reason: string | null };
 export type Product = {
     id: number;
     code: string;
@@ -16,11 +20,12 @@ export type Pack = {
     bonus_coins: number;
     bonus_percent: number;
 };
-export type Catalog = { balance: number; products: Product[]; packs: Pack[]; mock_payments: boolean };
-export type Intent = { reference: string; kind: Kind; code: string; quantity: number; unit_coins?: number };
+export type Catalog = { balance: number; products: Product[]; packs: Pack[]; mock_payments: boolean; fairy_offer: FairyOffer };
+export type Intent = { reference: string; kind: OrderKind; code: string; quantity: number; unit_coins?: number };
 export type Order = {
     reference: string;
-    kind: Kind;
+    kind: OrderKind;
+    pending_character?: PendingCharacter | null;
     status: 'pending' | 'completed' | 'failed' | 'cancelled';
     provider: string;
     product_name: string;

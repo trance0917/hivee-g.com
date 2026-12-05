@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PanelFrame from '../panels/PanelFrame';
@@ -20,7 +21,15 @@ import {
 } from './shopTypes';
 import './shop.css';
 
-type Page = 'shop' | 'packs' | 'product' | 'history';
+type Page = 'shop' | 'packs' | 'product' | 'history' | 'fairy';
+
+// POSTの応答と取引番号からの復帰で同じ選択画面を開く。初期ロード時はAPIから同じ枠が届く。
+function resumeFairy(order: Order, userId: number) {
+    const store = useInitialDataStore.getState();
+    if (order.kind !== 'fairy' || !order.pending_character || store.user?.id !== userId) return false;
+    store.setInitialData({ ...store.initData, pending_character: order.pending_character });
+    return true;
+}
 export default function ShopModal({ userId, onClose }: { userId: number; onClose: () => void }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const sending = useRef(false);
@@ -44,6 +53,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
     // 送信前から残っていた注文だけを復元する。進行中のPOSTを先回りしてGETしない。
     const [restored, setRestored] = useState(() => pendingIntent(storageKey)?.reference);
     const reference = ref || restored;
+    const fairyPrice = catalog?.fairy_offer.price ?? null;
 
     useEffect(() => {
         const d = dialog.current;
@@ -77,6 +87,11 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                 .then(({ data }) => {
                     if (!controller.signal.aborted) {
                         setOrder(data);
+                        if (resumeFairy(data, userId)) {
+                            if (data.reference === pendingIntent(storageKey)?.reference) sessionStorage.removeItem(storageKey);
+                            showReceipt(null);
+                            return;
+                        }
                         if (data.reference === pendingIntent(storageKey)?.reference && ref === data.reference)
                             sessionStorage.removeItem(storageKey);
                     }
@@ -130,6 +145,11 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
             // 応答が途切れても同じ取引番号で再開する。価格・残高・配布数はサーバーが検証する。
             sessionStorage.setItem(storageKey, JSON.stringify(intent));
             const { data } = await axios.post<Order>('/api/shop/orders', intent, { loadingScope: scope });
+            if (resumeFairy(data, userId)) {
+                sessionStorage.removeItem(storageKey);
+                showReceipt(null);
+                return;
+            }
             showReceipt(data.reference);
             setOrder(data);
             reload((v) => v + 1);
@@ -162,7 +182,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
             ? '商品購入'
             : page === 'history'
               ? historyTitle(kind)
-              : 'ショップ';
+              : page === 'fairy' ? '妖精の追加' : 'ショップ';
     function close() {
         if (!sending.current) onClose();
     }
@@ -228,6 +248,8 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                 <div hidden={page !== 'shop'}>
                                     <ShopProducts
                                         products={catalog.products}
+                                        fairyOffer={catalog.fairy_offer}
+                                        onAddFairy={() => setPage('fairy')}
                                         onPick={(p) => {
                                             setProduct(p);
                                             setQty(1);
@@ -239,6 +261,22 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                         }}
                                     />
                                 </div>
+                                {page === 'fairy' && fairyPrice !== null && (
+                                    <>
+                                        <p className="my-4">{number(fairyPrice)}コインで妖精を追加します。よろしいですか？</p>
+                                        <div className="shop-actions">
+                                            <button className="shop-link" disabled={busy} onClick={back}>キャンセル</button>
+                                            <button className="world-primary-button" disabled={busy || catalog.balance < fairyPrice}
+                                                onClick={() => purchase({
+                                                    reference: orderReference(), kind: 'fairy', code: catalog.fairy_offer.code,
+                                                    quantity: 1, unit_coins: fairyPrice,
+                                                })}>
+                                                はい
+                                            </button>
+                                        </div>
+                                        {catalog.balance < fairyPrice && <p role="status">コインが足りません。</p>}
+                                    </>
+                                )}
                                 {page === 'packs' && (
                                     <>
                                         <div className="shop-list" aria-label="コインプラン">
