@@ -41,7 +41,8 @@ final class CharacterHarvestTest extends TestCase
             (require glob(database_path("migrations/{$prefix}_*.php"))[0])->up();
         }
         DB::table('item_categories')->insert([['id' => 1, 'code' => 'harvest', 'name' => '収穫物'],
-            ['id' => 2, 'code' => 'consumable', 'name' => '消費品']]);
+            ['id' => 2, 'code' => 'consumable', 'name' => '消費品'],
+            ['id' => 3, 'code' => 'other', 'name' => 'その他']]);
         foreach (glob(database_path('migrations/2026_12_05_01000*_*.php')) as $file) {
             (require $file)->up();
         }

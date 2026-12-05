@@ -2,7 +2,7 @@ import { cellToLatLng } from 'h3-js';
 import { MercatorCoordinate } from 'maplibre-gl';
 import type { CustomLayerInterface, Map as MapLibreMap } from 'maplibre-gl';
 import {
-    Box3, Camera, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, Scene,
+    AnimationMixer, Box3, Camera, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, Scene,
     SkinnedMesh, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -13,7 +13,7 @@ import type { SpiritTree } from './spiritTreeModels';
 import { makeTravelTrack, sampleTravelTrack, type TravelTrack } from './characterTravelTrack';
 
 const modelUrls: Readonly<Record<number, string | undefined>> = {
-    1: '/assets/images/characters/map-hunter.glb',
+    1: '/assets/images/characters/map-hunter-elf.glb',
     2: '/assets/images/characters/map-gatherer.glb',
 };
 const MODEL_SIZE_METERS = 300;
@@ -29,7 +29,32 @@ export type MapCharacter = {
     specialty: number;
     trip: { path: string[]; start: number; end: number } | null;
 };
-type Placement = { model: Group; transform: Matrix4; track: TravelTrack | null };
+type Placement = { model: Group; transform: Matrix4; track: TravelTrack | null; motion: ReturnType<typeof createHunterMotion> };
+
+/** 地図座標と向きは経路側で管理し、関節だけを個体ごとのミキサーで動かす。 */
+function createHunterMotion(model: Group) {
+    const idle = model.animations.find(clip => clip.name === 'idle');
+    const walk = model.animations.find(clip => clip.name === 'walk');
+    if (!idle || !walk) return null;
+    const mixer = new AnimationMixer(model);
+    const actions = [mixer.clipAction(idle), mixer.clipAction(walk)];
+    let active = 0;
+    actions[active].play();
+    return {
+        update(moving: boolean, delta: number) {
+            const next = moving ? 1 : 0;
+            if (next !== active) {
+                actions[next].reset().play().crossFadeFrom(actions[active], 0.16, false);
+                active = next;
+            }
+            mixer.update(delta);
+        },
+        dispose() {
+            mixer.stopAllAction();
+            mixer.uncacheRoot(model);
+        },
+    };
+}
 
 function cellPosition(hex: string, east = 0, south = 0) {
     const [lat, lng] = cellToLatLng(hex);
@@ -105,9 +130,12 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
     let renderer: WebGLRenderer | undefined;
     let characters: MapCharacter[] = [];
     let lastPositions = '';
+    let previousFrame = performance.now();
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
     function clearPlacements(): void {
-        for (const { model } of placements) {
+        for (const { model, motion } of placements) {
+            motion?.dispose();
             scene.remove(model);
             // 個体の骨格だけを解放し、メッシュとテクスチャーはGLB単位で共有する。
             disposeModel(model, false);
@@ -143,7 +171,7 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
             const model = clone(source);
             model.visible = false;
             scene.add(model);
-            placements.push({ model, transform, track });
+            placements.push({ model, transform, track, motion: createHunterMotion(model) });
         }
         map.triggerRepaint();
     }
@@ -154,7 +182,9 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
         try {
             const response = await fetch(url, { signal: controller.signal });
             if (!response.ok) throw new Error(`GLBの読み込みに失敗しました (${response.status})`);
-            const { scene: source } = await loader.parseAsync(await response.arrayBuffer(), '');
+            const { scene: source, animations } = await loader.parseAsync(await response.arrayBuffer(), '');
+            // 新しい狩猟モデルだけが待機・歩行の切り替え対象。
+            if (url === modelUrls[1]) source.animations = animations;
             if (controller.signal.aborted) {
                 disposeModel(source, true);
                 return;
@@ -183,7 +213,9 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
             for (const { specialty } of next) {
                 const url = modelUrls[specialty];
                 if (url) void loadModel(url, (source) => {
-                    charactersByUrl.set(url, fitModelToCell(source));
+                    const fitted = fitModelToCell(source);
+                    fitted.animations = source.animations;
+                    charactersByUrl.set(url, fitted);
                     rebuildPlacements();
                 });
             }
@@ -208,19 +240,27 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
             }
             trees.group.visible = false;
             const now = Date.now();
+            const frame = performance.now();
+            const delta = Math.min((frame - previousFrame) / 1000, 0.12);
+            previousFrame = frame;
             let traveling = false;
-            for (const { model, transform, track } of placements) {
+            let breathing = false;
+            for (const { model, transform, track, motion } of placements) {
                 let heading = facing;
+                let moving = false;
                 if (track) {
                     const point = sampleTravelTrack(track, now);
                     const cameraX = (map.getCenter().lng + 180) / 360;
                     transform.makeTranslation(point.x + Math.round(cameraX - point.x), point.y, 0)
                         .scale(scale.set(point.meter, -point.meter, point.meter)).multiply(upright);
                     if (point.moving) {
+                        moving = true;
                         traveling = true;
                         heading = point.heading;
                     }
                 }
+                motion?.update(moving, delta);
+                breathing ||= motion !== null;
                 // 緯度経度の平行移動を先にカメラ行列へ合成し、GPU上の丸めによる位置ぶれを防ぐ。
                 camera.projectionMatrix.multiplyMatrices(projection, transform);
                 model.rotation.y = heading;
@@ -229,9 +269,17 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
                 model.visible = false;
             }
             if (traveling) map.triggerRepaint();
+            // 駐屯中は呼吸が分かる頻度で描き、地図全体の連続再描画を抑える。
+            else if (breathing && idleTimer === undefined) {
+                idleTimer = setTimeout(() => {
+                    idleTimer = undefined;
+                    map.triggerRepaint();
+                }, 100);
+            }
         },
         onRemove() {
             controller.abort();
+            clearTimeout(idleTimer);
             clearPlacements();
             trees.clearInstances();
             for (const model of assets.values()) disposeModel(model, true);

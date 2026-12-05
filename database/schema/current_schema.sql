@@ -30,6 +30,21 @@ CREATE TABLE `character_equipment` (
   CONSTRAINT `character_equipment_item_id_slot_code_foreign` FOREIGN KEY (`item_id`, `slot_code`) REFERENCES `equipment_definitions` (`item_id`, `slot_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='妖精が装着している現物。1部位につき1個。';
 
+CREATE TABLE `character_harvests` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `character_id` bigint(20) unsigned NOT NULL,
+  `sequence` bigint(20) unsigned NOT NULL,
+  `village_id` bigint(20) unsigned NOT NULL,
+  `bell_code` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `rewards` json NOT NULL COMMENT '確定した品目・個数。再送しても抽選し直さない',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `character_harvests_character_id_sequence_unique` (`character_id`,`sequence`),
+  KEY `character_harvests_village_id_foreign` (`village_id`),
+  CONSTRAINT `character_harvests_character_id_foreign` FOREIGN KEY (`character_id`) REFERENCES `characters` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `character_harvests_village_id_foreign` FOREIGN KEY (`village_id`) REFERENCES `villages` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `character_items` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `character_id` bigint(20) unsigned NOT NULL COMMENT '所有妖精ID',
@@ -66,7 +81,7 @@ CREATE TABLE `characters` (
   CONSTRAINT `characters_destination_village_id_foreign` FOREIGN KEY (`destination_village_id`) REFERENCES `villages` (`id`),
   CONSTRAINT `characters_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `characters_village_id_foreign` FOREIGN KEY (`village_id`) REFERENCES `villages` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザーが所有する妖精。滞在村・得意分野・成長を管理する。';
+) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザーが所有する妖精。滞在村・得意分野・成長を管理する。';
 
 CREATE TABLE `chat_bans` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '茶禁レコードID',
@@ -117,7 +132,7 @@ CREATE TABLE `consumable_effects` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `consumable_effects_item_id_effect_code_unique` (`item_id`,`effect_code`),
   CONSTRAINT `consumable_effects_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消費アイテムを使うと発動する効果。';
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消費アイテムを使うと発動する効果。';
 
 CREATE TABLE `equipment_definitions` (
   `item_id` bigint(20) unsigned NOT NULL COMMENT '装備品の品目ID',
@@ -193,7 +208,7 @@ CREATE TABLE `items` (
   UNIQUE KEY `items_code_unique` (`code`),
   KEY `items_category_id_foreign` (`category_id`),
   CONSTRAINT `items_category_id_foreign` FOREIGN KEY (`category_id`) REFERENCES `item_categories` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=267 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='収穫・装備・消費・課金に共通する品目マスタ。';
+) ENGINE=InnoDB AUTO_INCREMENT=271 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='収穫・装備・消費・課金に共通する品目マスタ。';
 
 CREATE TABLE `job_batches` (
   `id` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'ジョブバッチの識別子。',
@@ -226,7 +241,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '適用済みのマイグレーション名。拡張子は含まない。',
   `batch` int(11) NOT NULL COMMENT '同じ実行回に適用されたマイグレーションのバッチ番号。',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=68 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
+) ENGINE=InnoDB AUTO_INCREMENT=71 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -310,7 +325,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=667253 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
+) ENGINE=InnoDB AUTO_INCREMENT=1927810 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'タグが付く監視記録のUUID（telescope_entries.uuid）。',
@@ -338,7 +353,7 @@ CREATE TABLE `terrain_harvest_items` (
   KEY `terrain_harvest_items_item_id_foreign` (`item_id`),
   CONSTRAINT `terrain_harvest_items_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
   CONSTRAINT `terrain_harvest_items_terrain_code_foreign` FOREIGN KEY (`terrain_code`) REFERENCES `terrains` (`code`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=292 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='地形別の収穫品。1系統・1レアリティにつき1品。';
+) ENGINE=InnoDB AUTO_INCREMENT=267 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='地形別の収穫品。1系統・1レアリティにつき1品。';
 
 CREATE TABLE `terrains` (
   `code` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '地形種別のキー。villages.terrain_codeが参照する。',
@@ -423,7 +438,7 @@ CREATE TABLE `village_neighbors` (
   UNIQUE KEY `village_neighbors_hex_id_neighbor_hex_id_unique` (`hex_id`,`neighbor_hex_id`),
   KEY `village_neighbors_hex_id_index` (`hex_id`),
   KEY `village_neighbors_neighbor_hex_id_index` (`neighbor_hex_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=18693 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='登録済みH3セル間の有向隣接ペア。';
+) ENGINE=InnoDB AUTO_INCREMENT=18609 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='登録済みH3セル間の有向隣接ペア。';
 
 CREATE TABLE `village_special_drop_items` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '限定品の配置ID',

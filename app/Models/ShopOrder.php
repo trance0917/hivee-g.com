@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+/** 注文内容は購入当時の値を保持し、後日の価格・品名の変更から明細を守る。 */
+class ShopOrder extends Model
+{
+    public $timestamps = false;
+
+    protected $hidden = ['id', 'user_id'];
+
+    protected function casts(): array
+    {
+        return ['created_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
+    }
+
+    public function entry(): HasOne
+    {
+        return $this->hasOne(ShopCoinEntry::class, 'order_id');
+    }
+}

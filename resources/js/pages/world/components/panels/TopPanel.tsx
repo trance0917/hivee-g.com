@@ -1,28 +1,31 @@
 import { Link } from 'react-router-dom';
-import { useWorldMapController } from '../../context/WorldMapContext';
 import type { MouseEvent } from 'react';
-import PanelFrame from './PanelFrame';
 type TopPanelProps = {
     onLeaveClick: (e: MouseEvent<HTMLAnchorElement>) => void;
+    onShopClick?: () => void;
 };
 
 /** 左上：マップ操作＋各ウィンドウの表示切替。 */
-export default function TopPanel({ onLeaveClick }: TopPanelProps) {
-    const { ready, zoomIn, zoomOut, resetView } = useWorldMapController();
+export default function TopPanel({ onLeaveClick, onShopClick }: TopPanelProps) {
 
     return (
         <>
-            <ul className="flex justify-center gap-[10px]">
+            <ul className="flex items-center gap-1">
                 <li>
                     <Link to="/" className="flex flex-col items-center" onClick={onLeaveClick}>
-                        <img className="w-[36px]" src="/assets/images/menu/icon-home.png" />
+                        <img className="w-[36px]" src="/assets/images/menu/icon-home.png" alt="ホーム" />
                     </Link>
                 </li>
                 <li>
                     <Link to="/" className="flex flex-col items-center" onClick={onLeaveClick}>
-                        <img className="w-[36px]" src="/assets/images/menu/icon-user.png" />
+                        <img className="w-[36px]" src="/assets/images/menu/icon-user.png" alt="ユーザー" />
                     </Link>
                 </li>
+                {onShopClick && <li><button type="button" sound-effect="click-1" onClick={onShopClick}
+                    className="flex items-center gap-1 rounded border border-[#c9a45a] bg-[#71542d] px-2.5 py-1.5 text-sm hover:bg-[#846530]">
+                    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+                        <path d="M3 10 5 4h14l2 6v2a3 3 0 0 1-4.5 2.5 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 3 12zM5 15v6h14v-6M9 4l-1 6m7-6 1 6"/>
+                    </svg>ショップ</button></li>}
             </ul>
         </>
     );

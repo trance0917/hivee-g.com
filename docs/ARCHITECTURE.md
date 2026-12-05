@@ -122,6 +122,18 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 2026-11-24の [public/index.php](../public/index.php) に、動作確認用の固定遅延（0.5秒）は入っていない。
 
+### ワールドショップ
+
+`/world` のトップパネルからショップを開く。購入依頼は送信前にユーザー別の `sessionStorage` に保存し、応答が途切れた場合も同じ取引番号で照会・再試行する。明細の戻りURLを開く操作は読み取り専用。ショップの通信は共通の `PanelFrame` にローディングを表示する。[ShopModal.tsx](../resources/js/pages/world/components/shop/ShopModal.tsx)
+
+| 担当 | 確認する箇所 |
+|---|---|
+| 商品・プラン | [shop.php](../config/shop.php) で価格・プラン・販売対象を設定し、[ShopCatalog](../app/Services/ShopCatalog.php) が品目マスターと照合する。 |
+| 注文・履歴API | [ShopController](../app/Http/Controllers/Api/ShopController.php) が購入依頼を検証し、ログインユーザー本人の残高・履歴・明細を返す。 |
+| 取引の確定 | [ShopCheckout](../app/Services/ShopCheckout.php) が購入者の行をロックして取引番号を照合し、注文・コイン仕訳・商品購入時の倉庫加算を一括で確定する。 |
+
+価格表、履歴の調査手順、並列テストの実行方法は[ショップ仕様](SHOP.md)を参照。
+
 ## 3. マップ機能の構造
 
 | ファイル | 役割（コードから確認） |

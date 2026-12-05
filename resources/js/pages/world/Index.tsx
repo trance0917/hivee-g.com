@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useSceneBgm } from '@/audio/useSceneBgm';
 import CharacterCreationModal from '@/pages/world/components/panels/CharacterCreationModal';
 import { useUser } from '@/stores/useInitialDataStore';
@@ -11,6 +11,7 @@ import CharacterTravelModal from './components/panels/CharacterTravelModal';
 import type { VillageMenuAnchor } from './map/villageMenuLayout';
 
 import TopPanel from '@/pages/world/components/panels/TopPanel';
+import ShopModal from './components/shop/ShopModal';
 
 
 import BottomPanel from '@/pages/world/components/panels/BottomPanel';
@@ -22,6 +23,16 @@ export default function Index() {
     useSceneBgm('bgm-2');
     const navigate = useNavigate();
     const user = useUser();
+    const [params, setParams] = useSearchParams();
+    const shopOpen = !!user && (params.get('shop') === '1' || params.has('shop_order'));
+    function toggleShop(open: boolean) {
+        setParams(old => {
+            const next = new URLSearchParams(old);
+            if (open) next.set('shop', '1');
+            else { next.delete('shop'); next.delete('shop_order'); }
+            return next;
+        }, { replace: true });
+    }
     const needsVillage = user != null && user.village_id == null;
     // 入村候補はこの画面だけの一時状態。正式な所属はAPIの成功時に反映する。
     const [candidateHex, setCandidateHex] = useState<string | null>(null);
@@ -50,7 +61,7 @@ export default function Index() {
     return (
         <WorldMapProvider>
             <div className="world-screen relative h-screen w-screen overflow-hidden">
-                <WorldMap cellSelectionLocked={travelOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
+                <WorldMap cellSelectionLocked={travelOpen || shopOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
                 {!needsVillage && menuAnchor && (
                     <VillageActionMenu key={menuAnchor.hex} village={menuAnchor} onClose={closeVillageMenu}
                         onMove={() => setTravelHex(menuAnchor.hex)} />
@@ -66,7 +77,7 @@ export default function Index() {
                     <CharacterCreationModal />
                 )}
                 <div inert={travelOpen} className="world-hud pointer-events-none absolute top-[15px] inset-0 z-10">
-                    <div className={`flex justify-center z-[10] transition-all duration-1000 ease-in-out
+                    <div className={`flex justify-start pl-[max(0.85rem,env(safe-area-inset-left))] z-[10] transition-all duration-1000 ease-in-out
                     ${
                         isLeaveToWorld
                             ? "-translate-y-[150px] opacity-0"
@@ -75,21 +86,15 @@ export default function Index() {
                                 : "-translate-y-[150px] opacity-0"
                     }
     `}>
-                        <div className="pointer-events-auto relative rounded-[10px] p-[10px_15px] text-slate-800 shadow-lg backdrop-blur-[4px]
-                            border border-amber-200/80 bg-gradient-to-b from-[rgba(255,254,250,0.9)] to-[rgba(251,248,234,0.8)]
-                            before:pointer-events-none before:absolute before:inset-[2px] before:rounded-[7px] before:border before:border-[rgba(194,159,102,0.3)] before:content-['']">
-                            <TopPanel onLeaveClick={onLeaveClick('/')} />
-
-                            <img className="absolute left-[-5px] top-1/2 -translate-y-1/2 w-[12px] pointer-events-none" src="/assets/images/decoration-side-1.png" alt=""/>
-                            <img className="absolute right-[-5px] top-1/2 -translate-y-1/2 w-[12px] pointer-events-none" src="/assets/images/decoration-side-1.png" alt=""/>
-
-                            <img className="absolute top-[-13px] w-[70px] left-1/2 -translate-x-1/2 pointer-events-none" src="/assets/images/decoration-a-top.png" alt=""/>
+                        <div className="pointer-events-auto rounded-lg border border-[#cba765] bg-gradient-to-b from-[#66563d] to-[#352b21] p-1 text-[#fff2ce] shadow-md">
+                            <TopPanel onLeaveClick={onLeaveClick('/')} onShopClick={user ? () => toggleShop(true) : undefined} />
                         </div>
                     </div>
 
                     {/* 入村中は地図を広く使い、通常のマス情報は入村後に表示する。 */}
                     {!needsVillage && <BottomPanel />}
                 </div>
+                {shopOpen && <ShopModal key={user.id} userId={user.id} onClose={() => toggleShop(false)}/>}
             </div>
         </WorldMapProvider>
     );

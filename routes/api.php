@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\InitialDataController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\CharacterTravelController;
 use App\Http\Controllers\Api\CharacterHarvestController;
+use App\Http\Controllers\Api\ShopController;
 use App\Http\Controllers\Api\VillageController;
 use App\Http\Controllers\Api\VillageMembershipController;
 use App\Http\Controllers\Api\ProfileSetupController;
@@ -16,6 +17,12 @@ Route::get('/initial-data', InitialDataController::class);
 Route::get('/chat/messages', [ChatController::class, 'index']);
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::prefix('shop')->middleware([RequireProfileSetup::class, 'cache.headers:private;no_store'])->group(function () {
+        Route::get('/', [ShopController::class, 'index']);
+        Route::get('/orders', [ShopController::class, 'history']);
+        Route::get('/orders/{reference}', [ShopController::class, 'show'])->whereUuid('reference');
+        Route::post('/orders', [ShopController::class, 'store'])->middleware('throttle:30,1');
+    });
     Route::get('/chat/recipient', [ChatController::class, 'recipient'])
         ->middleware([RequireProfileSetup::class, 'throttle:60,1']);
     Route::get('/chat/send-permission', fn () => response()->noContent(204, ['Cache-Control' => 'private, no-store']))
