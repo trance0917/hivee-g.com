@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::class)->group(function () {
     Route::view('/', 'settings.index')->name('index');
+    Route::view('/spirit-tree-sizes', 'settings.spirit-tree-sizes')->name('spirit-tree-sizes');
     Route::get('/chat-control', [ChatControlController::class, 'index'])->name('chat-control.index');
     Route::put('/chat-control/{user}', [ChatControlController::class, 'update'])->whereNumber('user')->name('chat-control.update');
     Route::delete('/chat-control/{user}', [ChatControlController::class, 'destroy'])->whereNumber('user')->name('chat-control.destroy');

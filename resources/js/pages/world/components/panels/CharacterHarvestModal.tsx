@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import axios from 'axios';
+import { VILLAGE_STOCK_CHANGED } from '../../villageStockEvents';
 import PanelFrame from './PanelFrame';
 
 type Bell = { code: string; name: string; bonus: number; quantity: number };
@@ -52,6 +53,7 @@ export default function CharacterHarvestModal({ id, name, onClose }: { id: numbe
             }, { loadingScope });
             setState(data.state);
             setResult(data.rewards);
+            if (data.rewards.some(item => item.village_bonus)) window.dispatchEvent(new Event(VILLAGE_STOCK_CHANGED));
             setBell(null);
         } catch (cause) {
             const message = axios.isAxiosError(cause) ? cause.response?.data?.message : null;
@@ -108,6 +110,6 @@ export default function CharacterHarvestModal({ id, name, onClose }: { id: numbe
 /** 同じ品目に当たった分を個数でまとめ、村の数量限定品の当選も区別する。 */
 function HarvestRewards({ rewards }: { rewards: Reward[] }) {
     return <ul>{rewards.map(item => <li key={item.code}>
-        {item.name} × {item.quantity}{item.village_bonus && '（村限定分を含む）'}
+        {item.name} × {item.quantity}{item.village_bonus && '（村独自アイテム分を含む）'}
     </li>)}</ul>;
 }

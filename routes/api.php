@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\CharacterHarvestController;
 use App\Http\Controllers\Api\ShopController;
 use App\Http\Controllers\Api\VillageController;
 use App\Http\Controllers\Api\VillageMembershipController;
+use App\Http\Controllers\Api\VillageRosterController;
 use App\Http\Controllers\Api\ProfileSetupController;
 use App\Http\Middleware\RequireProfileSetup;
 use App\Http\Middleware\EnsureChatAllowed;
@@ -31,6 +32,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/profile/setup', [ProfileSetupController::class, 'store'])->middleware('throttle:15,1');
     // 地図上のH3セルを村に解決し、確認後のPOSTだけで所属を登録する。
     Route::get('/villages/{village:hex_id}', [VillageMembershipController::class, 'show']);
+    Route::get('/villages/{village:hex_id}/residents', [VillageRosterController::class, 'residents']);
+    Route::get('/villages/{village:hex_id}/fairies', [VillageRosterController::class, 'fairies']);
     Route::middleware([RequireProfileSetup::class, 'throttle:15,1'])->group(function () {
         Route::post('/villages/{village:hex_id}/join', [VillageMembershipController::class, 'join']);
         Route::post('/characters', \App\Http\Controllers\Api\CreateCharacterController::class);

@@ -8,8 +8,10 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { createVillageCrystals } from './villageCrystals';
 import { createSpiritTreeModels } from './spiritTreeModels';
 import type { SpiritTree } from './spiritTreeModels';
+import { readSpiritTreeGrowth, type SpiritTreeGrowth } from './spiritTreeGrowth';
 import { makeTravelTrack, sampleTravelTrack, type TravelTrack } from './characterTravelTrack';
 
 const modelUrls: Readonly<Record<number, string | undefined>> = {
@@ -107,9 +109,13 @@ function disposeModel(model: Group, sharedAssets: boolean): void {
 }
 
 /** MapLibreと同じWebGLコンテキストを使い、静止モデルは地図の再描画時だけ描く。 */
-export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & {
+export function createWorldModelLayer(map: MapLibreMap, {
+    growth = readSpiritTreeGrowth(), treeMinZoom = TREE_MIN_ZOOM,
+}: { growth?: SpiritTreeGrowth; treeMinZoom?: number } = {}): CustomLayerInterface & {
     setCharacters: (characters: MapCharacter[]) => void;
     setTrees: (trees: SpiritTree[]) => void;
+    setCrystalHexes: (hexes: string[]) => void;
+    pulseTree: (hexId: string) => void;
 } {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const controller = new AbortController();
@@ -126,8 +132,9 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
     light.position.set(-1, 3, 2);
     const faceLight = new DirectionalLight(0xfff9f2, 1.3);
     scene.add(new HemisphereLight(0xfff8ec, 0xa69e92, 2), light, faceLight);
-    const trees = createSpiritTreeModels((url, onLoad) => { void loadModel(url, onLoad); }, () => map.triggerRepaint());
-    scene.add(trees.group);
+    const trees = createSpiritTreeModels((url, onLoad) => { void loadModel(url, onLoad); }, () => map.triggerRepaint(), growth);
+    const crystals = createVillageCrystals(map, trees.origin, (url, ready) => { void loadModel(url, ready); });
+    scene.add(trees.group, crystals.group);
     let renderer: WebGLRenderer | undefined;
     let characters: MapCharacter[] = [];
     let lastPositions = '';
@@ -184,7 +191,7 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
             const response = await fetch(url, { signal: controller.signal });
             if (!response.ok) throw new Error(`GLBの読み込みに失敗しました (${response.status})`);
             const { scene: source, animations } = await loader.parseAsync(await response.arrayBuffer(), '');
-            // 狩猟・採集モデルの待機・歩行クリップを個体のミキサーに渡す。
+                // 妖精の待機・歩行と精霊樹の葉揺れの各クリップを、モデルの描画側に渡す。
             source.animations = animations;
             if (controller.signal.aborted) {
                 disposeModel(source, true);
@@ -206,6 +213,11 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
             renderer.autoClear = false;
         },
         setTrees: trees.setTrees,
+        setCrystalHexes: crystals.setHexes,
+        pulseTree(hexId) {
+            // 精霊樹が見える倍率だけ、クリックした村の金脈または若葉を動かす。
+            if (map.getZoom() >= treeMinZoom) trees.pulseTree(hexId);
+        },
         setCharacters(next) {
             const positions = JSON.stringify(next);
             if (positions === lastPositions) return;
@@ -224,8 +236,10 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
         },
         render(gl, args) {
             if (!renderer) return;
-            const drawTrees = trees.group.children.length > 0 && map.getZoom() >= TREE_MIN_ZOOM;
-            if (!drawTrees && placements.length === 0) return;
+            const drawTrees = trees.group.children.length > 0 && map.getZoom() >= treeMinZoom;
+            const frame = performance.now();
+            const drawCrystals = map.getZoom() >= TREE_MIN_ZOOM && crystals.update(frame);
+            if (!drawTrees && !drawCrystals && placements.length === 0) return;
             projection.fromArray(args.defaultProjectionData.mainMatrix);
             renderer.resetState();
             renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -233,15 +247,17 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
             const facing = -map.getBearing() * Math.PI / 180;
             // 正面の補助光も同じ方角に合わせ、地図を回したときに顔が暗くならないようにする。
             faceLight.position.set(Math.sin(facing), 0.8, Math.cos(facing));
-            if (drawTrees) {
+            const pulsing = drawTrees && trees.updatePulses(frame);
+            if (drawTrees || drawCrystals) {
                 // 精霊樹は地面に固定し、まとめて描画してから個別に向きを変える妖精を描く。
                 camera.projectionMatrix.multiplyMatrices(projection, trees.transform);
-                trees.group.visible = true;
+                trees.group.visible = drawTrees;
+                crystals.group.visible = drawCrystals;
                 renderer.render(scene, camera);
             }
             trees.group.visible = false;
+            crystals.group.visible = false;
             const now = Date.now();
-            const frame = performance.now();
             const delta = Math.min((frame - previousFrame) / 1000, 0.12);
             previousFrame = frame;
             let traveling = false;
@@ -271,13 +287,14 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
                 renderer.render(scene, camera);
                 model.visible = false;
             }
-            if (traveling) map.triggerRepaint();
+            // 金脈や若葉が元に戻ったフレームまで地図を再描画する。
+            if (traveling || pulsing) map.triggerRepaint();
             // 駐屯中は呼吸が分かる頻度で描き、地図全体の連続再描画を抑える。
-            else if (breathing && idleTimer === undefined) {
+            else if ((breathing || (drawCrystals && crystals.animates())) && idleTimer === undefined) {
                 idleTimer = setTimeout(() => {
                     idleTimer = undefined;
                     map.triggerRepaint();
-                }, 100);
+                }, drawCrystals && crystals.animates() ? 33 : 100);
             }
         },
         onRemove() {
@@ -285,6 +302,7 @@ export function createWorldModelLayer(map: MapLibreMap): CustomLayerInterface & 
             clearTimeout(idleTimer);
             clearPlacements();
             trees.clearInstances();
+            crystals.group.clear();
             for (const model of assets.values()) disposeModel(model, true);
             assets.clear();
             charactersByUrl.clear();

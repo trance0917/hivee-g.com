@@ -1,9 +1,10 @@
-import { useId, type PropsWithChildren } from 'react';
+import { useId, type PropsWithChildren, type ReactNode } from 'react';
 import { LoadingSpinner } from '@/components/ApiLoading';
 import { PanelLoadingScope, useApiLoading } from '@/stores/useApiLoading';
 
 type Props = PropsWithChildren<{
     title?: string;
+    heading?: ReactNode;
     titleTooltip?: string;
     onClose?: () => void;
     isCenterDecoration?: boolean;
@@ -12,7 +13,7 @@ type Props = PropsWithChildren<{
 }>;
 
 /** 各パネルでスタイルを統一するための共通枠。配置位置は親コンポーネントで決定。 */
-export default function PanelFrame({ title, titleTooltip, onClose, isCenterDecoration = false, loadingScope, compactSpinner, children }: Props) {
+export default function PanelFrame({ title, heading, titleTooltip, onClose, isCenterDecoration = false, loadingScope, compactSpinner, children }: Props) {
     // 親が通信する場合はそのIDを受け取り、子からの通信にはContextで同じIDを渡す。
     const frameId = useId();
     const scope = loadingScope ?? frameId;
@@ -36,7 +37,7 @@ export default function PanelFrame({ title, titleTooltip, onClose, isCenterDecor
                 <div inert={loading} aria-busy={loading} className={loading ? 'opacity-80' : undefined}>
                     {title && (
                         <header className="mb-[10px] flex items-center justify-between gap-[10px] border-b border-amber-200/70 pb-[8px]">
-                            <h2 className="text-sm font-semibold" title={titleTooltip}>{title}</h2>
+                            <h2 className="text-sm font-semibold" title={titleTooltip}>{heading ?? title}</h2>
                         </header>
                     )}
 

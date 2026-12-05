@@ -8,6 +8,6 @@
     @vite(['resources/css/app.css', 'resources/js/main.tsx'])
 </head>
 <body>
-<div id="app"></div>
+<div id="app" data-model-stages="{{ json_encode($modelStages) }}"></div>
 </body>
 </html>

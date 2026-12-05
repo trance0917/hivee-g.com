@@ -20,6 +20,8 @@ class VillageController extends Controller
         return ($query ?? Village::query())
             ->with(['terrain:code,name,color,can_pass,is_developable']) // 地形名・色と村設定の既定値を取得
             ->select(['id', 'hex_id', 'terrain_code', 'name', 'can_pass', 'is_developable', 'level'])
+            // ワールドの範囲取得では品目の有無だけを返す。明細は村を開いたときに取得する。
+            ->when($query !== null, fn (Builder $villages) => $villages->withExists('availableSpecialDropItems as has_village_items'))
 //            ->where('prefecture_id', 28)
             ->get()
             ->map(function ($village) {
@@ -32,6 +34,7 @@ class VillageController extends Controller
                     'can_pass' => $village->can_pass,
                     'is_developable' => $village->hasSpiritTree(),
                     'level' => $village->level,
+                    ...($village->has_village_items === null ? [] : ['has_village_items' => (bool) $village->has_village_items]),
                 ];
             });
     }

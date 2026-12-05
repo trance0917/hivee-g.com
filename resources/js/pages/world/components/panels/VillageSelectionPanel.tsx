@@ -112,7 +112,7 @@ function VillageConfirmation({ hex, onCancel }: { hex: string; onCancel: () => v
                     <div className="px-6 pb-4">
                         {village && (
                             <dl className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-amber-200/70 bg-white/45 px-4 py-3 text-center">
-                                <div><dt className="text-xs text-stone-600">村人</dt><dd className="font-semibold">{village.residents_count} 人</dd></div>
+                                <div><dt className="text-xs text-stone-600">村人</dt><dd className="font-semibold">{village.residents_count.toLocaleString('ja-JP')} 人</dd></div>
                                 <div><dt className="text-xs text-stone-600">村のレベル</dt><dd className="font-semibold">Lv {village.level}</dd></div>
                             </dl>
                         )}

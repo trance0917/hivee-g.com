@@ -18,3 +18,15 @@
         radial-gradient(ellipse at 5% 85%, rgb(var(--mist-color) / 32%), transparent 55%),
         radial-gradient(ellipse at 92% 8%, rgb(var(--mist-color) / 24%), transparent 48%);
 }
+
+/* レア度は共通枠で示し、星は村独自アイテムの目印として画像に重ねる。 */
+.village-unique-badge {
+    position: absolute;
+    right: 1px;
+    bottom: 1px;
+    pointer-events: none;
+    color: #ffd16f;
+    font: 13px/1 sans-serif;
+    -webkit-text-stroke: 1.5px #795015;
+    paint-order: stroke fill;
+}

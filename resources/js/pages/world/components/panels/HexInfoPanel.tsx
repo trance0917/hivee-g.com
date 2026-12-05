@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { VILLAGE_STOCK_CHANGED } from '../../villageStockEvents';
 import { useEffect, useId, useState } from 'react';
 import { useWorldStore } from '../../stores/useWorldStore';
 import { useWorldUIStore } from '../../stores/useWorldUIStore';
@@ -6,6 +7,7 @@ import PanelFrame from './PanelFrame';
 import VillageHarvestItems, { type HarvestItem } from './VillageHarvestItems';
 import VillageStats from './VillageStats';
 import { useCharacters } from '@/stores/useInitialDataStore';
+import { readSpiritTreeGrowth, treeAtLevel } from '../../map/spiritTreeGrowth';
 
 type VillageDetails = {
     id: number;
@@ -13,27 +15,35 @@ type VillageDetails = {
     residents_count: number;
     stationed_characters_count: number;
     level: number;
+    can_join: boolean;
     harvest_items: HarvestItem[];
 };
 
 type Result = { hex: string; village: VillageDetails } | { hex: string; error: string };
 
 /** 選択した村の情報を取得し、BottomPanel上部の枠に表示する。 */
-export default function HexInfoPanel() {
+export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
     const activeHex = useWorldStore((state) => state.activeHex);
     const isOpen = useWorldUIStore((state) => state.windows.hexInfo);
     const closeWindow = useWorldUIStore((state) => state.closeWindow);
     const loadingScope = useId();
     const [result, setResult] = useState<Result | null>(null);
+    const [stockRevision, setStockRevision] = useState(0);
+    useEffect(() => {
+        if (!isOpen) return;
+        const refresh = () => setStockRevision(value => value + 1);
+        window.addEventListener(VILLAGE_STOCK_CHANGED, refresh);
+        return () => window.removeEventListener(VILLAGE_STOCK_CHANGED, refresh);
+    }, [isOpen]);
     const characters = useCharacters();
     const incoming = characters.filter(character => character.destination_village?.hex_id === activeHex);
     // 到着時は開いている村の駐屯数もサーバーの集計から取り直す。
-    const ownStationedCount = characters.filter(character => character.stay_village?.hex_id === activeHex).length;
+    const ownStationed = characters.filter(character => !character.destination_village && character.stay_village?.hex_id === activeHex)
+        .map(character => character.id).join(',');
 
     useEffect(() => {
         if (!isOpen || !activeHex) return;
         const controller = new AbortController();
-        setResult(null);
         // 連続してセルをクリックしたときは、古い村の応答で上書きしない。
         axios.get<VillageDetails>('/api/villages/' + encodeURIComponent(activeHex), {
             params: { with_harvest_items: true }, signal: controller.signal, loadingScope,
@@ -48,19 +58,28 @@ export default function HexInfoPanel() {
             setResult({ hex: activeHex, error: message });
         });
         return () => controller.abort();
-    }, [isOpen, activeHex, loadingScope, ownStationedCount]);
+    }, [isOpen, activeHex, loadingScope, ownStationed, stockRevision]);
 
     if (!isOpen) return null;
     const current = result?.hex === activeHex ? result : null;
     const village = current && 'village' in current ? current.village : null;
+    const tree = village?.can_join ? treeAtLevel(readSpiritTreeGrowth(), village.level) : undefined;
+    const title = village?.name || '村の情報';
 
     return (
-        <div className="mb-6 w-96 max-w-full">
-            <PanelFrame title={village?.name || '村の情報'} titleTooltip={village ? '村ID: ' + village.id : undefined}
+        <div className={`mb-6 w-96 max-w-full [&_header]:mb-1 [&_header]:pb-1 [&_section>div[aria-busy]]:overflow-y-auto
+            ${expanded ? '[&_section>div[aria-busy]]:max-h-[18dvh]' : '[&_section>div[aria-busy]]:max-h-[min(65dvh,calc(100dvh-240px))]'}`}>
+            <PanelFrame title={title} titleTooltip={village ? '村ID: ' + village.id : undefined}
+                heading={village && <span className="flex items-center gap-2 px-1 pr-7">
+                    {tree?.modelStage && <img src={`/assets/images/trees/stage-${tree.modelStage}.webp`}
+                        alt={tree.modelName} className="h-[72px] w-[94px] shrink-0 rounded object-contain mix-blend-multiply" />}
+                    <span className="break-all">{title}{village.can_join && <span className="block text-xs text-green-800">Lv. {village.level}</span>}</span>
+                </span>}
                 loadingScope={loadingScope} compactSpinner onClose={() => closeWindow('hexInfo')}>
-                {village ? (
+                {village && activeHex ? (
                     <div className="px-2 pb-2">
-                        <VillageStats level={village.level} residents={village.residents_count} stationed={village.stationed_characters_count} />
+                        <VillageStats key={activeHex} hex={activeHex} residents={village.residents_count} stationed={village.stationed_characters_count}
+                            ownStationed={ownStationed} />
                         <VillageHarvestItems key={village.id} items={village.harvest_items} />
                     </div>
                 ) : (

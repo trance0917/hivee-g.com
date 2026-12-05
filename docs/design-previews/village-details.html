@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>村の詳細パネル｜Hivee デザイン案</title>
+<style>
+:root { color-scheme: light; --ink:#37372e; --muted:#746e60; --gold:#cbb486; --line:#dfd5bd; --green:#355b49; --purple:#785775 }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif; background:radial-gradient(ellipse at 5% 0%,#e6eee2,transparent 54%),linear-gradient(120deg,#eff1e8,#f5efe0 78%); min-height:100dvh }
+button,select { font:inherit; color:inherit }
+button { cursor:pointer }
+button:focus-visible,select:focus-visible { outline:3px solid #887044; outline-offset:2px }
+button,select { -webkit-tap-highlight-color:transparent }
+[hidden] { display:none !important }
+.sheet { max-width:1392px; margin:auto; padding:42px clamp(18px,3.5vw,56px) 52px }
+.bar { display:flex; align-items:center; justify-content:space-between; gap:24px; border-bottom:1px solid #bcb9a4; padding-bottom:23px; margin-bottom:25px }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:clamp(24px,3vw,36px); font-weight:600; letter-spacing:.1em }
+.demo-control { display:flex; align-items:center; gap:10px; font:13px/1.45 system-ui,sans-serif; color:#575c50 }
+select { min-height:40px; background:#fbfaf2; border:1px solid #bfbca3; border-radius:5px; padding:4px 12px; cursor:pointer }
+.gallery { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(15px,2vw,30px); align-items:start }
+.state-name { margin:0 0 14px 5px; font:600 13px/1.5 system-ui,sans-serif; color:#535d4d; letter-spacing:.08em }
+.panel { position:relative; isolation:isolate; padding:11px; max-width:400px; background:linear-gradient(140deg,#fffdfa,#fcf8ed 70%,#faf7eb); border:1px solid #bfa779; border-radius:11px; box-shadow:inset 0 0 0 3px #fffdf5,inset 0 0 0 4px #e8d7ae,0 9px 22px #5a523317 }
+.panel::before,.panel::after { content:""; position:absolute; width:37px; height:43px; pointer-events:none; z-index:2; background: center / contain no-repeat }
+.panel::before { top:-9px; left:-9px; background-image:url('../../public/assets/images/decoration-a-corner-tl.png') }
+.panel::after { bottom:-8px; right:-8px; background-image:url('../../public/assets/images/decoration-a-corner-br.png') }
+.panel-head { display:flex; align-items:center; gap:12px; padding:0 0 6px; margin-bottom:6px; border-bottom:1px solid var(--line) }
+.panel-head h2 { font-size:21px; letter-spacing:.09em }
+.close { display:grid; place-items:center; flex:none; align-self:flex-start; margin-left:auto; width:36px; height:36px; background:none; border:0; border-radius:4px; color:#756c5e; font:23px/1 system-ui,sans-serif }
+.close:hover,.close:focus-visible { background:#eee6d5 }
+.tree-image { width:94px; height:72px; flex:none; object-fit:contain; mix-blend-mode:multiply; mask-image:radial-gradient(ellipse 72% 70% at center,#000 63%,transparent 100%) }
+.small-label,.date,.date-heading,.count small { font-family:system-ui,sans-serif }
+.levels { display:block; margin-top:3px; font-size:16px; color:var(--green); font-variant-numeric:tabular-nums }
+.roster-buttons { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:0 0 6px }
+.roster-button { display:grid; grid-template-columns:24px 1fr 11px; grid-template-rows:auto auto; align-content:center; align-items:center; gap:0 6px; text-align:left; min-height:48px; padding:3px 7px; border:1px solid #d8ccaf; border-radius:6px; background:#fffdf6; transition:background-color .14s,border-color .14s }
+.roster-button.fairies { border-color:#d7cdd4 }
+.roster-button:hover,.roster-button:focus-visible { background:#f5ebd6; border-color:#b39965 }
+.roster-button.fairies:hover,.roster-button.fairies:focus-visible { background:#f2e9f3; border-color:#ab8faa }
+.roster-button[aria-expanded=true] { background:#efe3c8; border-color:#b39965 }
+.roster-button.fairies[aria-expanded=true] { background:#ece1ee; border-color:#ad91aa }
+.roster-button svg { grid-row:1/3; width:25px; height:25px; color:#966b3f }
+.roster-button.fairies svg { color:var(--purple) }
+.small-label { font-size:11px; white-space:nowrap; color:var(--muted) }
+.count { font-size:20px; line-height:1.18 }
+.count small { margin-left:3px; font-size:11px; font-weight:normal }
+.chevron { grid-column:3;grid-row:1/3; width:7px; height:7px; border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg); color:#847966 }
+[aria-expanded=true] .chevron { transform:rotate(225deg) }
+.roster { margin:0 0 6px; padding:4px 2px 0; border-top:1px solid var(--line) }
+.roster-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:1px 0 4px }
+.roster h3,.harvest h3 { font-size:14px; font-weight:600; letter-spacing:.08em }
+.date-heading { color:var(--muted); font-size:11px; padding-right:2px }
+.rows { list-style:none; padding:0; margin:0; max-height:158px; overflow-y:auto }
+.rows li { display:flex; align-items:center; gap:8px; min-height:44px; padding:3px 2px; border-top:1px solid #e9e2d4 }
+.avatar,.emblem { flex:none; width:33px; height:33px; border-radius:50%; display:grid; place-items:center; overflow:hidden }
+.avatar { background:#e2e8d8; color:#536751; border:1px solid #c9ccb7; font-weight:bold }
+.avatar img { width:100%; height:100%; object-fit:cover }
+.avatar .portrait { object-position:50% 12%; transform:scale(1.75); transform-origin:50% 15% }
+.emblem { border-radius:7px; background:#f0ecdb; padding:4px }
+.emblem.hunter { background:#f4e6d9 }
+.emblem img { object-fit:contain; width:100%; height:100% }
+.entry-name { font-size:15px; font-weight:600; overflow-wrap:anywhere }
+.entry-detail { font-size:12px; line-height:1.4; color:var(--muted); font-family:system-ui,sans-serif; overflow-wrap:anywhere }
+.date,.level { margin-left:auto; flex:none; font-variant-numeric:tabular-nums }
+.date { font-size:11px; color:var(--muted) }
+.level { font-size:14px; color:var(--green) }
+.harvest { border-top:1px solid var(--line); padding:7px 2px 3px }
+.items { display:flex; gap:4px; flex-wrap:wrap; margin-top:7px }
+.item { width:40px; height:40px; padding:2px; border-radius:5px; border:1px solid var(--edge,#c9c3b5); background:var(--bg,#faf8f0); box-shadow:inset 0 0 6px var(--edge,#c9c3b5) }
+.item img { width:100%; height:100%; object-fit:contain }
+.item:hover,.item[aria-expanded=true] { outline:1px solid #8b754a }
+.item-name { font:12px/1.5 system-ui,sans-serif; color:#5c5040; margin:7px 0 0 }
+.reopen { padding:11px 16px; background:#fff9eb; border:1px solid var(--gold); border-radius:5px }
+@media(max-width:1040px) { .gallery {grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))} }
+@media(max-width:600px) { .sheet {padding:21px 14px 32px} .bar {align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:18px;padding-bottom:14px} .gallery {grid-template-columns:1fr} .example:not(:first-child) {display:none} .panel {margin:auto} .state-name {display:none} }
+@media(prefers-reduced-motion:reduce) { * { transition:none !important } }
+</style>
+</head>
+<body>
+<main class="sheet">
+  <header class="bar"><h1>村の詳細パネル</h1><label class="demo-control">表示見本
+    <select id="stage"><option value="0">3つを見比べる</option><option value="1">Lv. 1</option><option value="2">Lv. 3</option><option value="3">Lv. 6</option></select>
+  </label></header>
+  <div class="gallery" id="gallery"></div>
+</main>
+<!-- 村詳細で使っている村人・妖精の図柄。表示の試作のため名簿と日時は架空。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="residents-icon" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="#efdfc6"><circle cx="10" cy="8" r="3.2"/><path d="M3.5 20v-2a6.5 6.5 0 0 1 13 0v2Z"/><path fill="none" d="M16.5 5.5a2.8 2.8 0 0 1 0 5.5m1 2a5 5 0 0 1 3.5 4.8V20h-2"/></g></symbol>
+  <symbol id="fairies-icon" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="#eadfec"><path d="M10 13C5 13 2 9 2 4c4 .8 7.2 3.6 8.5 7.2m3 0C15 7.6 18 4.8 22 4c0 5-3 9-8 9M9 14c-3 .2-5.4 2.2-5.7 5 2.8.2 5.1-1.1 6.5-3m4.4 0c1.4 1.9 3.7 3.2 6.5 3-.3-2.8-2.7-4.8-5.7-5"/><circle cx="12" cy="7" r="2"/><path d="m12 10-2.2 7h4.4Zm0 7v4"/></g></symbol>
+</svg>
+<script>
+const assets = '../../public/assets/images/';
+const stages = [null, {name:'種',level:1}, {name:'発芽',level:3}, {name:'双葉',level:6}];
+const residents = [
+  {name:'こはる', avatar:'characters/select-gatherer.png', portrait:true, joined:'2026-11-12'},
+  {name:'麦の音', avatar:'items/harvest/stargrain_ear.webp', joined:'2026-11-22'},
+  {name:'翠', avatar:null, joined:'2026-12-03'}
+];
+const fairies = [
+  {name:'ひなた', species:'gatherer', level:12, homeVillage:'若葉村', distance:3, since:'2026-11-18T08:30'},
+  {name:'こがね', species:'hunter', level:8, homeVillage:'朝霧村', distance:6, since:'2026-11-29T17:10'},
+  {name:'つゆ', species:'gatherer', level:5, homeVillage:'稲穂の村', distance:0, since:'2026-12-03T10:15'}
+];
+const harvest = [
+  ['rice_grasshopper','イナゴ'],['rice','米'],['pond_loach','ドジョウ'],['tamba_black_soybean','丹波黒大豆'],
+  ['giant_water_bug','タガメ'],['white_strawberry','白いちご'],['stargrain_ear','星粒稲の黄金穂']
+];
+const frames = [['#c9c3b5','#faf8f0'],['#85b4c6','#eff6f7'],['#ad96c6','#f3eef8'],['#c7a053','#fff4d9']];
+const numberFormat = new Intl.NumberFormat('ja-JP');
+function rosterButton(key,label,count,unit,id) {
+  return `<button type="button" class="roster-button ${key}" data-roster="${key}" aria-expanded="false" aria-controls="roster-${id}">
+    <svg aria-hidden="true"><use href="#${key}-icon"/></svg><span class="small-label">${label}</span>
+    <strong class="count">${numberFormat.format(count)}<small>${unit}</small></strong><i aria-hidden="true" class="chevron"></i></button>`;
+}
+function setRoster(example,key) {
+  for (const button of example.querySelectorAll('[data-roster]')) button.setAttribute('aria-expanded',String(button.dataset.roster===key));
+  const roster=example.querySelector('.roster');
+  roster.hidden=!key;
+  if (!key) return;
+  const people=key==='residents';
+  roster.querySelector('h3').textContent=people?'村人':'駐屯中の妖精';
+  roster.querySelector('.date-heading').hidden=!people;
+  const rows=people ? [...residents].sort((a,b)=>a.joined.localeCompare(b.joined)).map(r=>
+    `<li><span class="avatar">${r.avatar?`<img class="${r.portrait?'portrait':''}" src="${assets+r.avatar}" alt="">`:r.name[0]}</span><span class="entry-name">${r.name}</span>
+    <time class="date" datetime="${r.joined}">${r.joined.replaceAll('-','/')}</time></li>`)
+    : [...fairies].sort((a,b)=>a.since.localeCompare(b.since)).map(f=>
+    `<li><span class="emblem ${f.species}"><img src="${assets}characters/emblem-${f.species}.png" alt="${f.species==='hunter'?'狩猟系':'採集系'}"></span>
+    <div><div class="entry-name">${f.name}</div><div class="entry-detail">${f.homeVillage}${f.distance > 0 ? `（${numberFormat.format(f.distance)}マス先）` : ''}</div></div>
+    <strong class="level">Lv. ${f.level}</strong></li>`);
+  roster.querySelector('.rows').innerHTML=rows.join('');
+}
+function showTree(example,stage) {
+  const tree=stages[stage];
+  example.querySelector('.levels').textContent='Lv. '+tree.level;
+  const image=example.querySelector('.tree-image');
+  image.alt='精霊樹の姿：'+tree.name;
+  image.src='../images/spirit-tree-stage-'+stage+'.webp';
+}
+for (const [index,[label,start]] of [['村の概要',null],['村人を開いた状態','residents'],['妖精を開いた状態','fairies']].entries()) {
+  const example=document.createElement('section');
+  example.className='example';
+  const icons=harvest.map(([code,name],i)=>{
+    const [edge,bg]=frames[Math.floor(i/2)];
+    return `<button type="button" class="item" style="--edge:${edge};--bg:${bg}" aria-label="${name}" aria-expanded="false">
+      <img src="${assets}items/harvest/${code}.webp" alt=""></button>`;
+  }).join('');
+  example.innerHTML=`<h2 class="state-name">${label}</h2><article class="panel"><header class="panel-head">
+    <img class="tree-image" alt=""><div><h2 title="村ID: 261">稲穂の村</h2><span class="levels"></span></div>
+    <button type="button" class="close" aria-label="村の詳細を閉じる">×</button></header>
+    <div class="roster-buttons">${rosterButton('residents','村人',residents.length,'人',index)}${rosterButton('fairies','駐屯中の妖精',fairies.length,'体',index)}</div>
+    <section class="roster" id="roster-${index}" hidden><div class="roster-head"><h3></h3><span class="date-heading">入村日</span></div><ul class="rows"></ul></section>
+    <section class="harvest"><h3>収穫できるアイテム</h3><div class="items">${icons}</div><p class="item-name" role="status" hidden></p></section>
+    </article><button type="button" class="reopen" hidden>村の詳細を開く</button>`;
+  document.querySelector('#gallery').append(example);
+  showTree(example,index+1);
+  setRoster(example,start);
+  example.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.roster) setRoster(example,button.getAttribute('aria-expanded')==='true'?null:button.dataset.roster);
+    if (button.matches('.item')) {
+      const open=button.getAttribute('aria-expanded')!=='true';
+      example.querySelectorAll('.item').forEach(item=>item.setAttribute('aria-expanded',String(open&&item===button)));
+      const output=example.querySelector('.item-name');
+      output.hidden=!open;
+      output.textContent=open?button.getAttribute('aria-label'):'';
+    }
+    if (button.matches('.close,.reopen')) {
+      const closed=button.matches('.close');
+      example.querySelector('.panel').hidden=closed;
+      example.querySelector('.reopen').hidden=!closed;
+      example.querySelector(closed?'.reopen':'.close').focus();
+    }
+  });
+}
+document.querySelector('#stage').addEventListener('change',event=>
+  document.querySelectorAll('.example').forEach((example,i)=>showTree(example,Number(event.target.value)||i+1)));
+</script>
+</body>
+</html>

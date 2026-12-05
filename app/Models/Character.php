@@ -29,6 +29,7 @@ class Character extends Model
             'level' => 'integer',
             'specialty' => CharacterSpecialty::class,
             'departed_at' => 'datetime',
+            'stationed_at' => 'datetime',
             'arrives_at' => 'datetime',
             'travel_path' => 'array',
         ];

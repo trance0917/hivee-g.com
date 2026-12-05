@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Village;
+use App\Services\CharacterArrivals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,7 @@ class VillageMembershipController extends Controller
 {
     public function show(Request $request, Village $village): JsonResponse
     {
+        CharacterArrivals::settle(destinationVillageId: $village->id);
         $village->loadCount(['residents', 'stationedCharacters']);
         // 名前のない村だけ、地形マスタから表示名を取得する。
         $details = [

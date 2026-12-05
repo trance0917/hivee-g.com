@@ -10,7 +10,8 @@ const domain = 'local.hivee-g.com';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/main.tsx', 'resources/js/settings/villages.tsx'],
+            input: ['resources/css/app.css', 'resources/js/main.tsx', 'resources/js/settings/villages.tsx',
+                'resources/js/settings/spirit-tree-sizes.ts'],
             refresh: true,
         }),
         react(),

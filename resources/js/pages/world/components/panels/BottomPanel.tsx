@@ -53,7 +53,7 @@ export default function BottomPanel() {
     return (
         <div className="pointer-events-none absolute bottom-[10px] left-[10px] right-[10px] z-20">
             {/* 村情報はチャットの上に表示し、下部パネルを閉じたら一緒に隠す。 */}
-            {isOpen && <HexInfoPanel />}
+            {isOpen && <HexInfoPanel expanded={isExpanded} />}
             <div className="relative">
                 {/* フレームごと隠してもChatPanelはマウントしたままなので、受信・下書き・フィルターを維持する。 */}
                 <div id={panelId} hidden={!isOpen}>

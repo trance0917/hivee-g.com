@@ -44,7 +44,8 @@ export function ShopProducts({
                     ))}
                 </div>
                 <button className="shop-add-fairy" disabled={fairyOffer.price === null} onClick={onAddFairy}>
-                    妖精の追加 <small>{fairyOffer.price === null ? fairyOffer.reason : coins(fairyOffer.price)}</small>
+                    妖精の追加
+                    {fairyOffer.price === null && <small>{fairyOffer.reason}</small>}
                 </button>
             </div>
             {category !== 'all' && (

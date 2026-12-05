@@ -23,14 +23,16 @@ function slotKey(item: HarvestItem) {
 }
 
 function slotLabel(item: HarvestItem) {
-    const group = item.source === 'village' ? '村限定' : item.specialty === null ? '共通' : item.specialty === 1 ? '狩猟' : '採集';
+    const group = item.source === 'village' ? '村独自アイテム' : item.specialty === null ? '共通' : item.specialty === 1 ? '狩猟' : '採集';
     return group + '・' + rarities[item.rarity].label;
 }
 
 function ItemImage({ item }: { item: HarvestItem }) {
     const [missing, setMissing] = useState(false);
     // 未制作の画像でも枠と操作を残す。実画像は品目コードのファイルを配置すれば表示される。
-    if (missing) return <span aria-hidden="true" className="text-base text-stone-500">?</span>;
+    if (missing) return item.source === 'village'
+        ? <img src="/assets/images/items/shared/village-unique.svg" alt="" className="size-full object-contain" />
+        : <span aria-hidden="true" className="text-base text-stone-500">?</span>;
     const src = '/assets/images/items/' + encodeURIComponent(item.category_code) + '/' + encodeURIComponent(item.code) + '.webp';
     return <img src={src} alt="" onError={() => setMissing(true)} className="size-full object-contain" />;
 }
@@ -78,6 +80,7 @@ export default function VillageHarvestItems({ items }: { items: HarvestItem[] })
 
     return (
         <section aria-label="収穫できるアイテム" className="mt-2 border-t border-amber-800/15 pt-2">
+            <h3 className="mb-1 text-sm font-semibold">収穫できるアイテム</h3>
             <div className="relative">
                 {items.length === 0 ? <p className="text-xs text-stone-600">収穫品の登録はありません。</p> :
                 <ul ref={list} onScroll={() => setOpenSlot(null)}
@@ -95,7 +98,7 @@ export default function VillageHarvestItems({ items }: { items: HarvestItem[] })
                                     onKeyDown={event => { if (event.key === 'Escape') setOpenSlot(null); }}
                                     className={`village-item-slot relative grid size-[40px] place-items-center rounded border p-0.5 shadow-sm hover:brightness-105 focus-visible:outline-2 focus-visible:outline-amber-800 aria-expanded:ring-2 aria-expanded:ring-amber-700 ${rarity.frame}`}>
                                     <ItemImage key={item.category_code + '/' + item.code} item={item} />
-                                    {item.source === 'village' && <span aria-hidden="true" className="absolute right-0.5 top-0.5 size-1.5 rotate-45 border border-white bg-amber-800" />}
+                                    {item.source === 'village' && <span aria-hidden="true" className="village-unique-badge">★</span>}
                                 </button>
                             </li>
                         );

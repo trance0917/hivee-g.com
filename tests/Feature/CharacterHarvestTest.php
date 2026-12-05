@@ -31,6 +31,7 @@ final class CharacterHarvestTest extends TestCase
             $t->unsignedInteger('level')->default(1); $t->unsignedInteger('specialty')->default(1);
             $t->unsignedBigInteger('destination_village_id')->nullable(); $t->json('travel_path')->nullable();
             $t->timestamp('departed_at')->nullable(); $t->timestamp('arrives_at')->nullable(); $t->timestamps();
+            $t->dateTime('stationed_at')->nullable();
         });
         Schema::create('terrain_harvest_items', function (Blueprint $t) {
             $t->id(); $t->string('terrain_code'); $t->integer('specialty')->nullable();

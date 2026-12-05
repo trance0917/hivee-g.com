@@ -93,6 +93,7 @@ class CreateCharacterTest extends TestCase
         });
         (require database_path('migrations/2026_12_02_020000_add_travel_to_characters.php'))->up();
         (require database_path('migrations/2026_12_02_030000_add_travel_path_to_characters.php'))->up();
+        (require database_path('migrations/2026_12_05_040000_add_stationed_at_to_characters.php'))->up();
     }
 
     public function test_first_social_login_requires_profile_setup_and_can_resume_before_joining(): void
@@ -232,6 +233,8 @@ class CreateCharacterTest extends TestCase
         $id = $this->postJson('/api/shop/orders', $purchase)->assertOk()->assertJsonPath('pending_character.slot', 2)->json('pending_character.id');
         $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('pending_character.id', $id)->assertJsonCount(1, 'characters');
         $this->getJson('/api/villages/882e60eaa1fffff')->assertOk()->assertJsonPath('stationed_characters_count', 1);
+        $this->getJson('/api/villages/882e60eaa1fffff/fairies')->assertOk()->assertJsonCount(1, 'data');
+        $this->assertNull(Character::findOrFail($id)->stationed_at);
         $this->getJson("/api/characters/$id/harvest")->assertNotFound();
         $setup = ['character_id' => $id, 'name' => '小春', 'specialty' => 2];
         $this->postJson('/api/characters', array_replace($setup, ['name' => '123']))->assertUnprocessable();
@@ -239,6 +242,8 @@ class CreateCharacterTest extends TestCase
         $this->actingAs($owner)->postJson('/api/characters', $setup)->assertOk()->assertJsonPath('pending_character', null)
             ->assertJsonPath('characters.1.name', '小春')->assertJsonPath('characters.1.id', $id)->assertJsonPath('characters.1.village_id', 8);
         $this->postJson('/api/characters', array_replace($setup, ['name' => '変更']))->assertOk()->assertJsonPath('characters.1.name', '小春');
+        $this->assertNotNull(Character::findOrFail($id)->stationed_at);
+        $this->getJson('/api/villages/882e60eaa1fffff/fairies')->assertOk()->assertJsonCount(2, 'data');
         $this->postJson('/api/shop/orders', $purchase)->assertOk()->assertJsonPath('pending_character', null);
         $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('pending_character', null)->assertJsonCount(2, 'characters');
         $this->assertDatabaseCount('shop_coin_entries', 2);
@@ -301,15 +306,43 @@ class CreateCharacterTest extends TestCase
                 'initial_quantity' => 2, 'remaining_quantity' => $remaining,
             ]);
         }
+        DB::table('terrain_harvest_items')->insert(['terrain_code' => 'plain', 'item_id' => $ring, 'specialty' => null, 'rarity' => 'epic']);
         $items = $this->getJson('/api/villages/882e60eaa1fffff?with_harvest_items=true')->assertOk()->json('harvest_items');
-        $this->assertSame(['rice', 'rice', 'ring', 'ring'], array_column($items, 'code'));
-        $this->assertSame(['terrain', 'village', 'village', 'village'], array_column($items, 'source'));
-        $this->assertSame(['normal', 'normal', 'normal', 'rare'], array_column($items, 'rarity'));
+        $this->assertSame(['rice', 'ring', 'rice', 'ring', 'ring'], array_column($items, 'code'));
+        $this->assertSame(['terrain', 'terrain', 'village', 'village', 'village'], array_column($items, 'source'));
+        $this->assertSame(['normal', 'epic', 'normal', 'normal', 'rare'], array_column($items, 'rarity'));
         $this->assertSame('equipment', $items[3]['category_code']);
         $this->assertNull($items[3]['specialty']);
         $this->getJson('/api/villages/882e60eaa3fffff?with_harvest_items=true')->assertOk()
-            ->assertJsonCount(2, 'harvest_items')->assertJsonPath('harvest_items.1.name', '指輪')
-            ->assertJsonPath('harvest_items.1.rarity', 'normal');
+            ->assertJsonCount(3, 'harvest_items')->assertJsonPath('harvest_items.2.name', '指輪')
+            ->assertJsonPath('harvest_items.2.rarity', 'normal');
+
+        $mapUrl = '/api/world/villages?south=34.70&north=34.73&west=135.50&east=135.53';
+        $flags = collect($this->getJson($mapUrl)->assertOk()->json())->pluck('has_village_items', 'hex_id');
+        $this->assertTrue($flags['882e60eaa1fffff']);
+        $this->assertTrue($flags['882e60eaa3fffff']);
+        // レアの在庫はあるが当選率が0。ノーマルを取り尽くすと村9の目印だけ消える。
+        DB::table('village_special_drop_items')->where(['village_id' => 9, 'rarity' => 'normal'])->update(['remaining_quantity' => 0]);
+        $flags = collect($this->getJson($mapUrl)->assertOk()->json())->pluck('has_village_items', 'hex_id');
+        $this->assertFalse($flags['882e60eaa3fffff']);
+        $this->assertTrue($flags['882e60eaa1fffff']);
+    }
+
+    public function test_village_unique_demo_seed_can_be_repeated_without_refilling_stock(): void
+    {
+        $this->createHarvestPreviewTables();
+        (require database_path('migrations/2026_12_01_010000_add_description_to_items.php'))->up();
+        DB::table('item_categories')->insert(['code' => 'other', 'name' => 'その他']);
+        DB::table('villages')->where('id', 8)->update(['hex_id' => '882e6105e1fffff']);
+        DB::table('villages')->where('id', 9)->update(['hex_id' => '882e61053bfffff']);
+        $this->seed(\Database\Seeders\VillageUniqueItemDemoSeeder::class);
+        $stock = DB::table('village_special_drop_items');
+        $this->assertSame(1, (clone $stock)->where('village_id', 8)->count());
+        $this->assertSame(2, (clone $stock)->where('village_id', 9)->count());
+        (clone $stock)->where('rarity', 'rare')->update(['remaining_quantity' => 0]);
+        $this->seed(\Database\Seeders\VillageUniqueItemDemoSeeder::class);
+        $this->assertDatabaseCount('village_special_drop_items', 3);
+        $this->assertDatabaseHas('village_special_drop_items', ['village_id' => 9, 'rarity' => 'rare', 'remaining_quantity' => 0]);
     }
 
     public function test_first_village_selection_uses_terrain_name_and_cannot_transfer_membership(): void
@@ -379,6 +412,7 @@ class CreateCharacterTest extends TestCase
 
     public function test_world_village_list_filters_by_latitude_and_longitude(): void
     {
+        $this->createHarvestPreviewTables();
         $url = '/api/world/villages';
         DB::table('villages')->where('id', 8)->update(['level' => 3]);
 
@@ -401,6 +435,7 @@ class CreateCharacterTest extends TestCase
 
     public function test_world_village_list_accepts_bounds_across_the_date_line(): void
     {
+        $this->createHarvestPreviewTables();
         DB::table('villages')->where('id', 8)->update(['longitude' => 179.5]);
         DB::table('villages')->where('id', 9)->update(['longitude' => -179.5]);
         DB::table('villages')->insert([
@@ -554,6 +589,7 @@ class CreateCharacterTest extends TestCase
         $this->assertSame([], $routes->toDestination(8, [9]));
 
         $owner = User::create(['name' => '旅人']);
+        $owner->forceFill(['village_id' => 8])->save();
         foreach ([8, 10, 9, 11] as $slot => $origin) {
             DB::table('characters')->insert(['user_id' => $owner->id, 'slot' => $slot + 1,
                 'name' => '妖精', 'level' => 5 + $slot, 'specialty' => $slot === 1 ? 2 : 1, 'village_id' => $origin]);
@@ -564,6 +600,8 @@ class CreateCharacterTest extends TestCase
         $this->assertSame([1, 2, 1, 1], array_column($response->json('characters'), 'specialty'));
         $this->assertSame([7, 6, 8, 5], array_column($response->json('characters'), 'level'));
         $response->assertJsonPath('characters.0.unavailable', 'ここに駐屯中');
+        $this->getJson('/api/villages/'.$to.'/fairies')->assertOk()
+            ->assertJsonPath('data.0.home_name', '若葉村')->assertJsonPath('data.0.steps', 3);
 
         $candidate = $response->json('characters.3');
         $this->assertSame($detour, $candidate['path']);
@@ -576,6 +614,73 @@ class CreateCharacterTest extends TestCase
         // 泥地経由も30秒になったら、同じ所要時間のうち短い2マス経路を採用する。
         DB::table('terrains')->where('code', 'mud')->update(['movement_cost' => 2]);
         $this->assertSame(['steps' => 2, 'seconds' => 30, 'path' => [$from, 'test10', $to]], $routes->toDestination(9, [8])[8]);
+    }
+
+    public function test_village_counts_and_rosters_switch_at_arrival_and_preserve_the_scheduled_time(): void
+    {
+        $this->freezeSecond();
+        $home = '/api/villages/882e60eaa1fffff';
+        $away = '/api/villages/882e60eaa3fffff';
+        $this->actingAs(User::create(['name' => '村人']))->postJson($home.'/join')->assertOk();
+        $this->postJson('/api/characters', ['name' => '小春', 'specialty' => 2])->assertOk();
+        $fairy = Character::firstOrFail();
+        $this->assertTrue(now()->equalTo($fairy->stationed_at));
+        $this->getJson($home.'/fairies')->assertOk()->assertJsonPath('data.0.steps', 0);
+        DB::table('village_neighbors')->insert(['hex_id' => '882e60eaa1fffff', 'neighbor_hex_id' => '882e60eaa3fffff']);
+        $this->postJson($away.'/travel/'.$fairy->id, ['origin_id' => 8, 'seconds' => 10])->assertOk();
+        $arrival = $fairy->fresh()->arrives_at;
+        $this->assertNull($fairy->fresh()->stationed_at);
+        foreach ([$home, $away] as $url) {
+            $this->getJson($url)->assertOk()->assertJsonPath('stationed_characters_count', 0);
+            $this->getJson($url.'/fairies')->assertOk()->assertJsonCount(0, 'data');
+        }
+        $this->travel(30)->seconds();
+        $this->getJson($away.'/fairies')->assertOk()->assertJsonPath('data.0.id', $fairy->id)->assertJsonPath('data.0.steps', 1);
+        $this->getJson($away)->assertOk()->assertJsonPath('stationed_characters_count', 1);
+        $this->getJson($home)->assertOk()->assertJsonPath('stationed_characters_count', 0);
+        $this->assertTrue($arrival->equalTo($fairy->fresh()->stationed_at));
+    }
+
+    public function test_rosters_page_in_date_order_with_id_tiebreak_and_unknown_dates_last(): void
+    {
+        $url = '/api/villages/882e60eaa1fffff';
+        $this->getJson($url.'/residents')->assertUnauthorized();
+        $this->getJson($url.'/fairies')->assertUnauthorized();
+        $viewer = User::create(['name' => '閲覧者']);
+        $this->actingAs($viewer);
+        $this->getJson($url.'/residents?cursor=invalid')->assertUnprocessable();
+        $expected = [];
+        foreach ([null, ...array_fill(0, 50, '2026-11-20 12:00:00'), '2026-11-01 10:00:00'] as $i => $date) {
+            $owner = User::create(['name' => '村人'.$i]);
+            $owner->forceFill(['village_id' => 8, 'village_joined_at' => $date, 'avatar' => 'portrait.webp'])->save();
+            $character = Character::forceCreate(['user_id' => $owner->id, 'village_id' => 8, 'name' => '妖精'.$i,
+                'slot' => 1, 'specialty' => 1, 'stationed_at' => $date]);
+            $expected['residents'][] = $owner->id;
+            $expected['fairies'][] = $character->id;
+        }
+        foreach ($expected as $kind => $ids) {
+            $first = $this->getJson($url.'/'.$kind)->assertOk()->assertJsonCount(50, 'data');
+            if ($kind === 'residents') {
+                $first->assertJsonPath('data.0.joined_on', '2026-11-01')->assertJsonMissingPath('data.0.email');
+                $this->assertStringEndsWith('/storage/users/'.$ids[51].'/portrait.webp', $first->json('data.0.avatar_url'));
+            }
+            $second = $this->getJson($url.'/'.$kind.'?cursor='.urlencode($first->json('next_cursor')))
+                ->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('next_cursor', null);
+            $this->assertSame([$ids[51], ...array_slice($ids, 1, 50), $ids[0]],
+                array_column([...$first->json('data'), ...$second->json('data')], 'id'));
+        }
+    }
+
+    public function test_stationed_at_migration_preserves_existing_fairies_without_guessing_arrival_dates(): void
+    {
+        $migration = require database_path('migrations/2026_12_05_040000_add_stationed_at_to_characters.php');
+        $migration->down();
+        $owner = User::create(['name' => '村人']);
+        $id = DB::table('characters')->insertGetId(['user_id' => $owner->id, 'slot' => 1, 'name' => '若葉',
+            'specialty' => 2, 'village_id' => 8, 'created_at' => '2026-11-01 12:00:00']);
+        $migration->up();
+        $this->assertDatabaseHas('characters', ['id' => $id, 'village_id' => 8, 'stationed_at' => null]);
+        $this->actingAs($owner)->getJson('/api/villages/882e60eaa1fffff')->assertJsonPath('stationed_characters_count', 1);
     }
 
     public function test_travel_migration_rolls_back_without_changing_the_stationed_village(): void

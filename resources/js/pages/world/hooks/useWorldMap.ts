@@ -64,6 +64,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         }
         return trees;
     }, [registered, homeHex, homeLevel]);
+    const crystalHexes = useMemo(() => registered.filter(cell => cell.has_village_items).map(cell => cell.hex_id), [registered]);
     const centerRef = useRef(homeCenter);
 
     // 地図を作り直さず、クリック時点の最新の入村状態に従って振り分ける。
@@ -71,6 +72,8 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         // 移動先は小窓を閉じるまで固定する。ドラッグ・ホイール・ピンチはMapLibreに任せる。
         if (cellSelectionLocked) return;
         void playSoundEffect('click-2');
+        // 入村候補の選択と通常の村選択で共通。クリック・タップしたセルの精霊樹を成長段階に応じて動かす。
+        modelLayer.current?.pulseTree(hex);
         if (onVillagePick) {
             onVillagePick(hex);
             return;
@@ -181,9 +184,10 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         if (modelLayer.current) {
             modelLayer.current.setCharacters(stationed);
             modelLayer.current.setTrees(spiritTrees);
+            modelLayer.current.setCrystalHexes(crystalHexes);
             return;
         }
-        if (stationed.length === 0 && spiritTrees.length === 0) return;
+        if (!stationed.length && !spiritTrees.length && !crystalHexes.length) return;
 
         // 3D表示対象があるときだけ読み込む。離脱時やデータ更新後の古い読み込み結果は破棄する。
         let cancelled = false;
@@ -194,10 +198,11 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             modelLayer.current = layer;
             layer.setCharacters(stationed);
             layer.setTrees(spiritTrees);
+            layer.setCrystalHexes(crystalHexes);
         }).catch((error) => {
             if (!cancelled) console.error('[WorldMap] 3Dレイヤーを追加できませんでした', error);
         });
         return () => { cancelled = true; };
-    }, [ready, stationed, spiritTrees]);
+    }, [ready, stationed, spiritTrees, crystalHexes]);
 
 }

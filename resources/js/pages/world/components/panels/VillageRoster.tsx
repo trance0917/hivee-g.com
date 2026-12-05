@@ -1,0 +1,88 @@
+import axios from 'axios';
+import { useContext, useEffect, useState } from 'react';
+import { PanelLoadingScope } from '@/stores/useApiLoading';
+import CharacterName from './CharacterName';
+
+export type RosterKind = 'residents' | 'fairies';
+type Resident = { id: number; name: string; avatar_url: string | null; joined_on: string | null };
+type Fairy = { id: number; name: string; level: number; specialty: 1 | 2; home_name: string | null; steps: number | null };
+type Entry = Resident | Fairy;
+type Page = { data: Entry[]; next_cursor: string | null };
+
+function ResidentRow({ resident }: { resident: Resident }) {
+    const [failed, setFailed] = useState(false);
+    return <>
+        <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#e2e8d8] text-green-950">
+            {resident.avatar_url && !failed
+                ? <img src={resident.avatar_url} loading="lazy" alt="" onError={() => setFailed(true)} className="size-full object-cover" />
+                : Array.from(resident.name)[0]}
+        </span>
+        <strong className="break-all">{resident.name}</strong>
+        <span className="ml-auto shrink-0 text-xs tabular-nums text-stone-600">{resident.joined_on
+            ? <time dateTime={resident.joined_on}>{resident.joined_on.replaceAll('-', '/')}</time> : '—'}</span>
+    </>;
+}
+
+function FairyRow({ fairy }: { fairy: Fairy }) {
+    return <>
+        <div className="min-w-0">
+            <CharacterName name={fairy.name} specialty={fairy.specialty} />
+            <p className="ml-[30px] break-all text-xs text-stone-600">
+                {fairy.home_name ?? '所属村未設定'}{fairy.steps !== null && fairy.steps > 0 && `（${fairy.steps.toLocaleString('ja-JP')}マス先）`}
+            </p>
+        </div>
+        <strong className="ml-auto shrink-0 tabular-nums text-green-900">Lv. {fairy.level}</strong>
+    </>;
+}
+
+/** 一覧を開いた時と「もっと見る」の時だけ通信する。切り替え前の応答は破棄する。 */
+export default function VillageRoster({ hex, kind }: { hex: string; kind: RosterKind }) {
+    const loadingScope = useContext(PanelLoadingScope);
+    const [request, setRequest] = useState<{ cursor: string | null }>({ cursor: null });
+    const [rows, setRows] = useState<Entry[]>([]);
+    const [next, setNext] = useState<string | null>(null);
+    const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+    const residents = kind === 'residents';
+
+    useEffect(() => {
+        const controller = new AbortController();
+        axios.get<Page>(`/api/villages/${encodeURIComponent(hex)}/${kind}`, {
+            params: { cursor: request.cursor }, signal: controller.signal, loadingScope,
+        }).then(({ data }) => {
+            if (controller.signal.aborted) return;
+            setRows(previous => {
+                if (!request.cursor) return data.data;
+                // 再駐屯で並び順が変わった妖精が次ページに現れた場合も、表示は一体につき一行。
+                const page = new Map(previous.map(row => [row.id, row]));
+                for (const row of data.data) page.set(row.id, row);
+                return Array.from(page.values());
+            });
+            setNext(data.next_cursor);
+            setStatus('ready');
+        }).catch(() => { if (!controller.signal.aborted) setStatus('error'); });
+        return () => controller.abort();
+    }, [hex, kind, request, loadingScope]);
+
+    function load(cursor: string | null) {
+        setStatus('loading');
+        setRequest({ cursor });
+    }
+
+    return <section className="my-1 border-y border-amber-800/15 py-1 text-sm">
+        <div className="flex items-center justify-between">
+            <h3 className="font-semibold">{residents ? '村人' : '駐屯中の妖精'}</h3>
+            {residents && <span className="text-xs text-stone-600">入村日</span>}
+        </div>
+        <div className="max-h-40 overflow-y-auto overscroll-contain">
+            <ul className="divide-y divide-stone-200">
+                {rows.map(row => <li key={row.id} className="flex min-h-11 items-center gap-2 py-0.5">
+                    {'joined_on' in row ? <ResidentRow resident={row} /> : <FairyRow fairy={row} />}
+                </li>)}
+            </ul>
+            {status === 'ready' && !rows.length && <p className="py-1 text-stone-600">{residents ? '村人はまだいません。' : '駐屯中の妖精はいません。'}</p>}
+            {status === 'loading' && <p role="status" className="text-xs">読み込み中…</p>}
+            {status === 'error' && <p role="alert">一覧を取得できませんでした。 <button type="button" className="underline" onClick={() => load(request.cursor)}>再試行</button></p>}
+            {status === 'ready' && next && <button type="button" onClick={() => load(next)} className="w-full rounded py-2 hover:bg-amber-100">もっと見る</button>}
+        </div>
+    </section>;
+}

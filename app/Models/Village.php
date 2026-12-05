@@ -81,7 +81,8 @@ class Village extends Model
     /** 妖精の滞在村から駐屯数を数える。 */
     public function stationedCharacters(): HasMany
     {
-        return $this->hasMany(Character::class, 'village_id')->whereNotNull('specialty');
+        // 移動中も村IDは出発元を指す。到着するまではどちらの村にも数えない。
+        return $this->hasMany(Character::class, 'village_id')->whereNotNull('specialty')->whereNull('destination_village_id');
     }
 
     public function specialDropItems(): BelongsToMany
@@ -89,14 +90,23 @@ class Village extends Model
         return $this->belongsToMany(Item::class, 'village_special_drop_items');
     }
 
-    /** この村で今入手可能な限定品だけを、特別ノーマル→特別レア、同じ枠では配置順に返す。 */
+    /** 地図の目印と詳細一覧で、在庫と村ごとの当選率を同じ条件で判定する。 */
+    public function availableSpecialDropItems(): BelongsToMany
+    {
+        return $this->specialDropItems()
+            ->where('remaining_quantity', '>', 0)
+            ->whereExists(function ($rates) {
+                $rates->selectRaw('1')->from('village_special_drop_tables as rates')
+                    ->whereColumn('rates.village_id', 'village_special_drop_items.village_id')
+                    ->whereRaw("CASE village_special_drop_items.rarity WHEN 'normal' THEN rates.normal_rate_bps WHEN 'rare' THEN rates.rare_rate_bps ELSE 0 END > 0");
+            });
+    }
+
+    /** 入手可能な村独自アイテムを、ノーマル→レア、同じ枠では配置順に返す。 */
     public function specialDropItemPreviews(): \Illuminate\Support\Collection
     {
-        return $this->specialDropItems()->toBase()
-            ->join('village_special_drop_tables as rates', 'rates.village_id', '=', 'village_special_drop_items.village_id')
+        return $this->availableSpecialDropItems()->toBase()
             ->join('item_categories', 'item_categories.id', '=', 'items.category_id')
-            ->where('remaining_quantity', '>', 0)
-            ->whereRaw("CASE rarity WHEN 'normal' THEN rates.normal_rate_bps WHEN 'rare' THEN rates.rare_rate_bps ELSE 0 END > 0")
             ->orderBy('rarity')
             ->orderBy('village_special_drop_items.id')
             ->select(['items.code', 'items.name', 'item_categories.code as category_code', 'rarity'])

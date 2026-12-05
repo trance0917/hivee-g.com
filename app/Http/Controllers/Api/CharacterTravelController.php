@@ -65,6 +65,7 @@ class CharacterTravelController extends Controller
             abort_if(isset($quote['path']) && $quote['path'] !== $route['path'], 409, '移動経路が変わりました。選び直してください。');
             $departure = now()->startOfSecond();
             $traveler->destination_village_id = $village->id;
+            $traveler->stationed_at = null;
             $traveler->travel_path = $route['path'];
             $traveler->departed_at = $departure;
             $traveler->arrives_at = $departure->copy()->addSeconds($route['seconds']);

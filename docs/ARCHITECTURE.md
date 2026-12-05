@@ -46,6 +46,10 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 #### 管理用の設定画面
 
+設定トップから `/settings/spirit-tree-sizes` を開くと、大阪市内のH3セルで精霊樹のサイズを比較できる。ワールドと比較ページは同じ成長表からモデルと寸法を選び、同じ3Dレイヤーで描画する。表示サイズの調整は成長表の `sizes` にあるメートル値を編集する。比較ページ固有の処理は見本の配置と操作で、村データの読み書きは行わない。[共通の成長表](../resources/js/pages/world/map/spiritTreeGrowth.ts)・[見本の配置](../resources/js/settings/spiritTreeSamples.ts)
+
+2026-12-05の確認では、成長表のLv4（発芽・大）とLv5（双葉・小）はどちらも350 m。既存テストは段階をまたいでも寸法が毎回増えることを期待しており、この検査が1件失敗している。[サイズ比較テスト](../tests/spiritTreeSamples.test.mjs)
+
 `/settings` はゲームSPAから独立したBladeの設定トップ。村の登録・削除は `/settings/villages` で行い、従来案の `/settings/map-setting` はそこへ転送する。地図エディターは `setting.hivee-g.com` の `MapSample2.tsx` を移植し、専用のReactエントリーポイントから起動する。
 
 `routes/settings.php` にこの配下の画面とAPIを追加する。管理画面を使う環境の `.env` に `SETTINGS_BASIC_USERNAME` と `SETTINGS_BASIC_PASSWORD` を設定し、HTTPSで開く。設定をキャッシュしている環境ではキャッシュを作り直す。村の読み込みと登録・削除は `/settings/api/villages` を使い、書き込みはBasic認証とCSRFトークンを検証する。
@@ -151,10 +155,15 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 | `resources/js/pages/world/map/registeredHexLayer.ts` | 登録済みセルをAPI取得し、地形色で描画 |
 | `resources/js/pages/world/stores/useWorldStore.ts` | ワールドで選択中のセルIDを1件保持。未選択時は `null` |
 | `resources/js/pages/world/stores/useWorldUIStore.ts` | パネルの開閉状態 |
-| `resources/js/pages/world/components/panels/HexInfoPanel.tsx` | 選択セルの村情報を取得し、チャット枠の上に表示。`GET /api/villages/{hex_id}?with_harvest_items=true` で地形の収穫枠（`source: terrain`）と選択した村で入手可能な限定枠（`source: village`）を順に取得する。精霊樹Lv・村人数・駐屯数のアイコンは `VillageStats`、収穫品の画像と品名の吹き出しは `VillageHarvestItems` が担当 |
+| `resources/js/pages/world/components/panels/HexInfoPanel.tsx` | 選択した村の名前・精霊樹画像とLvを表示。地図と同じ成長段階を使い、画像は `public/assets/images/trees/stage-{段階}.webp` に配置する。村人・妖精の件数と一覧の切り替えは `VillageStats`、通常収穫枠と村独自アイテムの表示は `VillageHarvestItems` が担当 |
 
 ### 観測済みの挙動
 
+- 村の詳細は最初に件数・収穫品を取得する。村人か妖精を開いた時だけ `GET /api/villages/{hex}/residents` または `GET /api/villages/{hex}/fairies` を呼ぶ。応答は `data` と `next_cursor`。「もっと見る」は `next_cursor` を次のリクエストの `cursor` に渡す。1回50件で、末尾では `next_cursor` がNULLになる。[一覧API](../app/Http/Controllers/Api/VillageRosterController.php)・[一覧の画面部品](../resources/js/pages/world/components/panels/VillageRoster.tsx)
+- 村人は入村日順に名前・サムネイル・入村日を表示する。妖精は駐屯開始順に系統アイコン・名前・Lv・所有者の所属村を表示する。所属村から駐屯地までの距離は、移動候補と同じ通行可能な最小コスト経路の歩数。同じ村か経路不明なら村名だけを表示する。どちらの一覧も同じ日時はID順、日時不明は末尾とする。
+- 妖精は初回作成、購入後の選択確定、移動の到着時に `characters.stationed_at` を記録する。出発と同時に駐屯を解除し、移動中と購入後の未選択枠はどちらの村にも数えない。村詳細・妖精一覧の取得でもその村への期限済み移動を確定し、予定到着時刻を記録する。移行前の駐屯日時は推定しない。
+- 村詳細の回帰テストは、移動中の両村の件数、遅れて到着処理した場合の駐屯日時、迂回経路の歩数、同日時・日時不明を含む52件のページ境界を検証する。[機能テスト](../tests/Feature/CreateCharacterTest.php)・[駐屯開始日時のマイグレーション](../database/migrations/2026_12_05_040000_add_stationed_at_to_characters.php)
+- 表示範囲の村一覧には `has_village_items` を含める。[村独自アイテムの目印](../resources/js/pages/world/map/villageCrystals.ts) は精霊樹と地図座標を共有し、該当セルの左下に赤いGLBを配置する。品目の一覧と地図の判定は `Village::availableSpecialDropItems()` を共用する。[画像・テスト村](INVENTORY.md#村独自アイテム)
 - 持ち主の初期データに含まれる `characters[].destination_village.hex_id` から、移動先のセルに紫の破線を1本ずつ描画する。選択村の詳細には、その村へ移動中の所有妖精の名前をすべて表示する。到着後は更新された初期データでマークと名前を切り替え、開いている村の駐屯数も再取得する。
 - マス選択時は青い塗りが中心から外周へ約0.5秒で広がる。別のマスを選ぶと演出も切り替わる。移動先は紫の破線に沿う光が約3秒周期で明滅する。端末で「動きを減らす」を設定している場合はどちらも静止表示になる。
 
@@ -176,6 +185,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 初回は未選択。所属村は明るい緑、妖精の滞在セルは明るい青で、縁に近い範囲にグラデーションを重ねる。同じセルが両方に該当する場合は緑の縁から内側の青へつなげて表示する。クリック座標からH3セルIDを求め、初回入村中は確認用の候補、通常時は独立した選択レイヤーで扱う。
 - 所有妖精の `characters[].stay_village` に滞在村のH3 IDと座標を含める。狩猟・採集に対応するGLBはセルの南東側から配置し、精霊樹を置く中央を空ける。同じセルの追加個体は東側で北へずらして描画する。下部パネルの各ボタンは妖精の滞在村またはユーザーの所属村へ地図の視点を移動する。
 - 取得した村一覧のうち、実効 `is_developable` が真のセルの中央に精霊樹を配置する。地図のズーム11以上で表示し、GLBは段階ごとに1回読み込む。所属村のレベルは経験値通知で更新された初期データを反映する。
+- 第一段階（村Lv1〜2）の種が見えているとき、その村をクリックまたはタップすると金色の筋が一度光って元に戻る。地図の描画側で村ごとに再生し、成長度や経験値には影響しない。
 - ワールドでは最後にクリックしたセル1件をGeoJSONソース `hex-grid`、レイヤー `hex-fill` で強調し、村情報も同じセルを参照する。別のセルをクリックすると選択が入れ替わり、同じセルを押し直すと選択を維持する。
 - ワールドは初回と `moveend` で `GET /api/world/villages` を呼ぶ。必須の `south`・`north`・`west`・`east` で村の中心座標を絞り込み、取得した一覧をソース `registered-hex` の塗り・輪郭と精霊樹で共用する。セル境界用の余白に加え、表示範囲の各辺に約20%の余白を先読みする。読み込み済みの範囲内なら再取得せず、移動で不要になったリクエストは中断する。既存の `GET /api/get-registed-villages` と管理用 `GET /settings/api/villages` は従来の一覧を返す。
 - 緯度・経度の範囲検索を支える複合インデックスは `2026_11_29_000001_add_coordinates_index_to_villages_table` で追加する。

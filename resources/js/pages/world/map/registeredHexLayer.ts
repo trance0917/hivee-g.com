@@ -2,6 +2,7 @@ import { cellToBoundary, isValidCell } from 'h3-js';
 import axios from 'axios';
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
+import { VILLAGE_STOCK_CHANGED } from '../villageStockEvents';
 import { MAP_MIN_ZOOM } from './config';
 
 /** MapSample3 と同じAPIレスポンス。 */
@@ -13,6 +14,7 @@ export type RegisteredHex = {
     name?: string | null;
     is_developable?: boolean;
     level?: number;
+    has_village_items: boolean;
 };
 
 const SOURCE_ID = 'registered-hex';
@@ -185,9 +187,17 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
         }
     }
 
+    function refreshStock() {
+        loadedBounds = null;
+        pending?.controller.abort();
+        pending = null;
+        void refreshViewport();
+    }
+    window.addEventListener(VILLAGE_STOCK_CHANGED, refreshStock);
     map.on('moveend', refreshViewport);
     void refreshViewport();
     return () => {
+        window.removeEventListener(VILLAGE_STOCK_CHANGED, refreshStock);
         map.off('moveend', refreshViewport);
         pending?.controller.abort();
     };

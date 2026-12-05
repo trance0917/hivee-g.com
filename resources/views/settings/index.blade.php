@@ -12,6 +12,8 @@
         <a class="block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
            href="{{ route('settings.villages') }}">村の登録・削除</a>
         <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
+           href="{{ route('settings.spirit-tree-sizes') }}">精霊樹のサイズ比較</a>
+        <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
            href="{{ route('settings.chat-control.index') }}">チャット禁止の管理</a>
     </main>
 </body>

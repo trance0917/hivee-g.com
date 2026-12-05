@@ -34,7 +34,8 @@ class CreateCharacterController extends Controller
             if (isset($data['character_id'])) {
                 $fairy = Character::where('user_id', $user->id)->findOrFail($data['character_id']);
                 if ($fairy->specialty === null) {
-                    $fairy->update(['name' => $data['name'], 'specialty' => $data['specialty']]);
+                    $fairy->stationed_at = now();
+                    $fairy->fill(['name' => $data['name'], 'specialty' => $data['specialty']])->save();
                 }
 
                 return;
@@ -57,6 +58,7 @@ class CreateCharacterController extends Controller
             // 暫定の滞在村261を、初回入村で決定した開始地点に置き換える。
             // サーバー側で直接代入し、フォームからの村IDは使用しない。
             $character->village_id = $user->village_id;
+            $character->stationed_at = now();
             $character->save();
         });
 
