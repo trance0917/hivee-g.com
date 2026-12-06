@@ -12,17 +12,22 @@ type Props = {
 };
 const arrivalDate = new Intl.DateTimeFormat('ja-JP', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', timeZone:'Asia/Tokyo'});
 
+function lastReturn(trip: Trip) {
+    return trip.members.filter(m => m.mine && m.settled_at).map(m => m.settled_at!).sort().at(-1) ?? trip.return_at;
+}
+
 function RewardImage({reward}: {reward: Reward}) {
     return <ItemImage item={{...reward, category_code:reward.category, source:reward.village_bonus ? 'village' : 'terrain', specialty:null}}/>;
 }
 
 function Rewards({trip}: {trip: Trip}) {
-    const mine = trip.members.filter(m => m.mine);
+    const mine = trip.members.filter(m => m.mine && m.rewards !== undefined);
     return <div className="journal-rewards" id={'journal-result-'+trip.id}>
         <ul>{mine.flatMap(m => (m.rewards ?? []).flatMap((r, i) =>
             Array.from({length:r.quantity}, (_, unit) => <li key={[m.id,i,unit].join('-')} className={rarities[r.rarity].frame}>
                 <span className="block size-9"><RewardImage reward={r}/></span>
                 {r.name}<small>{rarities[r.rarity].label}</small>
+                {r.mastery_bonus && <small>{r.mastery_bonus === 'tree' ? '精霊樹熟練ボーナス' : '熟練ボーナス'}</small>}
             </li>)))}</ul>
         <small>獲得EXP　{mine.map(m => m.name+' ＋'+m.exp?.toLocaleString('ja-JP')).join(' ／ ')}</small>
     </div>;
@@ -40,10 +45,10 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
     const pageRequest = useRef<AbortController | null>(null);
     const inFlight = useRef(new Set<number>());
     const initialOpened = useRef(false);
-    const active = trips.filter(t => t.state !== 'done' && t.members.some(m => m.mine));
-    const recent = trips.filter(t => t.state === 'done');
+    const active = trips.filter(t => t.state !== 'done' && t.members.some(m => m.mine && !m.settled_at));
+    const recent = trips.filter(t => t.members.some(m => m.mine && m.rewards !== undefined));
     const reports = [...new Map([...older, ...recent].map(t => [t.id, t])).values()]
-        .sort((a,b) => Date.parse(b.return_at!) - Date.parse(a.return_at!) || b.id-a.id);
+        .sort((a,b) => Date.parse(lastReturn(b)!) - Date.parse(lastReturn(a)!) || b.id-a.id);
 
     async function acknowledge(t: Trip) {
         if (!t.unread || inFlight.current.has(t.id)) return;
@@ -60,7 +65,7 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
     }
     // 遠征詳細から「収穫結果を見る」を押した場合だけ、該当行を開いて既読にする。
     useEffect(() => {
-        const report = initialResult && trips.find(t => t.id === initialResult && t.state === 'done');
+        const report = initialResult && trips.find(t => t.id === initialResult && t.members.some(m => m.mine && m.rewards !== undefined));
         if (report && !initialOpened.current) {
             initialOpened.current = true;
             void acknowledge(report);
@@ -93,20 +98,25 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
         </div>
         <div className="journal-list">
             {tab==='active' ? <>
-                {active.map(t => <button type="button" className="journal-entry journal-row w-full" key={t.id} onClick={()=>onTrip(t.id)}>
+                {active.map(t => {
+                    const next = t.state === 'returning'
+                        ? t.members.filter(m => m.mine && !m.settled_at && m.returns_at).map(m => m.returns_at!).sort()[0] ?? t.next_at
+                        : t.next_at;
+                    return <button type="button" className="journal-entry journal-row w-full" key={t.id} onClick={()=>onTrip(t.id)}>
                     <JournalIcon/><span className="grow"><small>{phase[t.state]} ・ {t.members.length}体</small>
                     <strong>{t.title || t.destination+'で収穫'}</strong><small>{t.members.map(m=>m.name).join('・')}</small></span>
-                    {t.next_at && <small className="journal-countdown shrink-0 text-right" data-phase={t.state}>
-                        {nextPhaseLabel[t.state]}
-                        <span>{duration(Math.max(0, Math.ceil((Date.parse(t.next_at) - now)/1000)))}</span>
+                    {next && <small className="journal-countdown shrink-0 text-right" data-phase={t.state}>
+                        {t.state === 'outbound' && t.members.length === 3 ? '収穫開始まで' : nextPhaseLabel[t.state]}
+                        <span>{duration(Math.max(0, Math.ceil((Date.parse(next) - now)/1000)))}</span>
                     </small>}
                     <span aria-hidden="true">›</span>
-                </button>)}
+                </button>; })}
                 {!active.length && <p>進行中の遠征はありません。</p>}
             </> : <>
                 {reports.map(t => {
-                    const mine = t.members.filter(m => m.mine);
+                    const mine = t.members.filter(m => m.mine && m.rewards !== undefined);
                     const first = mine.find(m => m.rewards?.length)?.rewards?.[0];
+                    const returned = lastReturn(t);
                     const isOpen = expanded === t.id;
                     return <article className="journal-entry" data-read={!t.unread} key={t.id}>
                         <button type="button" className="journal-row w-full" aria-expanded={isOpen}
@@ -115,7 +125,7 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
                             <span className="grow min-w-0"><small><span className="journal-state">{t.unread ? '未読' : '既読'}</span>
                                 {t.mode==='solo' ? '単独収穫' : '合同収穫'}</small>
                                 <strong>{t.title || t.destination+'で収穫'}</strong>
-                                <small>{t.return_at && arrivalDate.format(new Date(t.return_at))} 帰着 ・ {mine.map(m=>m.name).join('・')}</small>
+                                <small>{returned && arrivalDate.format(new Date(returned))} 帰着 ・ {mine.map(m=>m.name).join('・')}</small>
                             </span><span className="journal-arrow" aria-hidden="true">›</span>
                         </button>
                         {isOpen && <Rewards trip={t}/>}

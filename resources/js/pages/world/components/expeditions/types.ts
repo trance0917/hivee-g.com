@@ -2,10 +2,10 @@ import type { ItemRarity } from '../itemRarity';
 
 export type Supply = { item_id: number; name: string; code: string; rarity: ItemRarity; effect: string; value: number; quantity: number };
 export type Stock = Omit<Supply, 'item_id' | 'quantity'> & { id: number; available: number };
-export type Reward = { code: string; name: string; category: string; rarity: ItemRarity; quantity: number; village_bonus: boolean };
-export type Member = { id: number; mine: boolean; host: boolean; owner: string; name: string; specialty: number; level: number; supplies: Supply[]; rewards?: Reward[]; exp?: number };
+export type Reward = { mastery_bonus?: "personal"|"tree"|null; code: string; name: string; category: string; rarity: ItemRarity; quantity: number; village_bonus: boolean };
+export type Member = { awaiting_host?: boolean; departed_at?: string|null; arrives_at?: string|null; returns_at?: string|null; settled_at?: string|null; route?: Trip["route"]; id: number; mine: boolean; host: boolean; owner: string; name: string; specialty: number; level: number; supplies: Supply[]; rewards?: Reward[]; exp?: number };
 type Leg = { path: string[]; steps: number; seconds: number };
-export type Trip = { id: number; title: string | null; destination: string; origin: string; target: string; recruiting: boolean; unread: boolean;
+export type Trip = { id: number; title: string | null; destination: string; origin: string; target: string; recruiting: boolean; can_cancel?: boolean; unread: boolean;
     mode: 'solo'|'group'; state: 'waiting'|'outbound'|'harvesting'|'returning'|'done'; next_at: string|null; departed_at: string|null; harvest_at: string|null;
     harvest_seconds: number; return_departure_at: string|null;
     return_at: string|null; route: {out: Leg; back: Leg}|null; members: Member[] };
@@ -22,7 +22,7 @@ export type Options = {
     inventory: Stock[];
     destination: string;
 };
-export type ExpeditionScreen = { kind: 'form'; hex: string; fairy?: number; join?: number; edit?: number } | { kind: 'board'; origin?: string; tab?: 'active'|'results'; resultId?: number } | { kind: 'trip'; id: number; fromOrigin?: string };
+export type ExpeditionScreen = { kind: 'form'; hex: string; fairy?: number; join?: number; edit?: number } | { kind: 'board'; target?: string; tab?: 'active'|'results'; resultId?: number } | { kind: 'trip'; id: number; fromTarget?: string };
 export const phase = { waiting: '出発待ち', outbound: '収穫地へ移動中', harvesting: '収穫中', returning: '帰路', done: '帰着' };
 export const nextPhaseLabel = { waiting: '出発まで', outbound: '到着まで', harvesting: '収穫完了まで', returning: '帰着まで', done: '' };
 export function duration(seconds: number) {
@@ -30,5 +30,6 @@ export function duration(seconds: number) {
 }
 export function effects(items: Supply[]) {
     return { bells: items.filter(s => s.effect === 'additional_harvest_draws').reduce((n,s) => n + s.value * s.quantity, 0),
-        nectar: items.find(s => s.effect === 'expedition_exp_percent')?.value ?? 100 };
+        nectar: 100 + items.filter(s => s.effect === 'expedition_exp_percent').map(s => s.value - 100)
+            .sort((a,b) => b-a).reduce((total, bonus, index) => total + bonus / (index+1), 0) };
 }

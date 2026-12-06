@@ -17,28 +17,44 @@ final class ExpeditionHarvest
         $members = $trip->members;
         $supplies = $members->pluck('supplies')->collapse();
         $bells = $supplies->sum(fn ($s) => $s['effect'] === 'additional_harvest_draws' ? $s['value'] * $s['quantity'] : 0);
-        $nectar = $supplies->firstWhere('effect', 'expedition_exp_percent')['value'] ?? 100;
+        $nectars = $supplies->where('effect', 'expedition_exp_percent')->pluck('value')->sortDesc()->values();
+        // 6分の1パーセント単位で保持し、花蜜の1/2・1/3の端数は最終EXPで丸める。
+        $nectarSixths = 600;
+        foreach ($nectars as $rank => $value) {
+            $nectarSixths += ($value - 100) * [6, 3, 2][$rank];
+        }
         $gatherers = $members->where('specialty', CharacterSpecialty::Gathering->value)->count();
+        $masteries = [
+            'personal' => (int) $members->max('personal_start_bps'),
+            'tree' => (int) $members->max('tree_start_bps'),
+        ];
         foreach ($members as $m) {
             $fairy = $m->fairy;
             $fairy->level = $m->level;
             $fairy->specialty = CharacterSpecialty::from($m->specialty);
             $effects = collect($m->equipment);
             $awards = [];
-            $draws = ExpeditionRules::draws($m->level, $bells);
-            for ($i = 0; $i < $draws; $i++) {
+            $draws = ExpeditionRules::draws($m->level, $bells + $members->count() - 1);
+            $origins = array_fill(0, $draws, null);
+            foreach ($masteries as $source => $bps) {
+                if ($bps > 0 && random_int(1, 10000) <= $bps) {
+                    $origins[] = $source;
+                }
+            }
+            foreach ($origins as $source) {
                 $slot = $this->drops->drawSlot($fairy, $trip->target->terrain, $gatherers);
                 $count = $slot->specialty === null ? 1 : WeaponEffects::count($effects,
                     strtolower($slot->specialty->name).'_'.$slot->rarity.'_quantity', 1);
                 if ($count > 0) {
-                    $awards[] = $this->awardLine($slot->item, $slot->rarity, $count, false);
+                    $awards[] = $this->awardLine($slot->item, $slot->rarity, $count, false) + ['mastery_bonus' => $source];
                 }
             }
             if ($special = $this->drawVillageItem($trip->target_id)) {
                 $awards[] = $this->awardLine($special[0], $special[1], 1, true);
             }
             $base = array_sum(array_map(fn ($a) => $a['quantity'] * ExpeditionRules::EXPERIENCE[$a['rarity']], $awards));
-            $m->update(['rewards' => $awards, 'exp' => ExpeditionRules::experience($base, $m->level, $members->pluck('level')->all(), $nectar)]);
+            $m->update(['rewards' => $awards, 'exp' => ExpeditionRules::experience($base, $m->level, $members->pluck('level')->all(), $nectarSixths / 6)]);
+            HuntingMastery::record($m, $trip->target_id);
         }
     }
 

@@ -5,9 +5,10 @@ import { displayNameError } from '@/validation/displayName';
 import './CharacterCreationModal.css';
 
 // idはサーバーのCharacterSpecialty（1=狩猟、2=採集）に対応する。
+// 採集系の選択用立ち絵はグレード3を使う。紋章とCSSクラスは系統名で指定する。
 const choices = [
-    { id: 1, label: '狩猟系', art: 'hunter', benefits: ['狩猟系アイテムを多く獲得', '収穫遠征の移動速度＋5～25%'] },
-    { id: 2, label: '採集系', art: 'gatherer', benefits: ['採集系アイテムを多く獲得', 'レア以上の出現率＋5～25%'] },
+    { id: 1, label: '狩猟系', art: 'hunter', portrait: 'select-hunter.png', benefits: ['狩猟系アイテムを多く獲得', '収穫遠征の移動速度＋5～25%'] },
+    { id: 2, label: '採集系', art: 'gatherer', portrait: 'select-gatherer-3.png', benefits: ['採集系アイテムを多く獲得', 'レア以上の出現率＋5～25%'] },
 ];
 
 export default function CharacterCreationModal() {
@@ -87,7 +88,7 @@ function CreationForm({ characterId }: { characterId?: number }) {
                     {choices.map((choice) => (
                         <img key={choice.id} alt="" width={440} height={760}
                             className={`character-portrait ${choice.art}`} data-selected={specialty === choice.id}
-                            src={`/assets/images/characters/select-${choice.art}.png`} />
+                            src={`/assets/images/characters/${choice.portrait}`} />
                     ))}
                 </div>
                 <fieldset disabled={busy} className="character-choices">

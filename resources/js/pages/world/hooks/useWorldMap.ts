@@ -47,7 +47,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
     const homeLevel: number | undefined = home?.level;
     const characters = useCharacters();
     const recruit = useEffectEvent((hex:string)=>onRecruit(hex));
-    const recruitingHexes = [...new Set(trips.filter(t=>t.recruiting).map(t=>t.origin))].sort().join(',');
+    const recruitingHexes = [...new Set(trips.filter(t=>t.recruiting).map(t=>t.target))].sort().join(',');
     useEffect(()=>{
         const map=mapRef.current;
         if (!ready || !map || !recruitingHexes) return;

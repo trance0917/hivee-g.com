@@ -80,3 +80,19 @@ test('駐屯地内の収穫でも現地の残り時間を持つ', () => {
     assert.equal(model.trip, null);
     assert.equal(model.activity.until, Date.parse(leave));
 });
+
+test('別駐屯地の妖精は自分の経路で先発し、早着すると狩場で主催を待つ', () => {
+    const camp = gridRing(home, 1)[1];
+    const guest = {...fairy, stay_village:{hex_id:camp}};
+    const member = {id:7, mine:true, departed_at:start, arrives_at:arrive,
+        route:{out:{path:[camp,target]},back:{path:[target,camp]}}};
+    const booking = {...trip, state:'waiting', harvest_at:leave, members:[member]};
+    const run = m => mapCharacters([guest], [{...booking, members:[m]}])[0];
+    assert.deepEqual(run(member).trip.path, [camp,target]);
+    assert.equal(run(member).activity.until, Date.parse(arrive));
+    const early = run({...member, awaiting_host:true});
+    assert.equal(early.hexId, target);
+    assert.deepEqual(early.activity, {phase:'rendezvous', until:Date.parse(leave)});
+    assert.equal(early.trip, null);
+    assert.equal(run({...member, settled_at:back}).activity, null);
+});

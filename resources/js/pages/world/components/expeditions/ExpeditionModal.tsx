@@ -37,7 +37,7 @@ export default function ExpeditionModal({screen,trips,offset,error,open,close,re
         : formState === 'cancelled' ? 'この遠征は取り消されました。'
         : ['outbound','harvesting','returning','done'].includes(formState) ? (hostEditing ? '遠征を開始しています。' : '遠征が開始されました。')
         : 'この募集は終了しました。';
-    const list=screen.kind==='board'?trips.filter(t=>screen.origin?t.origin===screen.origin && t.recruiting:t.members.some(m=>m.mine)):[];
+    const list=screen.kind==='board'?trips.filter(t=>screen.target?t.target===screen.target && t.recruiting:t.members.some(m=>m.mine)):[];
     async function leave(t:Trip,id:number) {
         if (busy) return;
         setBusy(true);setFailure('');
@@ -45,28 +45,29 @@ export default function ExpeditionModal({screen,trips,offset,error,open,close,re
         catch(e){setFailure(axios.isAxiosError(e)?e.response?.data.message??'取消できませんでした。':'取消できませんでした。');}
         finally {setBusy(false);}
     }
-    const journal=screen.kind==='board' && !screen.origin;
-    const cancelling=trip?.state === 'waiting' && trip.id === cancelMember?.tripId ? trip.members.find(m=>m.mine && m.id === cancelMember.fairyId) : undefined;
-    const title=screen.kind==='form'?(screen.edit?'持ち込み品を変更':screen.join?'合同収穫に参加':'収穫遠征'):screen.kind==='board'?(screen.origin?'合同収穫の募集':'遠征手帳'):'遠征の詳細';
+    const journal=screen.kind==='board' && !screen.target;
+    const cancelling=trip?.can_cancel && trip.id === cancelMember?.tripId ? trip.members.find(m=>m.mine && m.id === cancelMember.fairyId) : undefined;
+    const title=screen.kind==='form'?(screen.edit?'持ち込み品を変更':screen.join?'合同収穫に参加':'収穫遠征'):screen.kind==='board'?(screen.target?'合同収穫の募集':'遠征手帳'):'遠征の詳細';
     return <dialog ref={dialog} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy)close();}}
         className="pointer-events-auto fixed inset-0 m-auto w-[min(96vw,40rem)] max-h-[95dvh] overflow-y-auto border-0 bg-transparent p-4 backdrop:bg-white/45 backdrop:backdrop-blur-[2px]">
         <PanelFrame title={title} heading={journal ? <span className="journal-heading"><JournalIcon/>遠征手帳</span> : undefined} loadingScope={scope} onClose={busy?undefined:close}><div className="space-y-3 px-3 py-4 text-sm">
-        {screen.kind==='form' && ((screen.join && !group?.recruiting || screen.edit && group?.state!=='waiting') ? <p role="status">{closedMessage}</p> :
+        {screen.kind==='form' && ((screen.join && !group?.recruiting || screen.edit && !group?.can_cancel) ? <p role="status">{closedMessage}</p> :
             <ExpeditionForm editing={!!screen.edit} key={[screen.hex,screen.join,screen.edit,screen.fairy].join(':')} hex={screen.hex} group={group} initialFairy={screen.fairy} scope={scope} setBusy={setBusy} refresh={refresh}
                 onBooked={async id=>{await refresh();open({kind:'trip',id});}}/>)}
         {screen.kind==='board' && journal && <ExpeditionJournal trips={trips} now={now+offset} unreadCount={unreadCount} hasOlder={hasOlderResults}
             initialTab={screen.tab} initialResult={screen.resultId} markRead={markRead} onTrip={id=>open({kind:'trip',id})}/>}
-        {screen.kind==='board' && screen.origin && <>{list.map(t=><button className="exp-choice block w-full text-left" key={t.id} onClick={()=>open({kind:'trip',id:t.id,fromOrigin:screen.origin})}>
-            <small>{phase[t.state]} ・ {t.members.length}体</small><strong className="block">{t.title || t.destination+'で収穫'}</strong></button>)}
-            {!list.length && <p>{screen.origin?'この駐屯地で募集中の遠征はありません。':'参加した遠征はありません。'}</p>}</>}
-        {trip && <><button className="underline" onClick={()=>open({kind:'board',origin:screen.kind==='trip'?screen.fromOrigin:undefined,tab:'active'})}>‹ 一覧に戻る</button>
+        {screen.kind==='board' && screen.target && <>{list.map(t=><button className="exp-choice block w-full text-left" key={t.id} onClick={()=>open({kind:'trip',id:t.id,fromTarget:screen.target})}>
+            <small>{phase[t.state]} ・ {t.members.length}/3体　主催到着 {t.harvest_at && new Date(t.harvest_at).toLocaleTimeString('ja-JP')}</small><strong className="block">{t.title || t.destination+'で収穫'}</strong></button>)}
+            {!list.length && <p>{screen.target?'この狩場で募集中の遠征はありません。':'参加した遠征はありません。'}</p>}</>}
+        {trip && <><button className="underline" onClick={()=>open({kind:'board',target:screen.kind==='trip'?screen.fromTarget:undefined,tab:'active'})}>‹ 一覧に戻る</button>
             <h3 className="text-lg font-semibold">{trip.title || trip.destination+'で収穫'}</h3>
             <p>収穫先　{trip.destination}</p>
+            {trip.mode==='group' && trip.harvest_at && <p>{trip.members.length === 3 ? '全員集合・収穫開始' : '主催到着予定'}　{new Date(trip.harvest_at).toLocaleTimeString('ja-JP')}　{trip.members.length}/3体</p>}
             <div className="flex justify-between rounded bg-emerald-50 p-2"><strong>{phase[trip.state]}</strong>
             {trip.next_at && <span>残り {duration(Math.max(0,Math.ceil((Date.parse(trip.next_at)-now-offset)/1000)))}</span>}</div>
-            <Contributions trip={trip}/><SharedEffects group={trip.mode === 'group'} items={trip.members.flatMap(m=>m.supplies)}/>
+            <Contributions trip={trip}/><SharedEffects companions={trip.members.length-1} group={trip.mode === 'group'} items={trip.members.flatMap(m=>m.supplies)}/>
             {trip.recruiting && <button className="world-primary-button w-full" onClick={()=>open({kind:'form',hex:trip.target,join:trip.id})}>参加する妖精を選ぶ</button>}
-            {trip.state==='waiting' && !cancelling && <div className="flex flex-wrap gap-2">{trip.members.filter(m=>m.mine).map(m=><button className="exp-choice" key={'edit'+m.id} onClick={()=>open({kind:'form',hex:trip.target,edit:trip.id,fairy:m.id})}>{m.name}の持ち込み品を変更</button>)}
+            {trip.can_cancel && !cancelling && <div className="flex flex-wrap gap-2">{trip.members.filter(m=>m.mine).map(m=><button className="exp-choice" key={'edit'+m.id} onClick={()=>open({kind:'form',hex:trip.target,edit:trip.id,fairy:m.id})}>{m.name}の持ち込み品を変更</button>)}
             {trip.members.filter(m=>m.mine).map(m=><button className="exp-choice" disabled={busy} key={m.id} onClick={()=>setCancelMember({tripId:trip.id,fairyId:m.id})}>
                 {m.host?'遠征を取り消す':m.name+'の参加を取り消す'}</button>)}</div>}
             {cancelling && <div className="rounded border border-red-500 bg-red-50 p-3" role="group" aria-labelledby="expedition-cancel-question">
@@ -75,7 +76,7 @@ export default function ExpeditionModal({screen,trips,offset,error,open,close,re
                 <div className="flex gap-2"><button autoFocus type="button" disabled={busy} className="exp-choice" onClick={()=>setCancelMember(null)}>戻る</button>
                 <button type="button" disabled={busy} className="exp-choice" onClick={()=>leave(trip,cancelling.id)}>中止する</button></div>
             </div>}
-            {trip.state==='done' && <button className="exp-choice" onClick={()=>open({kind:'board',tab:'results',resultId:trip.id})}>収穫結果を見る</button>}</>}
+            {trip.members.some(m => m.mine && m.rewards !== undefined) && <button className="exp-choice" onClick={()=>open({kind:'board',tab:'results',resultId:trip.id})}>収穫結果を見る</button>}</>}
         {screen.kind==='trip' && !trip && <p>遠征の情報を更新しました。一覧から確認してください。</p>}
         {(failure||error) && <p role="alert" className="text-red-700">{failure||error} <button className="underline" onClick={refresh}>再読込</button></p>}
         </div></PanelFrame></dialog>;

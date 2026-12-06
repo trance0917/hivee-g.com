@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\HarvestExpedition;
 use App\Models\HarvestExpeditionMember;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -20,12 +19,12 @@ final class ExpeditionSupplies
     }
 
     /** 所有者・遠征をロックした受付処理から呼ぶ。予約中も倉庫容量は占有する。 */
-    public static function reserve(HarvestExpedition $trip, int $owner, array $requested): array
+    public static function reserve(int $owner, array $requested): array
     {
         $inventory = self::inventory($owner)->keyBy('id');
         $rows = [];
         $bells = 0;
-        $nectars = $trip->members()->get()->pluck('supplies')->collapse()->where('effect', 'expedition_exp_percent')->sum('quantity');
+        $nectars = 0;
         foreach ($requested as $entry) {
             $item = $inventory->get($entry['item_id']);
             $qty = (int) $entry['quantity'];
@@ -42,7 +41,7 @@ final class ExpeditionSupplies
             abort_unless($reserved, 409, '使用できる在庫が変わりました。');
         }
         abort_if($bells > 3, 422, '鈴の効果は妖精1体につき＋3回までです。');
-        abort_if($nectars > 1, 409, '花蜜は遠征全体で1個までです。');
+        abort_if($nectars > 1, 409, '花蜜は妖精1体につき1個までです。');
 
         return $rows;
     }

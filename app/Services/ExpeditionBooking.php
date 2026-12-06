@@ -58,8 +58,15 @@ final class ExpeditionBooking
             $now = now()->startOfSecond();
             $localDay = null;
             if ($trip) {
-                abort_unless($trip->mode === 'group' && $trip->state === 'waiting' && $trip->next_at->gt($now)
-                    && $trip->origin_id === $fairy->village_id && $trip->members()->count() < 3, 409, 'この募集には参加できません。');
+                abort_unless($trip->mode === 'group' && in_array($trip->state, ['waiting','outbound'], true)
+                    && $trip->harvest_at?->gt($now) && $trip->members->count() < HarvestExpedition::MAX_MEMBERS, 409, 'この募集には参加できません。');
+                abort_if($trip->target_id === $fairy->village_id, 422, '駐屯地での収穫は単独のみです。');
+                $route = $this->journeys($trip->target, [$fairy->village_id])[$fairy->village_id] ?? null;
+                abort_unless($route, 422, '往復できる経路がありません。');
+                $party = ExpeditionRules::party($trip->members)->push(['level' => $fairy->level, 'specialty' => $fairy->specialty->value,
+                    'speed' => ExpeditionRules::speed($effects)]);
+                $arrival = $now->copy()->addSeconds(ExpeditionRules::partySeconds($route['out']['seconds'], $party));
+                abort_if($arrival->gt($trip->harvest_at), 409, 'この妖精は主催の到着に間に合いません。');
             } else {
                 $local = $fairy->village_id === $target->id;
                 if ($local) {
@@ -72,20 +79,29 @@ final class ExpeditionBooking
                 $route = $this->journeys($target, [$fairy->village_id])[$fairy->village_id] ?? null;
                 abort_unless($route, 422, '往復できる経路がありません。');
                 $group = $data['mode'] === 'group';
+                $departure = $group ? $now->copy()->addMinutes($data['minutes'] ?? 5)
+                    : $now->copy()->addSeconds(config('harvest.solo_preparation_seconds'));
+                $arrival = $departure->copy()->addSeconds(ExpeditionRules::seconds($route['out']['seconds'],
+                    $fairy->level, ExpeditionRules::speed($effects), (int) ($fairy->specialty->value === 1)));
                 $trip = HarvestExpedition::create(['origin_id' => $fairy->village_id, 'target_id' => $target->id,
                     'mode' => $data['mode'], 'title' => $group ? ($data['title'] ?? null) : null, 'state' => 'waiting',
                     'route' => $route, 'harvest_seconds' => $target->terrain->harvest_seconds,
-                    'next_at' => $group ? $now->copy()->addMinutes($data['minutes'] ?? 5)
-                        : $now->copy()->addSeconds(config('harvest.solo_preparation_seconds'))]);
+                    'next_at' => $departure, 'harvest_at' => $arrival]);
             }
-            $trip->members()->create(['character_id' => $fairy->id, 'user_id' => $owner->id, 'reference' => $data['reference'],
+            $member = $trip->members()->create(['route' => $route, 'arrives_at' => $arrival, 'stay_seconds' => $join ? $trip->target->terrain->harvest_seconds : $trip->harvest_seconds,
+                'character_id' => $fairy->id, 'user_id' => $owner->id, 'reference' => $data['reference'],
                 'fingerprint' => $fingerprint, 'host' => ! $join, 'local_day' => $localDay, 'level' => $fairy->level, 'specialty' => $fairy->specialty->value,
                 'equipment' => $effects->map(fn ($e) => $e->only(['stat_code', 'operation', 'value']))->values()->all(),
-                'supplies' => ExpeditionSupplies::reserve($trip, $owner->id, $data['supplies'] ?? [])]);
+                'supplies' => ExpeditionSupplies::reserve($owner->id, $data['supplies'] ?? [])]);
             $fairy->harvest_expedition_id = $trip->id;
             $fairy->save();
-            if ($join && $trip->members()->count() === 3) {
-                $this->clock->depart($trip, $now);
+            if ($join) {
+                $this->clock->startMember($member, $now);
+                $trip->members->push($member);
+                if ($trip->state === 'waiting' && $trip->members->count() === HarvestExpedition::MAX_MEMBERS) {
+                    // 参加確定と主催の出発を同じ取引で行い、締切と重なったときは元の出発時刻を守る。
+                    $this->clock->depart($trip, $trip->next_at->min($now));
+                }
             }
 
             return $trip->id;
@@ -97,11 +113,11 @@ final class ExpeditionBooking
         DB::transaction(function () use ($owner, $id, $fairy, $items) {
             $trip = HarvestExpedition::lockForUpdate()->findOrFail($id);
             $member = $trip->members()->where('user_id', $owner->id)->where('character_id', $fairy)->firstOrFail();
-            abort_unless($trip->state === 'waiting' && $trip->next_at->isFuture(), 409, 'すでに出発しました。');
+            abort_unless($trip->state === 'waiting' && $trip->next_at->isFuture() && ! $trip->members()->whereNotNull('departed_at')->exists(), 409, 'すでに出発しました。');
             // 変更前の予約を解放し、新しい内容を同じ取引で検証する。失敗時は元の予約が残る。
             ExpeditionSupplies::release($member, false);
             $member->update(['supplies' => []]);
-            $member->update(['supplies' => ExpeditionSupplies::reserve($trip, $owner->id, $items)]);
+            $member->update(['supplies' => ExpeditionSupplies::reserve($owner->id, $items)]);
         }, 5);
     }
 
@@ -110,7 +126,7 @@ final class ExpeditionBooking
         DB::transaction(function () use ($owner, $id, $fairy) {
             $trip = HarvestExpedition::lockForUpdate()->findOrFail($id);
             $member = $trip->members()->where('character_id', $fairy)->where('user_id', $owner->id)->firstOrFail();
-            abort_unless($trip->state === 'waiting' && $trip->next_at->isFuture(), 409, 'すでに出発しました。');
+            abort_unless($trip->state === 'waiting' && $trip->next_at->isFuture() && ! $trip->members()->whereNotNull('departed_at')->exists(), 409, 'すでに出発しました。');
             foreach ($member->host ? $trip->members : [$member] as $m) {
                 ExpeditionSupplies::release($m, false);
                 Character::whereKey($m->character_id)->update(['harvest_expedition_id' => null]);

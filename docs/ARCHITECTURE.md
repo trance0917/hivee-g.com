@@ -109,7 +109,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 「了解」「入村する」「このキャラクターで始める」「出発する」とプロフィールの「登録」は、金縁と茶色のグラデーションを持つ `.world-primary-button` を共用する。文字は16px、上下の余白は各9px、枠線は1pxで、1行のボタンは高さ44pxになる。角丸はTailwindの `rounded`（4px）。[共通ボタンのCSS](../resources/css/app.css)
 
-妖精作成画面には外枠やロゴを置かず、見出しを上部、選択した系統の説明、名前欄、確定ボタンを紋章の下に置く。素材は `public/assets/images/characters/` の `select-hunter.png`・`select-gatherer.png`（立ち絵）と `select-emblem-hunter.png`・`select-emblem-gatherer.png`（選択用の紋章）。中央の紋章はラジオボタンとして操作でき、対応する立ち絵と選択状態を共有する。[専用CSS](../resources/js/pages/world/components/panels/CharacterCreationModal.css) が未選択時の彩度30%、選択時の発色、名前欄、狭い画面での配置を担当する。表示時のフェードは600msで、端末の「動きを減らす」設定時は省略する。
+妖精作成画面には外枠やロゴを置かず、見出しを上部、選択した系統の説明、名前欄、確定ボタンを紋章の下に置く。素材は `public/assets/images/characters/` の `select-hunter.png`・`select-gatherer-3.png`（立ち絵）と `select-emblem-hunter.png`・`select-emblem-gatherer.png`（選択用の紋章）。中央の紋章はラジオボタンとして操作でき、対応する立ち絵と選択状態を共有する。[専用CSS](../resources/js/pages/world/components/panels/CharacterCreationModal.css) が未選択時の彩度30%、選択時の発色、名前欄、狭い画面での配置を担当する。表示時のフェードは600msで、端末の「動きを減らす」設定時は省略する。
 
 ### シーンのBGMとクリック効果音
 
@@ -200,15 +200,15 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 ### 単独・合同の収穫遠征
 
-ワールドの稲穂ボタンから遠征を作成する。駐屯地の募集印から参加し、トップパネルの「遠征手帳」で本人の進行状況と結果を確認できる。結果の展開時に `PUT /api/expeditions/{id}/result/read` が所有者の参加記録へ既読日時を保存する。古い結果は `GET /api/expeditions/results?before={id}` で帰着順に追加取得する。[画面と抽選の仕様](HARVEST_EXPEDITIONS.md)
+ワールドの稲穂ボタンから遠征を作成する。狩場の募集印から参加し、トップパネルの「遠征手帳」で本人の進行状況と結果を確認できる。結果の展開時に `PUT /api/expeditions/{id}/result/read` が所有者の参加記録へ既読日時を保存する。古い結果は `GET /api/expeditions/results?before={id}` で帰着順に追加取得する。[画面と抽選の仕様](HARVEST_EXPEDITIONS.md)
 
 | API | 用途 |
 |---|---|
 | GET /api/villages/{hex}/expeditions | 実経路順の候補・往復時間・使用できる倉庫在庫 |
 | POST /api/villages/{hex}/expeditions | 妖精を確保し、募集または単独準備を開始 |
-| POST /api/expeditions/{id}/members | 同じ駐屯地の妖精で便乗 |
+| POST /api/expeditions/{id}/members | 募集時の主催到着予定に間に合う妖精が便乗。最後の枠の確保と待機中の主催の出発を同一取引で確定 |
 | PUT /api/expeditions/{id}/members/{fairy} | 出発前に自分の持ち込み品を再予約 |
-| DELETE /api/expeditions/{id}/members/{fairy} | 便乗の取消、主催なら解散 |
+| DELETE /api/expeditions/{id}/members/{fairy} | 全員が出発前の募集を取り消す |
 | GET /api/expeditions | 期限を処理して参加中・募集中・本人の直近20遠征を取得 |
 
 [受付](../app/Services/ExpeditionBooking.php)と[進行](../app/Services/ExpeditionClock.php)は同じ遠征行をロックする。毎秒のスケジューラと画面からの照会は共通の進行処理を使う。各段階は予定時刻を起点に進み、終了時に予約・収穫明細・EXP付与元を照合できる。従来の即時収穫履歴は旧テーブルに残る。

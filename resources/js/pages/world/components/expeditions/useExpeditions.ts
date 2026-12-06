@@ -27,9 +27,12 @@ export function useExpeditions(userId?: number) {
             setHasOlderResults(data.has_older_results);
             const now = Date.parse(data.now);
             offset.current = now - Date.now();
-            const deadlines = data.trips.flatMap(t => t.next_at ? [Date.parse(t.next_at) - now + 150] : []);
+            const deadlines = data.trips.flatMap(t => [
+                t.next_at, ...t.members.filter(m => m.mine && m.departed_at && !m.awaiting_host && !m.settled_at).map(m => m.arrives_at),
+            ]).flatMap(at => at && Date.parse(at) >= now ? [Date.parse(at) - now + 150] : []);
             delay = Math.max(300, Math.min(delay, ...deadlines));
-            const changed = data.trips.some(t => (t.state === 'harvesting' || t.state === 'returning' || t.state === 'done')
+            const changed = data.trips.some(t => t.members.some(m => m.mine && m.settled_at && !previous.current.find(p => p.id === t.id)?.members.some(p => p.id === m.id && p.settled_at))
+                || (t.state === 'harvesting' || t.state === 'returning' || t.state === 'done')
                 && !previous.current.some(p => p.id === t.id && p.state === t.state));
             if (JSON.stringify(previous.current) !== JSON.stringify(data.trips)) {
                 previous.current = data.trips;

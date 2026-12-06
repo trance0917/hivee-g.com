@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Character;
 use App\Models\EquipmentInstance;
 use App\Models\HarvestExpedition;
+use App\Models\HarvestExpeditionMember;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -19,11 +20,17 @@ final class ExpeditionClock
             if (! $trip) {
                 return false;
             }
+            if ($trip->members->isEmpty()) {
+                // 進行中に全員のアカウントが削除された遠征は、次の期限を塞がないよう閉じる。
+                $trip->update(['state' => 'cancelled', 'next_at' => null]);
+                return true;
+            }
             switch ($trip->state) {
                 case 'waiting':
                     $this->depart($trip, $trip->next_at);
                     break;
                 case 'outbound':
+                    $this->scheduleReturns($trip);
                     app(ExpeditionHarvest::class)->resolve($trip);
                     if ($trip->harvest_seconds > 0) {
                         $trip->update(['state' => 'harvesting', 'next_at' => $trip->returnDepartureAt()]);
@@ -32,7 +39,7 @@ final class ExpeditionClock
                     // 0秒の地形は到着と同時に帰路につく。
                     // fall through
                 case 'harvesting':
-                    $trip->update(['state' => 'returning', 'next_at' => $trip->return_at]);
+                    $trip->update(['state' => 'returning', 'next_at' => $trip->members()->min('returns_at') ?? $trip->return_at]);
                     break;
                 case 'returning':
                     $this->arrive($trip);
@@ -46,34 +53,61 @@ final class ExpeditionClock
         }
     }
 
-    /** 3体目の受付も募集締切も、ロックした同じ遠征に対して出発を確定する。 */
+    public function startMember(HarvestExpeditionMember $member, CarbonInterface $when): void
+    {
+        $owner = User::withTrashed()->lockForUpdate()->findOrFail($member->user_id);
+        $fairy = Character::lockForUpdate()->findOrFail($member->character_id);
+        $fairy->stationed_at = null;
+        $fairy->save();
+        $member->update(['level' => $fairy->level, 'specialty' => $fairy->specialty->value,
+            'home_id' => $owner->village_id, 'departed_at' => $when]
+            + HuntingMastery::atDeparture($owner->id, $owner->village_id, $member->expedition->target_id));
+        ExpeditionSupplies::release($member, consume: true);
+    }
+
+    /** 遠征行をロックした状態で、出発待ちの隊を往路へ進める。 */
     public function depart(HarvestExpedition $trip, CarbonInterface $when): void
     {
-        $members = $trip->members()->get();
-        if ($members->isEmpty()) {
-            $trip->update(['state' => 'cancelled', 'next_at' => null]);
+        $members = $trip->members;
+        foreach ($members as $member) {
+            if ($member->departed_at === null) {
+                $this->startMember($member, $when);
+            }
+        }
+        $party = ExpeditionRules::party($members);
+        // 主催の移動にかかる秒数は募集時の見積もりを維持し、短縮できた待ち時間だけ到着を早める。
+        $advance = $trip->next_at->getTimestamp() - $when->getTimestamp();
+        $hostArrival = $trip->harvest_at?->subSeconds($advance)
+            ?? $when->toImmutable()->addSeconds(ExpeditionRules::partySeconds($trip->route['out']['seconds'], $party));
+        foreach ($members as $member) {
+            if (! $member->arrives_at || ($member->host && $advance > 0)) {
+                $member->update(['arrives_at' => $hostArrival, 'route' => $member->route ?? $trip->route]);
+            }
+        }
+        $gatherAt = $members->max('arrives_at');
+        $trip->update(['state' => 'outbound', 'departed_at' => $when, 'harvest_at' => $gatherAt, 'next_at' => $gatherAt,
+            'return_at' => $gatherAt->addSeconds($trip->harvest_seconds + ExpeditionRules::partySeconds($trip->route['back']['seconds'], $party))]);
+    }
 
-            return;
+    private function scheduleReturns(HarvestExpedition $trip): void
+    {
+        $trip->harvest_seconds = $trip->members->min('stay_seconds') ?? $trip->harvest_seconds;
+        $party = ExpeditionRules::party($trip->members);
+        foreach ($trip->members as $member) {
+            $route = $member->route ?? $trip->route;
+            $member->update(['returns_at' => $trip->returnDepartureAt()->addSeconds(ExpeditionRules::partySeconds($route['back']['seconds'], $party))]);
         }
-        foreach ($members as $m) {
-            // 募集中に別の報酬でLvが変わっていれば、実際の出発時点の値を使う。
-            $fairy = Character::lockForUpdate()->findOrFail($m->character_id);
-            $fairy->stationed_at = null;
-            $fairy->save();
-            $m->update(['level' => $fairy->level, 'specialty' => $fairy->specialty->value]);
-            ExpeditionSupplies::release($m, consume: true);
-        }
-        $party = $members->map(fn ($m) => ['level' => $m->level, 'specialty' => $m->specialty,
-            'speed' => ExpeditionRules::speed(collect($m->equipment))]);
-        $duration = fn ($leg) => ExpeditionRules::partySeconds($trip->route[$leg]['seconds'], $party);
-        $arrival = $when->toImmutable()->addSeconds($duration('out'));
-        $trip->update(['state' => 'outbound', 'departed_at' => $when, 'harvest_at' => $arrival,
-            'next_at' => $arrival, 'return_at' => $arrival->addSeconds($trip->harvest_seconds + $duration('back'))]);
+        $trip->return_at = $trip->members->max('returns_at');
+        $trip->save();
     }
 
     private function arrive(HarvestExpedition $trip): void
     {
+        $when = $trip->next_at;
         foreach ($trip->members as $member) {
+            if ($member->settled_at || ($member->returns_at && $member->returns_at->gt($when))) {
+                continue;
+            }
             $owner = User::withTrashed()->lockForUpdate()->findOrFail($member->user_id);
             $fairy = Character::lockForUpdate()->findOrFail($member->character_id);
             foreach ($member->rewards as $reward) {
@@ -88,10 +122,12 @@ final class ExpeditionClock
             if ($owner->village_id === $fairy->village_id) {
                 WarehouseStock::unload($owner->id, $fairy->id);
             }
-            $fairy->stationed_at = $trip->return_at;
+            $member->update(['settled_at' => $member->returns_at ?? $when]);
+            $fairy->stationed_at = $member->settled_at;
             $fairy->harvest_expedition_id = null;
             $fairy->save();
         }
-        $trip->update(['state' => 'done', 'next_at' => null]);
+        $next = $trip->members()->whereNull('settled_at')->min('returns_at');
+        $trip->update(['state' => $next ? 'returning' : 'done', 'next_at' => $next]);
     }
 }

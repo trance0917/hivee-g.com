@@ -73,7 +73,7 @@ export default function Index() {
     return (
         <WorldMapProvider>
             <div className="world-screen relative h-screen w-screen overflow-hidden">
-                <WorldMap trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={origin=>openExpedition({kind:'board',origin})} cellSelectionLocked={!!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
+                <WorldMap trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={target=>openExpedition({kind:'board',target})} cellSelectionLocked={!!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
                 {!needsVillage && menuAnchor && (
                     <VillageActionMenu key={menuAnchor.hex} village={menuAnchor} onClose={closeVillageMenu}
                         onHarvest={()=>openExpedition({kind:'form',hex:menuAnchor.hex})} onMove={() => setTravelHex(menuAnchor.hex)} />

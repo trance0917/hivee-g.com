@@ -3,18 +3,37 @@
     "file": "assets/config-B8-mEBLf.css",
     "src": "_config-B8-mEBLf.css"
   },
-  "_config-BpfjwSFd.js": {
-    "file": "assets/config-BpfjwSFd.js",
+  "_config-CEfwjFor.js": {
+    "file": "assets/config-CEfwjFor.js",
     "name": "config",
     "css": [
       "assets/config-B8-mEBLf.css"
-    ],
+    ]
+  },
+  "_maplibre-gl-worker-CObr-myw.js": {
+    "file": "assets/maplibre-gl-worker-CObr-myw.js",
+    "name": "maplibre-gl-worker",
     "assets": [
       "assets/maplibre-gl-worker-MfjJLauD.js"
     ]
   },
+  "_spiritTreeGrowth-CvyYGlvB.js": {
+    "file": "assets/spiritTreeGrowth-CvyYGlvB.js",
+    "name": "spiritTreeGrowth",
+    "imports": [
+      "_config-CEfwjFor.js"
+    ]
+  },
+  "_worldModelLayer-BETEZNc9.js": {
+    "file": "assets/worldModelLayer-BETEZNc9.js",
+    "name": "worldModelLayer",
+    "imports": [
+      "_config-CEfwjFor.js",
+      "_spiritTreeGrowth-CvyYGlvB.js"
+    ]
+  },
   "resources/css/app.css": {
-    "file": "assets/app-bbdivLYR.css",
+    "file": "assets/app-BWgCrEL-.css",
     "name": "app",
     "names": [
       "app.css"
@@ -23,36 +42,41 @@
     "isEntry": true
   },
   "resources/js/main.tsx": {
-    "file": "assets/main-DzXJY8NI.js",
+    "file": "assets/main-CHW2bNvw.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,
     "imports": [
-      "_config-BpfjwSFd.js"
+      "_config-CEfwjFor.js",
+      "_maplibre-gl-worker-CObr-myw.js",
+      "_spiritTreeGrowth-CvyYGlvB.js"
     ],
     "dynamicImports": [
-      "resources/js/pages/world/map/worldModelLayer.ts"
+      "_worldModelLayer-BETEZNc9.js"
     ],
     "css": [
-      "assets/main-6aOoYFCm.css"
+      "assets/main-BeXVnm_j.css"
     ]
   },
-  "resources/js/pages/world/map/worldModelLayer.ts": {
-    "file": "assets/worldModelLayer-DDQT4Epb.js",
-    "name": "worldModelLayer",
-    "src": "resources/js/pages/world/map/worldModelLayer.ts",
-    "isDynamicEntry": true,
+  "resources/js/settings/spirit-tree-sizes.ts": {
+    "file": "assets/spirit-tree-sizes-Brbl84BI.js",
+    "name": "spirit-tree-sizes",
+    "src": "resources/js/settings/spirit-tree-sizes.ts",
+    "isEntry": true,
     "imports": [
-      "_config-BpfjwSFd.js"
+      "_config-CEfwjFor.js",
+      "_spiritTreeGrowth-CvyYGlvB.js",
+      "_worldModelLayer-BETEZNc9.js"
     ]
   },
   "resources/js/settings/villages.tsx": {
-    "file": "assets/villages-D7gYTahM.js",
+    "file": "assets/villages-B1wmPxVB.js",
     "name": "villages",
     "src": "resources/js/settings/villages.tsx",
     "isEntry": true,
     "imports": [
-      "_config-BpfjwSFd.js"
+      "_config-CEfwjFor.js",
+      "_maplibre-gl-worker-CObr-myw.js"
     ]
   }
 }

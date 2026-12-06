@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class HarvestExpedition extends Model
 {
+    public const MAX_MEMBERS = 3;
+
     public $timestamps = false;
 
     protected $guarded = [];
