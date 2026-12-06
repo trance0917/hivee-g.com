@@ -2,11 +2,12 @@ import { Link } from 'react-router-dom';
 import type { MouseEvent } from 'react';
 type TopPanelProps = {
     onLeaveClick: (e: MouseEvent<HTMLAnchorElement>) => void;
+    onInventoryClick?: () => void;
     onShopClick?: () => void;
 };
 
 /** 左上：マップ操作＋各ウィンドウの表示切替。 */
-export default function TopPanel({ onLeaveClick, onShopClick }: TopPanelProps) {
+export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick }: TopPanelProps) {
 
     return (
         <>
@@ -21,6 +22,11 @@ export default function TopPanel({ onLeaveClick, onShopClick }: TopPanelProps) {
                         <img className="w-[36px]" src="/assets/images/menu/icon-user.png" alt="ユーザー" />
                     </Link>
                 </li>
+                {onInventoryClick && <li><button type="button" sound-effect="click-1" onClick={onInventoryClick}
+                    className="flex items-center gap-1 rounded px-2 py-1.5 text-sm hover:bg-white/10">
+                    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+                        <path d="M8 7V5a4 4 0 0 1 8 0v2M5 7h14l2 13H3L5 7zM4 12h16M10 12v3h4v-3" />
+                    </svg>インベントリ</button></li>}
                 {onShopClick && <li><button type="button" sound-effect="click-1" onClick={onShopClick}
                     className="flex items-center gap-1 rounded border border-[#c9a45a] bg-[#71542d] px-2.5 py-1.5 text-sm hover:bg-[#846530]">
                     <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">

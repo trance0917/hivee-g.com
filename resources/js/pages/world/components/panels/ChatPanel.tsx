@@ -128,7 +128,6 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         let active = true;
         const controller = new AbortController();
         let userChannel: string | null = null;
-        let villageChannel: string | null = null;
         const echo = window.Echo;
 
         const receive = (message: ChatMessage) => {
@@ -137,16 +136,10 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
 
         // 公開チャンネルは未ログインでも購読できる。
         echo.channel('chat.global').listen('.chat-message', receive);
-        // DMはアカウントごとに1つの非公開チャンネルを購読する。
+        // DM・所属村・叫びを同じ個人チャンネルで受信。配信先の住民判定はサーバーで行う。
         if (user) {
             userChannel = `chat.user.${user.id}`;
             echo.private(userChannel).listen('.chat-message', receive);
-        }
-
-        // 履歴取得中に届いた村チャットも同じタイムラインに取り込む。
-        if (user?.village_id != null) {
-            villageChannel = `chat.village.${user.village_id}`;
-            echo.private(villageChannel).listen('.chat-message', receive);
         }
 
         const initialize = async () => {
@@ -193,7 +186,6 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
             controller.abort();
             submission.current?.abort();
             echo.leave('chat.global');
-            if (villageChannel) echo.leave(villageChannel);
             if (userChannel) echo.leave(userChannel);
         };
     }, [user?.id, user?.village_id, loadingScope]);

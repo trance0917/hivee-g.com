@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 final class WeaponEffects
 {
     private const LABELS = [
+        'move_speed' => '移動速度',
         'bag_capacity' => 'カバンの重量上限',
         'hunting_normal_quantity' => '狩猟ノーマルの獲得数',
         'hunting_rare_quantity' => '狩猟レアの獲得数',
@@ -37,14 +38,21 @@ final class WeaponEffects
     /** 系統は装備を許可する条件ではなく、追加効果を発動する条件。遠征先でも有効。 */
     public static function active(Character $fairy): Collection
     {
-        $weapon = $fairy->equippedItems()->wherePivot('slot_code', 'weapon')
-            ->with(['equipmentDefinition.effects', 'equipmentDefinition.weaponType.effects'])->first()?->equipmentDefinition;
-        if (!$weapon) {
-            return collect();
+        $equipment = $fairy->equippedItems()
+            ->with(['equipmentDefinition.effects', 'equipmentDefinition.weaponType.effects'])->get();
+        $effects = collect();
+        foreach ($equipment as $item) {
+            $definition = $item->equipmentDefinition;
+            if (!$definition) {
+                continue;
+            }
+            $effects = $effects->concat($definition->effects);
+            $type = $definition->weaponType;
+            if ($type && $type->bonus_specialty === $fairy->specialty) {
+                $effects = $effects->concat($type->effects);
+            }
         }
-
-        return $weapon->weaponType->bonus_specialty === $fairy->specialty
-            ? $weapon->effects->concat($weapon->weaponType->effects) : $weapon->effects;
+        return $effects;
     }
 
     public static function count(Collection $effects, string $stat, int $base): int

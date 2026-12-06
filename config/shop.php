@@ -13,6 +13,9 @@ return [
     ],
     // 販売対象だけを掲載。装備の部位は equipment_definitions を参照する。
     'products' => [
+        'leafdew_nectar' => ['price' => 30, 'filter' => 'character'],
+        'moonlight_nectar' => ['price' => 50, 'filter' => 'character'],
+        'starcrown_nectar' => ['price' => 80, 'filter' => 'character'],
         'twig_bow' => ['price' => 100],
         'amber_sword' => ['price' => 100],
         'bud_staff' => ['price' => 100],

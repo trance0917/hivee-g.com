@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import './VillageHarvestItems.css';
 
-const rarities = {
+export const rarities = {
     normal: { label: 'ノーマル', frame: 'border-stone-300 bg-stone-50' },
     rare: { label: 'レア', frame: 'border-sky-400 bg-sky-50' },
     super_rare: { label: 'スーパーレア', frame: 'border-violet-400 bg-violet-50' },
@@ -27,7 +27,7 @@ function slotLabel(item: HarvestItem) {
     return group + '・' + rarities[item.rarity].label;
 }
 
-function ItemImage({ item }: { item: HarvestItem }) {
+export function ItemImage({ item }: { item: HarvestItem }) {
     const [missing, setMissing] = useState(false);
     // 未制作の画像でも枠と操作を残す。実画像は品目コードのファイルを配置すれば表示される。
     if (missing) return item.source === 'village'

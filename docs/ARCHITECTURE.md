@@ -168,7 +168,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - マス選択時は青い塗りが中心から外周へ約0.5秒で広がる。別のマスを選ぶと演出も切り替わる。移動先は紫の破線に沿う光が約3秒周期で明滅する。端末で「動きを減らす」を設定している場合はどちらも静止表示になる。
 
 - 村の操作メニューは上から順に「この村へキャラクターを移動」「この村を拡大」「この村を縮小」「初期表示の位置へ戻る」「メニューを閉じる」。拡大・縮小は選択村を基準に行う。中央への移動がドラッグで中断され、目的地に届かなかった場合はメニューを開かない。
-- 移動の小窓は `GET /api/villages/{hex}/travel` で所有妖精の候補と経路を読み、確定時の `POST /api/villages/{hex}/travel/{character}` で出発する。サーバーは所有者の妖精を行ロックし、駐屯地・移動状態と最新の見積もりを検証する。確認した経路が変わった場合は、所要時間が同じでもHTTP 409を返す。成功時の応答は初期データと同じ形式。
+- 移動の小窓は `GET /api/villages/{hex}/travel` で所有妖精の候補と経路を読み、確定時の `POST /api/villages/{hex}/travel/{character}` で出発する。扇形メニューの旗は実効 `is_developable` が真のマスだけに表示する。両APIも精霊樹と同じ基準で目的地を検証し、村のないマスならHTTP 422を返す。出発時は妖精を行ロックし、村・地形の設定を再読込して見積もりを照合する。確認した経路が変わった場合は、所要時間が同じでもHTTP 409を返す。成功時の応答は初期データと同じ形式。
 - 妖精の候補一覧から出発確認まで、小窓の外ではドラッグ・スワイプで地図を移動し、ホイール・ピンチで拡縮できる。この間は目的村を固定し、別のマスをタップしても村の選択・詳細・操作メニューは切り替わらない。小窓を閉じるとマスを再び選べる。
 - 候補取得と出発はどちらも `VillageTravelRoutes::toDestination()` を使う。`village_neighbors` の通行可能な辺を目的村から逆向きに探索し、出発村ごとに経路を復元する。経路上のH3セル列を `path`、その区間数（`count($path) - 1`）を `steps`、地形係数から求めた所要秒数を `seconds` として返す。候補APIは `steps` の昇順で「○マス先・所要時間」を表示できるように値を渡す。[経路選択と迂回時の表示例](GAME_RULES.md#2-マップ開拓移動)
 - 妖精を選ぶと、`travelRoutePreview.ts` が候補の `path` に沿って、出発地・通過マス・目的地の中心に淡いピンクの光点を描く。光点の基準直径はマス幅の約17.6%で、各中心をズームに応じて幅3〜5pxの同色の線で結ぶ。点と線にはぼかしをかける。
@@ -193,16 +193,20 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - `h3Grid.ts` の**背景全面グリッド生成処理はコメントアウトされている**。地図の見た目だけで全面グリッド機能が完成していると判定しない。
 - MapLibreスタイルは `VITE_MAPTILER_KEY` があればMapTiler、なければMapLibreデモスタイルを利用する分岐がある（キーの値は文書化しない）。
 
-### 駐屯地での収穫
+### 単独・合同の収穫遠征
 
-ワールド下部の妖精欄から開く [CharacterHarvestModal](../resources/js/pages/world/components/panels/CharacterHarvestModal.tsx) は、駐屯地で使える鈴と収穫結果を表示する。以下のAPIは所有する妖精に対して実行できる。どちらも到着済みの移動を先に反映する。[CharacterHarvestController](../app/Http/Controllers/Api/CharacterHarvestController.php)
+ワールドの稲穂ボタンから遠征を作成する。駐屯地の募集印から参加し、下部パネルの「遠征状況・収穫結果」で本人の履歴を確認できる。[画面と抽選の仕様](HARVEST_EXPEDITIONS.md)
 
-| API | 処理 |
+| API | 用途 |
 |---|---|
-| `GET /api/characters/{character}/harvest` | 駐屯地、カバン重量と上限、鈴の残数、次の収穫番号、直前の結果を返す。 |
-| `POST /api/characters/{character}/harvest` | 村・収穫番号・選んだ鈴を照合し、鈴消費、抽選、限定在庫の減算、カバンへの加算、履歴保存を一括で確定する。獲得品と更新後の状態を返す。 |
+| GET /api/villages/{hex}/expeditions | 実経路順の候補・往復時間・使用できる倉庫在庫 |
+| POST /api/villages/{hex}/expeditions | 妖精を確保し、募集または単独準備を開始 |
+| POST /api/expeditions/{id}/members | 同じ駐屯地の妖精で便乗 |
+| PUT /api/expeditions/{id}/members/{fairy} | 出発前に自分の持ち込み品を再予約 |
+| DELETE /api/expeditions/{id}/members/{fairy} | 便乗の取消、主催なら解散 |
+| GET /api/expeditions | 期限を処理して参加中・募集中・本人の直近20遠征を取得 |
 
-`character_harvests` は妖精IDと収穫番号の組を一意にする。同じ村・鈴での再送は保存済みの結果を返し、同じ番号で村や鈴が異なる場合は409を返す。[収穫処理](../app/Services/CharacterHarvest.php)・[APIテスト](../tests/Feature/CharacterHarvestTest.php)
+[受付](../app/Services/ExpeditionBooking.php)と[進行](../app/Services/ExpeditionClock.php)は同じ遠征行をロックする。毎秒のスケジューラと画面からの照会は共通の進行処理を使う。各段階は予定時刻を起点に進み、終了時に予約・収穫明細・EXP付与元を照合できる。従来の即時収穫履歴は旧テーブルに残る。
 
 ### DBとの関係
 
@@ -243,7 +247,7 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 
 - DMの宛先検索は **`users.text_id`** で行い、DBの `chat_messages.recipient_user_id` に保存。**キャラクターは送信に不要**。
 - DMの購読先は **`chat.user.{userId}`**（PrivateChannel、本人のみ購読可能）。従来の `chat.character.{id}` は使用しない。
-- 村チャットは**`users.village_id`** に基づく `chat.village.{villageId}`。キャラクターの滞在村とは独立。
+- 村チャットは**`users.village_id`** から現在の住民を求め、各人の `chat.user.{userId}` に配信。キャラクターの滞在村とは独立。
 - 新しいメッセージは `sender_user_text_id` / `recipient_user_text_id` をスナップショット保存。今回の新migrationで旧キャラクター送受信4カラムを削除する。旧DMの送受信ユーザーIDは維持する。
 - 過去のDMは `user_id` / `recipient_user_id` で閲覧でき、旧ユーザー公開IDスナップショットは復元されない。APIレスポンスは現在のユーザー公開IDを補完する。
 - ChatPanelはユーザー単位のDMチャンネルを1つ購読する。履歴・送信結果・リアルタイム配信では `users.name` を表示し、名前をタップすると相手を選択済みの個人チャットに切り替える。送信済みDMには受信者名、受信DMには送信者名を表示する。
@@ -254,7 +258,7 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 #### 叫ぶ（3マス／6マス）
 
 - 送信時にブラウザで測位し、緯度・経度をH3解像度8のセルへ変換する。ブラウザは最大30秒前の測位結果を再利用できる。測位の拒否・失敗時と配信対象がゼロの場合は下書きを維持する。測位にはHTTPSなどの安全なオリジンが必要。
-- `ShoutChat` は PHP の実行環境から Node.js と既存の npm 依存 `h3-js` を使う。現在地を1段目とし、H3の移動回数を2または5に設定する。登録済みの村に既存の非公開チャンネルで配信し、本文と `origin_h3` を `chat_messages` に1件保存する。緯度・経度はサーバーへ送らず、発信元セルは履歴APIと配信データに含めない。
+- `ShoutChat` は PHP の実行環境から Node.js と既存の npm 依存 `h3-js` を使う。現在地を1段目とし、H3の移動回数を2または5に設定する。登録済みの村の住民に個人チャンネルで配信し、本文と `origin_h3` を `chat_messages` に1件保存する。緯度・経度はサーバーへ送らず、発信元セルは履歴APIと配信データに含めない。
 - 履歴は所属村を中心としたH3範囲と発信元セルで照合する。所属村ごとの範囲計算結果は1日キャッシュする。送信者は範囲外に所属していても自分のシャウトを読める。関連テーブルのmigrationは不要。
 
 ## 5. 主なLaravelモデルと関係
@@ -326,9 +330,17 @@ resources/css/app.css                   # スタイル
 vite.config.js                          # Vite / alias @ / TLS等
 ```
 
+## 所属村の移籍
+
+村詳細の `VillageTransferDialog` は `GET /api/villages/{hex_id}/transfer` で移籍前の所属・待機時間・前回の操作番号を取得する。確認後に同じURLへPOSTする。`VillageTransferController` は所有者行をロックし、対象村の入村可否、所属、待機期限、確認時の条件を再検証する。成功時は初期データ形式で新しい所属を返す。
+
+`users.village_joined_at` は現在の村に入った日時、`village_transfer_available_at` は次回の移籍解禁日時、`village_transfer_token` は最後の移籍操作番号。既存ユーザーにも初回移籍の制限はかからない。環境設定と帰還時の処理は[ゲームルール](GAME_RULES.md#2-マップ開拓移動)を参照。
+
 ## 妖精の武器と製作
 
-妖精ごとの武器画面は `GET /api/characters/{character}/weapons` で倉庫の武器、現在の装備、レシピ、帰還状態を取得する。同じURLへのPUTは画面で確認した変更前の品目と次の品目を送る。変更中に他の操作が先に確定したら現在の装備を取り直す。`POST /api/characters/{character}/unload` は所属村での一括回収、`POST /api/workshop/crafts` は倉庫材料によるユーザー単位の製作を担当する。[武器と効果](INVENTORY.md#武器)
+ワールド上部の「インベントリ」は `GET /api/inventory` でログインユーザーの倉庫と装着中の現物を取得する。`POST /api/inventory/uses` は品目IDと操作UUIDを受け、1個の消費と付与を同じ取引で確定し最新の一覧を返す。[倉庫からのアイテム使用](INVENTORY.md#倉庫からのアイテム使用)
+
+妖精ごとの武器画面は `GET /api/characters/{character}/weapons` で倉庫の武器、現在の装備、レシピ、帰還状態を取得する。同じURLへのPUTは画面で確認した変更前と次の品目ID・装備個体IDを送る。変更中に他の操作が先に確定したら現在の装備を取り直す。`POST /api/characters/{character}/unload` は所属村での一括回収、`POST /api/workshop/crafts` は倉庫材料によるユーザー単位の製作を担当する。[武器と効果](INVENTORY.md#武器)
 
 ## 7. 現時点で未確認の重要機能
 
@@ -337,7 +349,7 @@ vite.config.js                          # Vite / alias @ / TLS等
 - キャラクターの枠課金・決済、体力・移動距離の消費式
 - 行軍値・開拓度の算定／永続化
 - 防具の付け替え・共同収集。
-- ユーザー所属村の変更、妖精の専用帰還ボタン、手動奉納、精霊樹の成長
+- 妖精の専用帰還ボタン、手動奉納、精霊樹の成長
 - 通貨、アイテム取引、サブスク制限
 - 祭り・討伐・財宝・装備・お守り
 - チャットの村／都道府県／同盟／周辺セルへの配信
@@ -350,9 +362,9 @@ vite.config.js                          # Vite / alias @ / TLS等
 
 - **ユーザーの所属村:** `users.village_id`。`villages.id` に外部キー。既存レコードはNULLで開始し、ユーザーの意思確認なしの自動割当はしない。
 - **妖精の滞在村:** 11月15日時点では `characters.village_id` を滞在村として扱い、`Character::stayVillage()` を追加した。その後、駐屯地への移動を実装し、到着時にこの列を目的村のIDに更新するようになった。
-- **収穫品**は妖精の `character_items` に保管し、所属村への帰還後に `user_items` へ回収する設計。倉庫は初期200個、妖精のカバンは重量制。回収・奉納処理は未実装。
+- **収穫品**は妖精の `character_items` に保管し、所属村への帰還後に `user_items` へ回収する設計。倉庫は初期200個、妖精のカバンは重量制。帰還後の手動回収は実装済み。奉納処理は未実装。
 - **倉庫と村移籍**　`user_items.user_id` が倉庫の所有者を示す。所属村が変わっても同じユーザーの在庫を参照する。
-- **回収:** 妖精がユーザー所属村へ帰還したことと妖精の所有者をサーバー側で確認し、手動の荷下ろしで妖精カバンの減算とユーザー倉庫の加算を一取引で確定する。移籍中の扱いは未決定。
+- **回収**　到着予定時刻の所属村に帰還すると `CharacterArrivals` が `WarehouseStock::unload` で全量を回収する。移籍は所有者をロックして到着済みの移動を先に処理する。手動回収も同じ倉庫処理を使う。
 - **奉納:** ユーザー**倉庫**から現在のユーザー所属村へだけ手動で行う。導入時は倉庫所有・在庫・所属村・量・評価期間を検証し、倉庫在庫減算と村への寄与を同一DBトランザクション等で安全に扱う。
 - **有償廃棄:** 遠征先での廃棄権を購入可能にする方針。具体的な課金／権限／ログ／返金処理は未定。
 - **チャット履歴互換:** ユーザー主体に統一するため旧行のキャラクター紐付けは削除する。新規・旧DMとも `user_id` / `recipient_user_id` を使用する。旧 `recipient_user_id` がNULLのDMがあればmigrationを停止し補正を促す。**キャラクター単位の送信者・宛先履歴は消えるためバックアップ必須**。
@@ -362,7 +374,7 @@ vite.config.js                          # Vite / alias @ / TLS等
 ## 8. 実装時に優先して確認したい具体箇所
 
 1. **今回対応済み（コード上）** — 未対応チャット形式をエラーにする、本文上限を100文字へ統一、都道府県記号コメントを `*` へ整理。
-2. **初回の所属村登録は実装済み**。移動時間・村移籍を伴うチャンネル切替は未対応。倉庫はユーザー所有のため村移籍時に在庫を移すデータ処理は不要だが、移籍中の回収・奉納可否は未決定。
+2. 初回の所属登録と所属村の移籍は実装済み。倉庫の所有者はユーザーのため、移籍時に在庫の付け替えは発生しない。
 3. **要確認** — 旧 `users.village_id` 欠損データの設定方法、データ移行後の村チャット利用可否。
 4. `app/Http/Controllers/Api/VillageController.php` — `saveVillages()` 内でtransaction外とtransaction内の**2回のupsert**があるように見える。保存API登録の有無も確認。
 5. `resources/js/main.tsx` — React QueryのProviderがコメントアウト。`useInitialData` とZustand初期データ取得の二重系統を整理する余地。

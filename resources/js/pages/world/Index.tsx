@@ -6,11 +6,15 @@ import { useCharacters, usePendingCharacter, useUser } from '@/stores/useInitial
 import VillageSelectionPanel from './components/panels/VillageSelectionPanel';
 import WorldMap from '@/pages/world/components/WorldMap';
 import WorldMapGuide from './components/guides/WorldMapGuide';
+import ExpeditionModal from './components/expeditions/ExpeditionModal';
+import {useExpeditions} from './components/expeditions/useExpeditions';
+import type {ExpeditionScreen} from './components/expeditions/types';
 import VillageActionMenu from './components/VillageActionMenu';
 import CharacterTravelModal from './components/panels/CharacterTravelModal';
 import type { VillageMenuAnchor } from './map/villageMenuLayout';
 
 import TopPanel from '@/pages/world/components/panels/TopPanel';
+import InventoryModal from './components/inventory/InventoryModal';
 import ShopModal from './components/shop/ShopModal';
 
 
@@ -27,6 +31,8 @@ export default function Index() {
     const pendingFairy = usePendingCharacter();
     const characters = useCharacters();
     const shopOpen = !!user && !!user.village_id && characters.length > 0 && !pendingFairy && (params.get('shop') === '1' || params.has('shop_order'));
+    const [inventoryOpen, setInventoryOpen] = useState(false);
+    const canOpenInventory = !!user?.village_id && characters.length > 0 && !pendingFairy;
     function toggleShop(open: boolean) {
         setParams(old => {
             const next = new URLSearchParams(old);
@@ -40,6 +46,8 @@ export default function Index() {
     const [candidateHex, setCandidateHex] = useState<string | null>(null);
     const [menuAnchor, setMenuAnchor] = useState<VillageMenuAnchor | null>(null);
     const [travelHex, setTravelHex] = useState<string | null>(null);
+    const [expedition, openExpedition] = useState<ExpeditionScreen|null>(null);
+    const expeditions = useExpeditions(canOpenInventory ? user?.id : undefined);
     const travelOpen = travelHex !== null;
     const closeVillageMenu = useCallback(() => setMenuAnchor(null), []);
 
@@ -63,10 +71,10 @@ export default function Index() {
     return (
         <WorldMapProvider>
             <div className="world-screen relative h-screen w-screen overflow-hidden">
-                <WorldMap cellSelectionLocked={travelOpen || shopOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
+                <WorldMap trips={expeditions.trips} onRecruit={origin=>openExpedition({kind:'board',origin})} cellSelectionLocked={!!expedition || travelOpen || shopOpen || inventoryOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
                 {!needsVillage && menuAnchor && (
                     <VillageActionMenu key={menuAnchor.hex} village={menuAnchor} onClose={closeVillageMenu}
-                        onMove={() => setTravelHex(menuAnchor.hex)} />
+                        onHarvest={()=>openExpedition({kind:'form',hex:menuAnchor.hex})} onMove={() => setTravelHex(menuAnchor.hex)} />
                 )}
                 {travelHex && <CharacterTravelModal key={travelHex} hex={travelHex} onClose={() => setTravelHex(null)} />}
                 <div inert={travelOpen} className="world-hud absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10">
@@ -89,13 +97,15 @@ export default function Index() {
                     }
     `}>
                         <div className="pointer-events-auto rounded-lg border border-[#cba765] bg-gradient-to-b from-[#66563d] to-[#352b21] p-1 text-[#fff2ce] shadow-md">
-                            <TopPanel onLeaveClick={onLeaveClick('/')} onShopClick={user ? () => toggleShop(true) : undefined} />
+                            <TopPanel onInventoryClick={canOpenInventory ? () => setInventoryOpen(true) : undefined} onLeaveClick={onLeaveClick('/')} onShopClick={user ? () => toggleShop(true) : undefined} />
                         </div>
                     </div>
 
                     {/* 入村中は地図を広く使い、通常のマス情報は入村後に表示する。 */}
-                    {!needsVillage && <BottomPanel />}
+                    {!needsVillage && <BottomPanel onHarvest={(hex,fairy)=>openExpedition({kind:'form',hex,fairy})} onHistory={()=>openExpedition({kind:'board'})} trips={expeditions.trips}/>}
                 </div>
+                {canOpenInventory && inventoryOpen && <InventoryModal key={user.id} userId={user.id} onClose={() => setInventoryOpen(false)} />}
+                {expedition && <ExpeditionModal screen={expedition} open={openExpedition} close={()=>openExpedition(null)} {...expeditions}/>}
                 {shopOpen && <ShopModal key={user.id} userId={user.id} onClose={() => toggleShop(false)}/>}
             </div>
         </WorldMapProvider>

@@ -154,7 +154,7 @@ class ChatController extends Controller
         $channels = match ($type) {
             ChatMessageType::Global => ['chat.global'],
             ChatMessageType::Nearby3, ChatMessageType::Nearby6 => $shoutChannels,
-            ChatMessageType::VillageMember => ['chat.village.'.$message->target_id],
+            ChatMessageType::VillageMember => ChatMessageEvent::villageAudience([$message->target_id]),
             ChatMessageType::Direct => array_values(array_unique([
                 'chat.user.'.$user->id,
                 'chat.user.'.$message->recipient_user_id,

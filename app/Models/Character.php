@@ -7,6 +7,7 @@ use App\Models\Traits\HasExperience;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Character extends Model
 {
@@ -45,6 +46,11 @@ class Character extends Model
     {
         return $this->belongsToMany(Item::class, 'character_items')
             ->using(CharacterItem::class)->withPivot('quantity');
+    }
+
+    public function carriedEquipment(): HasMany
+    {
+        return $this->hasMany(EquipmentInstance::class, 'carrier_id');
     }
 
     public function equippedItems(): BelongsToMany

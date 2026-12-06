@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Models\ChatMessage as ChatMessageModel;
+use App\Models\User;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -22,6 +23,13 @@ class ChatMessage implements ShouldBroadcast
         public ChatMessageModel $chatMessage,
         public array $channels,
     ) {}
+
+    /** 移籍前に開いた別端末にも旧村の新着本文を送らないよう、現在の住民の個人チャンネルを使う。 */
+    public static function villageAudience(iterable $villageIds): array
+    {
+        return User::whereIn('village_id', $villageIds)->pluck('id')
+            ->map(fn ($id) => 'chat.user.'.$id)->all();
+    }
 
     /** @return array<int, Channel> */
     public function broadcastOn(): array

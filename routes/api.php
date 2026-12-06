@@ -1,16 +1,18 @@
 <?php
 use App\Events\ChatMessage;
+use App\Http\Controllers\Api\InventoryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\InitialDataController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\CharacterTravelController;
-use App\Http\Controllers\Api\CharacterHarvestController;
+use App\Http\Controllers\Api\ExpeditionController;
 use App\Http\Controllers\Api\CharacterWeaponController;
 use App\Http\Controllers\Api\ShopController;
 use App\Http\Controllers\Api\VillageController;
 use App\Http\Controllers\Api\VillageMembershipController;
 use App\Http\Controllers\Api\VillageRosterController;
+use App\Http\Controllers\Api\VillageTransferController;
 use App\Http\Controllers\Api\ProfileSetupController;
 use App\Http\Middleware\RequireProfileSetup;
 use App\Http\Middleware\EnsureChatAllowed;
@@ -20,6 +22,18 @@ Route::get('/chat/messages', [ChatController::class, 'index']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::middleware([RequireProfileSetup::class, 'cache.headers:private;no_store'])->group(function () {
+        Route::get('/villages/{village:hex_id}/transfer', [VillageTransferController::class, 'preview']);
+        Route::post('/villages/{village:hex_id}/transfer', [VillageTransferController::class, 'store'])->middleware('throttle:15,1');
+        Route::get('/expeditions', [ExpeditionController::class, 'index']);
+        Route::get('/villages/{village:hex_id}/expeditions', [ExpeditionController::class, 'options']);
+        Route::middleware('throttle:40,1')->group(function () {
+            Route::post('/villages/{village:hex_id}/expeditions', [ExpeditionController::class, 'create']);
+            Route::post('/expeditions/{id}/members', [ExpeditionController::class, 'join'])->whereNumber('id');
+            Route::put('/expeditions/{id}/members/{fairy}', [ExpeditionController::class, 'update'])->whereNumber(['id','fairy']);
+            Route::delete('/expeditions/{id}/members/{fairy}', [ExpeditionController::class, 'leave'])->whereNumber(['id','fairy']);
+        });
+        Route::get('/inventory', [InventoryController::class, 'show']);
+        Route::post('/inventory/uses', [InventoryController::class, 'useItem'])->middleware('throttle:30,1');
         Route::get('/characters/{character}/weapons', [CharacterWeaponController::class, 'show'])->whereNumber('character');
         Route::middleware('throttle:30,1')->group(function () {
             Route::put('/characters/{character}/weapons', [CharacterWeaponController::class, 'update'])->whereNumber('character');
@@ -46,9 +60,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware([RequireProfileSetup::class, 'throttle:15,1'])->group(function () {
         Route::post('/villages/{village:hex_id}/join', [VillageMembershipController::class, 'join']);
         Route::post('/characters', \App\Http\Controllers\Api\CreateCharacterController::class);
-        // 所有妖精の駐屯地で鈴の在庫を確認し、収穫1回を確定する。
-        Route::get('/characters/{character}/harvest', [CharacterHarvestController::class, 'show'])->whereNumber('character');
-        Route::post('/characters/{character}/harvest', [CharacterHarvestController::class, 'store'])->whereNumber('character');
         Route::get('/villages/{village:hex_id}/travel', [CharacterTravelController::class, 'candidates']);
         Route::post('/villages/{village:hex_id}/travel/{character}', [CharacterTravelController::class, 'depart'])
             ->whereNumber('character');
@@ -72,6 +83,3 @@ Route::get('/world/villages', [VillageController::class, 'getVisibleVillages']);
 //
 //    return response()->json(['status' => 'Message sent!']);
 //});
-
-
-

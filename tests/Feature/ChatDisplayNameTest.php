@@ -64,13 +64,17 @@ class ChatDisplayNameTest extends TestCase
         $neighbor = User::create(['name' => '隣村']);
         $neighbor->forceFill(['village_id' => 34])->save();
 
+        $former = User::create(['name' => '移籍済み']);
+        $former->forceFill(['village_id' => 12])->save();
+        $former->forceFill(['village_id' => 34])->save();
+
         $villageBody = '** 全体という文字を村に送る';
         $this->actingAs($sender)->postJson('/api/chat/send', [
             'type' => 'village', 'message' => $villageBody, 'target_id' => 34,
         ])->assertCreated()->assertJsonPath('message.message', $villageBody);
         $this->assertDatabaseHas('chat_messages', ['type' => 2, 'target_id' => 12, 'message' => $villageBody]);
         Event::assertDispatched(ChatMessageEvent::class, fn ($event) =>
-            array_column($event->broadcastOn(), 'name') === ['private-chat.village.12']);
+            array_column($event->broadcastOn(), 'name') === ['private-chat.user.'.$sender->id]);
 
         $globalBody = '*#@ '.str_repeat('🌸', 96);
         $this->postJson('/api/chat/send', ['type' => 'global', 'message' => $globalBody])
@@ -145,6 +149,12 @@ class ChatDisplayNameTest extends TestCase
         $guest = User::create(['name' => '村未登録']);
 
         $this->actingAs($sender);
+        $residents = [];
+        foreach ([10, 12, 13, 15, 16] as $village) {
+            $resident = User::create(['name' => '村人']);
+            $resident->forceFill(['village_id' => $village])->save();
+            $residents[$village] = $resident;
+        }
         foreach ([['shout_3', 7, [10, 12]], ['shout_6', 8, [10, 12, 13, 15]]] as [$type, $code, $villages]) {
             $response = $this->postJson('/api/chat/send', [
                 'type' => $type,
@@ -156,7 +166,7 @@ class ChatDisplayNameTest extends TestCase
             $id = $response->json('message.id');
             $this->assertDatabaseHas('chat_messages', ['id' => $id, 'type' => $code,
                 'origin_h3' => '882e6105edfffff', 'target_id' => null]);
-            $expected = array_map(fn ($village) => 'private-chat.village.'.$village, $villages);
+            $expected = array_map(fn ($village) => 'private-chat.user.'.$residents[$village]->id, $villages);
             $expected[] = 'private-chat.user.'.$sender->id;
             sort($expected);
             Event::assertDispatched(ChatMessageEvent::class, function ($event) use ($id, $expected) {
@@ -172,8 +182,7 @@ class ChatDisplayNameTest extends TestCase
         $this->assertDatabaseCount('chat_messages', 2);
         $this->getJson('/api/chat/messages')->assertOk()->assertJsonCount(2, 'messages');
         foreach ([10 => [7, 8], 12 => [7, 8], 13 => [8], 15 => [8], 16 => []] as $village => $visible) {
-            $resident = User::create(['name' => '村人']);
-            $resident->forceFill(['village_id' => $village])->save();
+            $resident = $residents[$village];
             $history = $this->actingAs($resident)->getJson('/api/chat/messages')->assertOk()->json('messages');
             $this->assertSame($visible, array_column($history, 'type'));
             foreach ($history as $message) {

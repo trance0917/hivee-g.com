@@ -6,8 +6,8 @@ import './CharacterCreationModal.css';
 
 // idはサーバーのCharacterSpecialty（1=狩猟、2=採集）に対応する。
 const choices = [
-    { id: 1, label: '狩猟系', art: 'hunter', benefits: ['狩猟系アイテムを多く獲得', '移動時間5％UP'] },
-    { id: 2, label: '採集系', art: 'gatherer', benefits: ['採集系アイテムを多く獲得', 'レア率5%UP'] },
+    { id: 1, label: '狩猟系', art: 'hunter', benefits: ['狩猟系アイテムを多く獲得', '収穫遠征の移動速度＋5%'] },
+    { id: 2, label: '採集系', art: 'gatherer', benefits: ['採集系アイテムを多く獲得', 'レア以上の出現率＋5%'] },
 ];
 
 export default function CharacterCreationModal() {

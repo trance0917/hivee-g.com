@@ -6,7 +6,8 @@ import { useWorldUIStore } from '../../stores/useWorldUIStore';
 import PanelFrame from './PanelFrame';
 import VillageHarvestItems, { type HarvestItem } from './VillageHarvestItems';
 import VillageStats from './VillageStats';
-import { useCharacters } from '@/stores/useInitialDataStore';
+import VillageTransferDialog from './VillageTransferDialog';
+import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { readSpiritTreeGrowth, treeAtLevel } from '../../map/spiritTreeGrowth';
 
 type VillageDetails = {
@@ -36,6 +37,8 @@ export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
         return () => window.removeEventListener(VILLAGE_STOCK_CHANGED, refresh);
     }, [isOpen]);
     const characters = useCharacters();
+    const home = useUser()?.village_id;
+    const [transferHex, setTransferHex] = useState<string | null>(null);
     const incoming = characters.filter(character => character.destination_village?.hex_id === activeHex);
     // 到着時は開いている村の駐屯数もサーバーの集計から取り直す。
     const ownStationed = characters.filter(character => !character.destination_village && character.stay_village?.hex_id === activeHex)
@@ -58,7 +61,7 @@ export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
             setResult({ hex: activeHex, error: message });
         });
         return () => controller.abort();
-    }, [isOpen, activeHex, loadingScope, ownStationed, stockRevision]);
+    }, [isOpen, activeHex, loadingScope, ownStationed, stockRevision, home]);
 
     if (!isOpen) return null;
     const current = result?.hex === activeHex ? result : null;
@@ -76,10 +79,13 @@ export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
                         alt={tree.modelName} width={80} height={80} className="size-20 shrink-0 object-contain" />}
                     <span className="break-all">{title}{village.can_join && <span className="block text-xs text-green-800">Lv. {village.level}</span>}</span>
                 </span>}
+                headerAction={village?.can_join && home && home !== village.id ? <button type="button"
+                    className="relative mr-2 mb-1 self-end rounded border border-amber-800/35 bg-amber-50/80 px-3 py-1 text-sm text-amber-950 hover:bg-amber-100"
+                    onClick={() => setTransferHex(activeHex)}>この村に移籍</button> : undefined}
                 loadingScope={loadingScope} compactSpinner onClose={() => closeWindow('hexInfo')}>
                 {village && activeHex ? (
                     <div className="px-2 pb-2">
-                        <VillageStats key={activeHex} hex={activeHex} residents={village.residents_count} stationed={village.stationed_characters_count}
+                        <VillageStats key={activeHex + ':' + home} hex={activeHex} residents={village.residents_count} stationed={village.stationed_characters_count}
                             ownStationed={ownStationed} />
                         <VillageHarvestItems key={village.id} items={village.harvest_items} />
                     </div>
@@ -92,6 +98,8 @@ export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
                     {incoming.map(character => <li key={character.id}>{character.name}が移動中</li>)}
                 </ul>}
             </PanelFrame>
+            {village && activeHex && activeHex === transferHex && <VillageTransferDialog key={activeHex} hex={activeHex}
+                name={title} onClose={() => setTransferHex(null)} />}
         </div>
     );
 }

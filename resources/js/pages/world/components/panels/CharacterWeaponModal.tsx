@@ -5,10 +5,10 @@ import { WeaponDetails, type WeaponInfo } from '../WeaponDetails';
 import { orderReference } from '../shop/shopTypes';
 import PanelFrame from './PanelFrame';
 
-type Stock = { id: number; code: string; name: string; quantity: number; weapon: WeaponInfo };
+type Stock = { id: number; instance_id: number; code: string; name: string; quantity: number; weapon: WeaponInfo };
 type Recipe = { id: number; code: string; name: string; output_quantity: number;
     ingredients: { item_id: number; name: string; quantity: number; owned: number }[] };
-type Armory = { at_home: boolean; equipped_id: number | null; specialty: 1 | 2;
+type Armory = { at_home: boolean; equipped_id: number | null; equipped_instance_id: number | null; specialty: 1 | 2;
     weapons: Stock[]; recipes: Recipe[]; carried: number };
 const smallButton = 'rounded border border-amber-600/60 bg-amber-50 px-3 py-1 text-sm hover:bg-white disabled:opacity-50';
 
@@ -58,8 +58,9 @@ export default function CharacterWeaponModal({ id, name, onClose }: { id: number
         }
     }
     function equip(item: Stock) {
-        const takingOff = data?.equipped_id === item.id;
+        const takingOff = data?.equipped_instance_id === item.instance_id;
         void perform(() => axios.put(url + '/weapons', {
+            previous_instance_id: data?.equipped_instance_id, instance_id: takingOff ? null : item.instance_id,
             previous_item_id: data?.equipped_id, item_id: takingOff ? null : item.id,
         }, { loadingScope }), takingOff ? item.name + 'を倉庫に戻しました。' : item.name + 'を装備しました。');
     }
@@ -97,15 +98,14 @@ export default function CharacterWeaponModal({ id, name, onClose }: { id: number
                 {data && (tab === 'weapons' ? <>
                     {!data.at_home && <p>装備の付け替えと荷下ろしは、所属村に帰還すると利用できます。</p>}
                     {data.weapons.length === 0 && <p>倉庫に武器がありません。</p>}
-                    {data.weapons.map(item => <section key={item.id} className="rounded border border-amber-200 bg-white/65 p-2">
+                    {data.weapons.map(item => <section key={item.instance_id} className="rounded border border-amber-200 bg-white/65 p-2">
                         <div className="mb-1 flex items-center gap-2">
                             <img className="size-10 object-contain" src={'/assets/images/items/equipment/' + item.code + '.webp'} alt="" />
-                            <strong className="grow">{item.name} {data.equipped_id === item.id && <small>装備中</small>}</strong>
+                            <strong className="grow">{item.name} {data.equipped_instance_id === item.instance_id && <small>装備中</small>}</strong>
                             <button className={smallButton} disabled={busy || !data.at_home} onClick={() => equip(item)}>
-                                {data.equipped_id === item.id ? '外す' : '装備する'}</button>
+                                {data.equipped_instance_id === item.instance_id ? '外す' : '装備する'}</button>
                         </div>
                         <WeaponDetails weapon={item.weapon} specialty={data.specialty} />
-                        <small>倉庫 {item.quantity.toLocaleString()}個</small>
                     </section>)}
                     <div className="flex items-center justify-between border-t border-amber-200 pt-2">
                         <span>カバンの荷物 {data.carried.toLocaleString()}個</span>

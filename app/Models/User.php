@@ -27,6 +27,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property Carbon|null $village_transfer_available_at
+ * @property string|null $village_transfer_token
  * @property Carbon|null $village_joined_at
  * @property string $password
  * @property string|null $remember_token
@@ -75,6 +77,7 @@ class User extends Authenticatable
         return [
             'village_id' => 'integer',
             'village_joined_at' => 'datetime',
+            'village_transfer_available_at' => 'datetime',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
@@ -144,6 +147,12 @@ class User extends Authenticatable
     }
 
     /** 倉庫の上限に加算する、確定済みの増枠履歴。 */
+    /** 倉庫にある装備現物。装着中・携行中を除く。 */
+    public function storedEquipment(): HasMany
+    {
+        return $this->hasMany(EquipmentInstance::class)->whereNull('equipment_id')->whereNull('carrier_id');
+    }
+
     public function inventoryExpansions(): HasMany
     {
         return $this->hasMany(UserInventoryExpansion::class);

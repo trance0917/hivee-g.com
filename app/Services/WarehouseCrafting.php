@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\EquipmentInstance;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,10 @@ final class WarehouseCrafting
             ->leftJoin('user_items as stock', fn ($join) => $join->on('stock.item_id', '=', 'm.item_id')->where('stock.user_id', $userId))
             ->whereIn('m.recipe_id', $recipes->pluck('id'))->orderBy('m.item_id')
             ->get(['m.recipe_id', 'm.item_id', 'i.name', 'm.quantity', DB::raw('COALESCE(stock.quantity, 0) as owned')])->groupBy('recipe_id');
+        $copies = EquipmentInstance::stored($userId)->selectRaw('item_id, COUNT(*) AS total')->groupBy('item_id')->pluck('total', 'item_id');
+        foreach ($materials->flatten(1) as $material) {
+            $material->owned += (int) $copies->get($material->item_id, 0);
+        }
         return $recipes->each(fn ($recipe) => $recipe->ingredients = $materials->get($recipe->id, collect())->values());
     }
 
@@ -35,9 +40,11 @@ final class WarehouseCrafting
             abort_if($materials->isEmpty() || $materials->min('quantity') < 1 || $recipe->output_quantity < 1, 422, 'このレシピは製作できません。');
 
             // 材料を引いてから完成品を入れる。超過中でも倉庫の総数が減る製作は可能。
-            $net = (int) $recipe->output_quantity - (int) $materials->sum('quantity');
+            $arca = DB::table('items')->where('code', 'arca')->value('id');
+            $net = ($recipe->output_item_id == $arca ? 0 : (int) $recipe->output_quantity)
+                - (int) $materials->where('item_id', '!=', $arca)->sum('quantity');
             if ($net > 0) {
-                $count = DB::table('user_items')->where('user_id', $userId)->sum('quantity');
+                $count = WarehouseStock::used($userId);
                 abort_if($count + $net > WarehouseStock::capacity($userId), 409, '完成品を入れると倉庫の上限を超えます。');
             }
             foreach ($materials as $material) {

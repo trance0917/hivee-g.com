@@ -3,7 +3,8 @@ import type { RefObject } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 maplibregl.setWorkerUrl(workerUrl);
-import { isValidCell, latLngToCell } from 'h3-js';
+import type { Trip } from '../components/expeditions/types';
+import { cellToBoundary, isValidCell, latLngToCell } from 'h3-js';
 import { centerVillageForMenu, villageMenuAtDestination, type VillageMenuAnchor } from '../map/villageMenuLayout';
 import { playSoundEffect } from '@/audio/soundEffects';
 import { useCharacters, useUser } from '@/stores/useInitialDataStore';
@@ -22,13 +23,15 @@ import type { createWorldModelLayer, MapCharacter } from '@/pages/world/map/worl
 import type { SpiritTree } from '@/pages/world/map/spiritTreeModels';
 
 export type WorldMapInteractions = {
+    trips: Trip[];
+    onRecruit: (hex: string) => void;
     cellSelectionLocked: boolean;
     onVillageMenu: (anchor: VillageMenuAnchor | null) => void;
     onVillagePick?: (hex: string) => void;
 };
 
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
-export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVillageMenu, onVillagePick, cellSelectionLocked }: WorldMapInteractions): void {
+export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVillageMenu, onVillagePick, cellSelectionLocked, trips, onRecruit }: WorldMapInteractions): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
     const modelLayer = useRef<ReturnType<typeof createWorldModelLayer> | null>(null);
     const [registered, setRegistered] = useState<RegisteredHex[]>([]);
@@ -38,11 +41,34 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
     const homeHex: string | null = home?.hex_id ?? null;
     const homeLevel: number | undefined = home?.level;
     const characters = useCharacters();
+    const recruit = useEffectEvent((hex:string)=>onRecruit(hex));
+    const recruitingHexes = [...new Set(trips.filter(t=>t.recruiting).map(t=>t.origin))].sort().join(',');
+    useEffect(()=>{
+        const map=mapRef.current;
+        if (!ready || !map || !recruitingHexes) return;
+        const markers=recruitingHexes.split(',').filter(isValidCell).map(hex=>{
+            const [lat,lng]=cellToBoundary(hex).reduce((left,p)=>p[1]<left[1]?p:left);
+            const button=document.createElement('button');
+            button.type='button'; button.className='exp-recruit-marker'; button.textContent='⚑';
+            button.title='合同収穫の募集を見る'; button.setAttribute('aria-label',button.title);
+            button.onclick=e=>{e.stopPropagation();recruit(hex);};
+            return new maplibregl.Marker({element:button}).setLngLat([lng,lat]).addTo(map);
+        });
+        return ()=>markers.forEach(m=>m.remove());
+    },[ready,recruitingHexes]);
     const stationed = useMemo(() => {
         const locations: MapCharacter[] = [];
         for (const character of characters) {
             const hexId = character.stay_village?.hex_id;
             if (typeof hexId === 'string' && isValidCell(hexId)) {
+                const trip = trips.find(t=>t.route && t.members.some(m=>m.mine && m.id===character.id));
+                if (trip?.route) {
+                    const returning = trip.state==='returning';
+                    const leg=returning?trip.route.back:trip.route.out;
+                    locations.push({id:character.id,hexId:leg.path[0],specialty:character.specialty,
+                        trip:leg.path.length>1?{path:leg.path,start:Date.parse((returning?trip.harvest_at:trip.departed_at)!),end:Date.parse((returning?trip.return_at:trip.harvest_at)!)}:null});
+                    continue;
+                }
                 const path = character.travel_path;
                 const start = Date.parse(character.departed_at);
                 const end = Date.parse(character.arrives_at);
@@ -54,7 +80,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             }
         }
         return locations;
-    }, [characters]);
+    }, [characters,trips]);
     const spiritTrees = useMemo(() => {
         const trees: SpiritTree[] = [];
         for (const { hex_id: hexId, is_developable, level } of registered) {
@@ -81,11 +107,12 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         // イベント内ではgetState()を使い、古いReactクロージャを参照しない。
         useWorldStore.getState().setActiveHex(hex);
         useWorldUIStore.getState().openWindow('hexInfo');
-        if (!registered.some((village) => village.hex_id === hex)) {
+        const cell = registered.find(village => village.hex_id === hex);
+        if (!cell) {
             onVillageMenu(null);
             return;
         }
-        centerVillageForMenu(map, hex, clickLongitude);
+        centerVillageForMenu(map, hex, clickLongitude, cell.is_developable === true);
     });
 
     // 初回はこの座標で地図を生成し、入村確定時は表示中の地図の中心だけを更新する。
@@ -116,11 +143,11 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         let unsubscribeSelection: (() => void) | undefined;
         let cancelReveal: (() => void) | undefined;
 
-        const onMoveEnd = (event: maplibregl.MapMovementEvent & { villageMenuHex?: string }) => {
+        const onMoveEnd = (event: maplibregl.MapMovementEvent & { villageMenuHex?: string; canStation?: boolean }) => {
             updateVisibleGrid(map);
             const hex = event.villageMenuHex;
             if (hex && hex === useWorldStore.getState().activeHex) {
-                onVillageMenu(villageMenuAtDestination(map, hex));
+                onVillageMenu(villageMenuAtDestination(map, hex, event.canStation === true));
             }
         };
         const closeMenu = () => onVillageMenu(null);

@@ -39,7 +39,11 @@ export default function CharacterTravelModal({ hex, onClose }: { hex: string; on
         const controller = new AbortController();
         axios.get<Options>(url, { signal: controller.signal, loadingScope })
             .then(({ data }) => { if (!controller.signal.aborted) setOptions(data); })
-            .catch(() => { if (!controller.signal.aborted) setError('候補を取得できませんでした。'); });
+            .catch(cause => {
+                if (controller.signal.aborted) return;
+                const reason = axios.isAxiosError(cause) && cause.response?.status === 422 ? cause.response.data?.message : null;
+                setError(reason || '候補を取得できませんでした。');
+            });
         return () => controller.abort();
     }, [user?.id, url, loadingScope, revision]);
 

@@ -83,6 +83,7 @@ class CreateCharacterTest extends TestCase
             $table->unsignedInteger('level')->default(1);
             $table->unsignedBigInteger('exp')->default(0);
             $table->foreignId('user_id')->constrained();
+            $table->unsignedBigInteger('harvest_expedition_id')->nullable();
             $table->unsignedTinyInteger('slot');
             $table->string('name');
             $table->unsignedTinyInteger('specialty');
@@ -94,6 +95,14 @@ class CreateCharacterTest extends TestCase
         (require database_path('migrations/2026_12_02_020000_add_travel_to_characters.php'))->up();
         (require database_path('migrations/2026_12_02_030000_add_travel_path_to_characters.php'))->up();
         (require database_path('migrations/2026_12_05_040000_add_stationed_at_to_characters.php'))->up();
+    }
+
+    private function createTravelEquipmentTables(): void
+    {
+        Schema::create('items', function (Blueprint $t) { $t->id(); });
+        Schema::create('character_equipment', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('item_id'); $t->unsignedBigInteger('character_id'); $t->string('slot_code');
+        });
     }
 
     public function test_first_social_login_requires_profile_setup_and_can_resume_before_joining(): void
@@ -252,6 +261,9 @@ class CreateCharacterTest extends TestCase
     public function test_village_harvest_preview_lists_only_its_terrain_in_rarity_then_specialty_order(): void
     {
         $this->createHarvestPreviewTables();
+        // 品目の表示グレードと地形・村の抽選枠は別物。駐屯不可のセルでも収穫候補を参照できる。
+        Schema::table('items', fn (Blueprint $table) => $table->string('rarity')->default('normal'));
+        DB::table('villages')->where('id', 8)->update(['is_developable' => false]);
 
         DB::table('terrains')->insert(['code' => 'farmland', 'name' => '農地']);
         DB::table('villages')->where('id', 9)->update(['terrain_code' => 'farmland']);
@@ -373,6 +385,74 @@ class CreateCharacterTest extends TestCase
         $this->postJson($village.'/join')->assertConflict();
         $this->assertSame(9, $user->fresh()->village_id);
         $this->assertEquals($joinedAt, $user->fresh()->village_joined_at);
+    }
+
+    public function test_transfers_require_confirmation_of_current_membership_and_respect_the_exact_deadline(): void
+    {
+        (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
+        $home = '/api/villages/882e60eaa1fffff';
+        $away = '/api/villages/882e60eaa3fffff';
+        $this->getJson($away.'/transfer')->assertUnauthorized();
+        $owner = User::create(['name' => '移籍者']);
+        $this->actingAs($owner);
+        $this->getJson($away.'/transfer')->assertConflict();
+        $this->freezeSecond();
+        $this->postJson($home.'/join')->assertOk();
+        $this->getJson($home.'/transfer')->assertConflict();
+        $this->assertNull($owner->fresh()->village_transfer_available_at);
+        $this->travel(1)->second();
+        $quote = $this->getJson($away.'/transfer')->assertOk()->assertJsonPath('cooldown_hours', 3)->json();
+        $input = $quote + ['reference' => (string) \Illuminate\Support\Str::uuid()];
+        DB::table('villages')->where('id', 9)->update(['is_developable' => false]);
+        $this->postJson($away.'/transfer', $input)->assertUnprocessable();
+        DB::table('villages')->where('id', 9)->update(['is_developable' => null]);
+        $this->postJson($away.'/transfer', array_replace($input, ['cooldown_hours' => 0]))->assertConflict();
+        $this->postJson($away.'/transfer', $input)->assertOk()->assertJsonPath('user.village_id', 9);
+        $joined = $owner->fresh()->village_joined_at;
+        $this->assertEquals(now(), $joined);
+        $this->travel(1)->second();
+        $this->postJson($away.'/transfer', $input)->assertOk();
+        $this->assertEquals($joined, $owner->fresh()->village_joined_at);
+        $this->getJson($home.'/transfer')->assertConflict()->assertJsonPath('message', '移動できません。あと3時間滞在する必要があります。');
+        $back = ['reference' => (string) \Illuminate\Support\Str::uuid(), 'previous_transfer' => $input['reference'],
+            'origin_id' => 9, 'cooldown_hours' => 3];
+        $this->travelTo($joined->copy()->addHours(3)->subSecond());
+        $this->postJson($home.'/transfer', $back)->assertConflict();
+        $this->travel(1)->second();
+        $this->postJson($home.'/transfer', $back)->assertOk()->assertJsonPath('user.village_id', 8);
+        // 一周して同じ村に戻っても、古い確認画面は使えない。
+        $this->postJson($away.'/transfer', $input)->assertConflict();
+    }
+
+    public function test_arrivals_at_or_before_transfer_unload_at_the_old_home_and_later_arrivals_keep_their_bag(): void
+    {
+        (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
+        Schema::create('character_items', function (Blueprint $t) {
+            $t->id(); $t->unsignedInteger('character_id'); $t->unsignedInteger('item_id'); $t->unsignedInteger('quantity');
+        });
+        Schema::create('equipment_instances', function (Blueprint $t) {
+            $t->id(); $t->unsignedInteger('user_id'); $t->unsignedInteger('carrier_id')->nullable();
+        });
+        $at = $this->freezeSecond();
+        $owner = User::create(['name' => '移籍者']);
+        $owner->forceFill(['village_id' => 8])->save();
+        foreach ([1, 2] as $slot) {
+            $id = DB::table('characters')->insertGetId(['user_id' => $owner->id, 'name' => '妖精'.$slot, 'specialty' => 2, 'slot' => $slot,
+                'village_id' => 9, 'destination_village_id' => 8, 'arrives_at' => $at->copy()->addSeconds($slot - 1)]);
+            DB::table('equipment_instances')->insert(['user_id' => $owner->id, 'carrier_id' => $id]);
+        }
+        config(['village.transfer_cooldown_hours' => 0]);
+        $this->actingAs($owner);
+        $url = '/api/villages/882e60eaa3fffff/transfer';
+        $quote = $this->getJson($url)->assertOk()->json();
+        $this->postJson($url, $quote + ['reference' => (string) \Illuminate\Support\Str::uuid()])->assertOk();
+        $this->assertNull($owner->fresh()->village_transfer_available_at);
+        $this->assertDatabaseHas('equipment_instances', ['id' => 1, 'carrier_id' => null]);
+        $this->assertDatabaseHas('characters', ['slot' => 2, 'destination_village_id' => 8]);
+        $this->travel(1)->second();
+        $this->assertSame(1, \App\Services\CharacterArrivals::settle($owner->id));
+        $this->assertDatabaseHas('characters', ['slot' => 2, 'village_id' => 8, 'destination_village_id' => null]);
+        $this->assertDatabaseHas('equipment_instances', ['id' => 2, 'carrier_id' => 2]);
     }
 
     public function test_join_rechecks_terrain_permission_after_preview(): void
@@ -533,6 +613,7 @@ class CreateCharacterTest extends TestCase
 
     public function test_travel_rechecks_routes_and_ownership_and_finishes_once_at_the_deadline(): void
     {
+        $this->createTravelEquipmentTables();
         $this->freezeSecond();
         $url = '/api/villages/882e60eaa3fffff/travel';
         $this->getJson($url)->assertUnauthorized();
@@ -571,8 +652,41 @@ class CreateCharacterTest extends TestCase
         $this->postJson($start, $quote)->assertConflict();
     }
 
+    public function test_only_settlements_accept_stationing_including_after_a_preview_or_departure(): void
+    {
+        $this->createTravelEquipmentTables();
+        $owner = User::create(['name' => '旅人']);
+        $this->actingAs($owner);
+        $from = '882e60eaa1fffff';
+        $to = '882e60eaa3fffff';
+        $this->postJson("/api/villages/{$from}/join")->assertOk();
+        $id = $this->postJson('/api/characters', ['name' => '小春', 'specialty' => 1])->assertOk()->json('characters.0.id');
+        DB::table('village_neighbors')->insert(['hex_id' => $from, 'neighbor_hex_id' => $to]);
+        $url = "/api/villages/{$to}/travel";
+        $quote = ['origin_id' => 8, 'seconds' => 10];
+        $this->getJson($url)->assertOk();
+        $dest = DB::table('villages')->where('id', 9);
+        $dest->update(['is_developable' => false]);
+        $this->getJson($url)->assertUnprocessable();
+        $this->postJson($url.'/'.$id, $quote)->assertUnprocessable()
+            ->assertJsonPath('message', 'このマスには村がないため、駐屯できません。');
+        $this->assertDatabaseHas('characters', ['id' => $id, 'village_id' => 8, 'destination_village_id' => null]);
+
+        DB::table('terrains')->insert(['code' => 'sea', 'name' => '海', 'can_pass' => true, 'is_developable' => false]);
+        $dest->update(['terrain_code' => 'sea', 'is_developable' => null]);
+        $this->getJson($url)->assertUnprocessable();
+        $dest->update(['is_developable' => true]);
+        $this->getJson($url)->assertOk();
+        $this->postJson($url.'/'.$id, $quote)->assertOk();
+        $dest->update(['is_developable' => null]);
+        $this->travel(11)->seconds();
+        $this->assertSame(1, \App\Services\CharacterArrivals::settle());
+        $this->assertDatabaseHas('characters', ['id' => $id, 'village_id' => 8, 'destination_village_id' => null, 'arrives_at' => null]);
+    }
+
     public function test_candidates_show_and_sort_by_the_steps_on_the_actual_travel_path(): void
     {
+        $this->createTravelEquipmentTables();
         DB::table('terrains')->insert(['code' => 'mud', 'name' => '泥地', 'movement_cost' => 8]);
         foreach ([10 => 'mud', 11 => 'plain', 12 => 'plain'] as $id => $terrain) {
             DB::table('villages')->insert(['id' => $id, 'terrain_code' => $terrain, 'hex_id' => 'test'.$id,
@@ -585,6 +699,8 @@ class CreateCharacterTest extends TestCase
         }
         $routes = app(\App\Services\VillageTravelRoutes::class);
         $detour = [$from, 'test11', 'test12', $to];
+        // 村のないマスでも can_pass が有効なら経路の途中として通れる。
+        DB::table('villages')->whereIn('id', [11, 12])->update(['is_developable' => false]);
         $this->assertSame(['steps' => 3, 'seconds' => 30, 'path' => $detour], $routes->toDestination(9, [8])[8]);
         $this->assertSame([], $routes->toDestination(8, [9]));
 
@@ -618,6 +734,7 @@ class CreateCharacterTest extends TestCase
 
     public function test_village_counts_and_rosters_switch_at_arrival_and_preserve_the_scheduled_time(): void
     {
+        $this->createTravelEquipmentTables();
         $this->freezeSecond();
         $home = '/api/villages/882e60eaa1fffff';
         $away = '/api/villages/882e60eaa3fffff';

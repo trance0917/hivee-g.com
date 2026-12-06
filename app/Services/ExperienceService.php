@@ -10,6 +10,22 @@ use InvalidArgumentException;
 
 final class ExperienceService
 {
+    /** 遠征・クエストなどの発生元が同じ報酬を再送しても一度だけ加算する。 */
+    public function awardOnce(Character $fairy, string $source, int $reference, int $amount): void
+    {
+        DB::transaction(function () use ($fairy, $source, $reference, $amount) {
+            $fairy->newQuery()->lockForUpdate()->findOrFail($fairy->id);
+            $key = ['character_id' => $fairy->id, 'source' => $source, 'source_id' => $reference];
+            if (DB::table('character_exp_awards')->where($key)->exists()) {
+                return;
+            }
+            DB::table('character_exp_awards')->insert($key + ['amount' => $amount, 'created_at' => now()]);
+            if ($amount > 0) {
+                $this->award($fairy, $amount);
+            }
+        });
+    }
+
     /** 目標達成側で報酬の一度限りの確定と一緒に呼ぶ。付与量はサーバー側で決定する。 */
     public function award(Character|Village $target, int $amount): void
     {

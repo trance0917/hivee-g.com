@@ -46,7 +46,7 @@ class ShopCheckoutTest extends TestCase
             $t->unique(['user_id', 'slot']);
         });
         foreach (['2026_11_30_010000', '2026_11_30_010001', '2026_11_30_010003', '2026_11_30_010005',
-            '2026_11_30_010006', '2026_11_30_010007', '2026_11_30_010008', '2026_12_01_010000'] as $prefix) {
+            '2026_11_30_010006', '2026_11_30_010007', '2026_11_30_010008', '2026_11_30_010009', '2026_12_01_010000', '2026_12_05_060000'] as $prefix) {
             (require glob(database_path("migrations/{$prefix}_*.php"))[0])->up();
         }
         DB::table('item_categories')->insert([['code' => 'consumable', 'name' => '消耗品'], ['code' => 'harvest', 'name' => '収穫物']]);
@@ -89,8 +89,19 @@ class ShopCheckoutTest extends TestCase
         $buy = array_replace($this->bell(), ['code' => 'twig_bow', 'unit_coins' => 100]);
         $this->postJson(self::URL, $buy)->assertOk()->assertJsonPath('entry.balance_after', 0);
         $this->postJson(self::URL, $buy)->assertOk();
-        $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $id, 'quantity' => 1]);
+        $this->assertDatabaseHas('equipment_instances', ['user_id' => 1, 'item_id' => $id, 'carrier_id' => null, 'equipment_id' => null]);
         $this->getJson(self::URL.'?kind=item')->assertJsonCount(1, 'data')->assertJsonPath('data.0.product_name', '若枝の弓');
+    }
+
+    public function test_currency_does_not_take_up_warehouse_capacity_when_buying_supplies(): void
+    {
+        $category = DB::table('item_categories')->insertGetId(['code' => 'other', 'name' => 'その他']);
+        $arca = DB::table('items')->insertGetId(['code' => 'arca', 'name' => 'アルカ', 'category_id' => $category]);
+        DB::table('user_items')->insert(['user_id' => 1, 'item_id' => $arca, 'quantity' => 1234567]);
+        $this->postJson(self::URL, $this->topup('100'))->assertOk();
+        $this->postJson(self::URL, $this->bell(2))->assertOk();
+        $this->assertSame(2, \App\Services\WarehouseStock::used(1));
+        $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $arca, 'quantity' => 1234567]);
     }
 
     private function addStarter(): void

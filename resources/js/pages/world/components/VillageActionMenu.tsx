@@ -3,13 +3,14 @@ import { useWorldMapController } from '../context/WorldMapContext';
 import type { VillageMenuAnchor } from '../map/villageMenuLayout';
 import './VillageActionMenu.css';
 
-export default function VillageActionMenu({ village, onClose, onMove }: {
+export default function VillageActionMenu({ village, onClose, onMove, onHarvest }: {
     village: VillageMenuAnchor;
     onClose: () => void;
+    onHarvest: () => void;
     onMove: () => void;
 }) {
     const menu = useRef<HTMLDivElement>(null);
-    const { zoomIn, zoomOut, resetView } = useWorldMapController();
+    const { zoomOut, resetView } = useWorldMapController();
 
     useEffect(() => {
         function onPointerDown(event: PointerEvent) {
@@ -28,8 +29,10 @@ export default function VillageActionMenu({ village, onClose, onMove }: {
 
     // 12時を0度として時計回り。機能を変更するときは該当する項目の動作だけを差し替える。
     const actions = [
-        { label: 'この村へキャラクターを移動', angle: 0, path: 'M5 21V3m0 1c5-4 9 4 15 0l-3 5 3 4c-6 4-10-4-15 0', run: onMove },
-        { label: 'この村を拡大', angle: 45, path: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M7 10h6m-3-3v6', run: () => zoomIn(village.center) },
+        ...(village.canStation ? [
+            { label: 'この村へキャラクターを移動', angle: 0, path: 'M5 21V3m0 1c5-4 9 4 15 0l-3 5 3 4c-6 4-10-4-15 0', run: onMove },
+        ] : []),
+        { label: 'このマスへ収穫遠征', angle: 45, path: 'M4 21L18 5m-4 5c-2-3-1-6 1-8 2 3 2 5-1 8Zm-3 4c-3-1-5-4-4-7 3 1 5 4 4 7Zm-4 4c-3-1-5-3-5-6 3 0 5 3 5 6Zm6-6c3-3 6-3 9-2-1 3-5 5-9 2Zm-4 5c3-3 6-3 9-2-2 3-5 4-9 2Z', run: onHarvest },
         { label: 'この村を縮小', angle: 90, path: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M7 10h6', run: () => zoomOut(village.center) },
         { label: '初期表示の位置へ戻る', angle: 135, path: 'm2 11 10-8 10 8M5 9v12h5v-7h4v7h5V9', run: resetView },
         { label: 'メニューを閉じる', angle: 180, path: 'm6 6 12 12M18 6 6 18' },

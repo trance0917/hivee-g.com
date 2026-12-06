@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ChatMessageType;
+use App\Events\ChatMessage as ChatMessageEvent;
 use App\Models\ChatMessage;
 use App\Models\User;
 use App\Models\Village;
@@ -28,7 +29,7 @@ final class ShoutChat
         }
 
         // 送信者の所属村が範囲外でも、本人の他のタブには投稿を届ける。
-        return $villages->map(fn ($id) => 'chat.village.'.$id)->push('chat.user.'.$sender->id)->all();
+        return array_values(array_unique([...ChatMessageEvent::villageAudience($villages), 'chat.user.'.$sender->id]));
     }
 
     public function history(User $user, int $limit, array $withUsers): Collection

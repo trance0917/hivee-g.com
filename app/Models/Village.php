@@ -82,7 +82,8 @@ class Village extends Model
     public function stationedCharacters(): HasMany
     {
         // 移動中も村IDは出発元を指す。到着するまではどちらの村にも数えない。
-        return $this->hasMany(Character::class, 'village_id')->whereNotNull('specialty')->whereNull('destination_village_id');
+        return $this->hasMany(Character::class, 'village_id')->whereNotNull('specialty')->whereNull('destination_village_id')
+            ->where(fn ($q) => $q->whereNull('harvest_expedition_id')->orWhereNotNull('stationed_at'));
     }
 
     public function specialDropItems(): BelongsToMany
@@ -107,9 +108,9 @@ class Village extends Model
     {
         return $this->availableSpecialDropItems()->toBase()
             ->join('item_categories', 'item_categories.id', '=', 'items.category_id')
-            ->orderBy('rarity')
+            ->orderBy('village_special_drop_items.rarity')
             ->orderBy('village_special_drop_items.id')
-            ->select(['items.code', 'items.name', 'item_categories.code as category_code', 'rarity'])
+            ->select(['items.code', 'items.name', 'item_categories.code as category_code', 'village_special_drop_items.rarity'])
             ->selectRaw("'village' as source, NULL as specialty")
             ->get();
     }

@@ -17,13 +17,14 @@ class VillageTravelRoutes
      * @param array<int, int> $origins
      * @return array<int, array{steps: int, seconds: int, path: list<string>}>
      */
-    public function toDestination(int $destination, array $origins): array
+    public function toDestination(int $destination, array $origins, ?int $harvestEndpoint = null, bool $returnFromDestination = false): array
     {
         if ($origins === []) {
             return [];
         }
         $villages = DB::table('villages as v')->join('terrains as t', 't.code', '=', 'v.terrain_code')
-            ->whereRaw('COALESCE(v.can_pass, t.can_pass) = 1')
+            ->where(fn ($q) => $q->whereRaw('COALESCE(v.can_pass, t.can_pass) = 1')
+                ->when($harvestEndpoint !== null, fn ($q) => $q->orWhere('v.id', $harvestEndpoint)))
             ->where('t.movement_cost', '>=', 0)
             ->get(['v.id', 'v.hex_id', 't.movement_cost']);
         $ids = [];
@@ -40,7 +41,13 @@ class VillageTravelRoutes
         $incoming = [];
         foreach (DB::table('village_neighbors')->cursor() as $edge) {
             if (isset($ids[$edge->hex_id], $ids[$edge->neighbor_hex_id])) {
-                $incoming[$ids[$edge->neighbor_hex_id]][] = $ids[$edge->hex_id];
+                $from = $ids[$edge->hex_id];
+                $to = $ids[$edge->neighbor_hex_id];
+                if ($returnFromDestination) {
+                    $incoming[$from][] = $to;
+                } else {
+                    $incoming[$to][] = $from;
+                }
             }
         }
 
@@ -57,8 +64,9 @@ class VillageTravelRoutes
             if ($priority !== [-$cost, -$steps]) {
                 continue;
             }
-            $candidate = [$cost + $costs[$current], $steps + 1];
             foreach ($incoming[$current] ?? [] as $previous) {
+                // 復路は収穫地から順方向に探索し、各駐屯地までの最短路を一度で求める。
+                $candidate = [$cost + $costs[$returnFromDestination ? $previous : $current], $steps + 1];
                 if (!isset($best[$previous]) || $candidate < $best[$previous]) {
                     $best[$previous] = $candidate;
                     $nextHop[$previous] = $current;
@@ -79,7 +87,7 @@ class VillageTravelRoutes
                 $routes[$origin] = [
                     'steps' => count($path) - 1,
                     'seconds' => intdiv($best[$origin][0] * self::SECONDS_PER_COST + 99, 100),
-                    'path' => $path,
+                    'path' => $returnFromDestination ? array_reverse($path) : $path,
                 ];
             }
         }

@@ -75,9 +75,9 @@ class ShopCheckout
 
     private function deliver(int $userId, int $itemId, int $quantity): void
     {
-        $stock = DB::table('user_items')->where('user_id', $userId);
+        $countsTowardCapacity = DB::table('items')->where('id', $itemId)->value('code') !== 'arca';
         $limit = WarehouseStock::capacity($userId);
-        if ($stock->sum('quantity') + $quantity > $limit) {
+        if ($countsTowardCapacity && WarehouseStock::used($userId) + $quantity > $limit) {
             throw ValidationException::withMessages(['quantity' => '購入すると倉庫の上限を超えます。']);
         }
         WarehouseStock::change($userId, $itemId, $quantity);
