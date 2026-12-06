@@ -1,0 +1,50 @@
+.hivee-inventory {
+  color: #483923;
+  padding: 0 8px 14px;
+  .capacity { display: flex; gap: 14px; align-items: center; padding: 17px 0 12px; font-size: 14px; }
+  progress { width: min(24vw,170px); height: 8px; border: 0; border-radius: 5px; background: #e6dcc6; overflow: hidden; }
+  progress::-webkit-progress-bar { background: #e6dcc6; }
+  progress::-webkit-progress-value { background: linear-gradient(#cba75a,#96743b); }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+  .filters button { border: 1px solid #d9c9a6; border-radius: 4px; padding: 5px 14px; background: #fffcf5; }
+  .filters button[aria-pressed="true"] { border-color: #ad8a4c; background: #f2e1be; }
+  .layout { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(220px,1fr); gap: 22px; }
+  .items { align-content: start; display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,clamp(78px,9vw + 48px,109px)),1fr)); gap: 8px; max-height: min(55dvh,438px); overflow: auto; padding: 4px; }
+  [data-rarity="normal"] { --edge: #c8c2b3; --wash: #eeeae1; --ink: #5d594f; }
+  [data-rarity="rare"] { --edge: #88b6d1; --wash: #e0eff8; --ink: #275e7f; }
+  [data-rarity="super_rare"] { --edge: #b394d0; --wash: #ece3f6; --ink: #714595; }
+  [data-rarity="epic"] { --edge: #d6a958; --wash: #f8e8bf; --ink: #81571e; }
+  .currency { --edge: #d9c9a4; --wash: #f5eedb; }
+  .item, .art { border: 1px solid var(--edge); background: radial-gradient(ellipse at 45% 32%,#fffcf6 20%,var(--wash)); }
+  :is(.item,.art):is([data-rarity="super_rare"],[data-rarity="epic"]) { box-shadow: inset 0 0 12px color-mix(in srgb,var(--edge) 43%,transparent); }
+  .item { container-type: inline-size; display: flex; flex-direction: column; align-items: stretch; width: 100%; min-width: 0; padding: 6px 4px 7px; border-radius: 6px; }
+  .item:hover { filter: brightness(1.025); }
+  .item[aria-pressed="true"] { outline: 2px solid #92713d; outline-offset: 1px; }
+  .item:focus-visible { outline: 3px solid #58451f; outline-offset: 1px; }
+  .icon { display: grid; place-items: center; position: relative; }
+  .icon img { width: min(82%,68px); height: clamp(50px,60cqi,69px); object-fit: contain; }
+  .gems { position: absolute; top: 1px; left: 2px; display: flex; gap: 3px; color: var(--ink); opacity: .40; pointer-events: none; }
+  .gems i { width: 4px; height: 4px; transform: rotate(45deg); background: currentColor; }
+  .quantity, .worn { position: absolute; right: 1px; bottom: 1px; padding: 1px 4px; font: 600 clamp(10px,10.8cqi,12px)/1.4 system-ui,sans-serif; border-radius: 3px; color: #55452f; background: rgb(239 229 209 / 60%); }
+  .worn { color: #305748; background: rgb(222 237 226 / 60%); letter-spacing: .02em; }
+  .name { display: block; margin-top: 3px; font-size: clamp(11px,12cqi,15px); line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
+  .detail { align-self: start; min-width: 0; padding: 14px; background: #fffcf5; border: 1px solid #e1d3b7; border-radius: 6px; }
+  .art { position: relative; display: grid; place-items: center; min-height: 117px; border-radius: 5px; margin-bottom: 13px; }
+  .art .gems { top: 6px; left: 6px; }
+  .hero { width: 105px; height: 105px; object-fit: contain; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 5px; }
+  .grade { color: var(--ink); background: var(--wash); border: 1px solid var(--edge); padding: 0 4px; line-height: 1.35; border-radius: 3px; }
+  .owner { margin-top: 7px; font-size: 14px; color: #355f50; }
+  .owner span { display: inline-block; margin-right: 6px; border-bottom: 1px solid #a9c3b5; font-size: 12px; }
+  .detail .description { border-top: 1px solid #dbcaa9; margin-top: 12px; padding-top: 10px; font-size: clamp(12px,1.5vw,14px); line-height: 1.65; }
+  @media (max-width: 680px) {
+    .layout { grid-template-columns: 1fr; gap: 12px; }
+    .items { max-height: 35dvh; }
+    .filters { gap: 4px; margin-bottom: 8px; } .filters button { padding: 5px 8px; font-size: clamp(12px,3.6vw,14px); }
+    .detail { padding: 12px; } .art { float: right; width: 66px; min-height: 66px; margin: 0 0 7px 8px; }
+    .hero { width: 55px; height: 55px; } .detail .description { clear: both; }
+    .capacity { gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  }
+  .placeholder { display: grid; place-items: center; height: 58px; color: #92764a; }
+  .ticket { padding: 1px 9px; border: 2px dashed #b4904d; border-radius: 4px; transform: rotate(-12deg); background: #faf0ce; }
+}

@@ -1,0 +1,97 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import axios from 'axios';
+import PanelFrame from '../panels/PanelFrame';
+import { orderReference } from '../shop/shopTypes';
+import { categories, ItemDetails, ItemTile, type InventoryItem } from './InventoryItems';
+import ItemUseConfirmation from './ItemUseConfirmation';
+import './Inventory.css';
+
+type Inventory = { items: InventoryItem[]; capacity: number; used: number };
+
+export default function InventoryModal({ userId, onClose }: { userId: number; onClose: () => void }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const sending = useRef(false);
+    const loadingScope = useId();
+    const [stock, setStock] = useState<Inventory | null>(null);
+    const [revision, setRevision] = useState(0);
+    const [category, setCategory] = useState<keyof typeof categories>('all');
+    const [selected, setSelected] = useState('');
+    const [itemToUse, setItemToUse] = useState<InventoryItem | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    useEffect(() => {
+        const element = dialog.current;
+        element?.showModal();
+        return () => element?.close();
+    }, []);
+    useEffect(() => {
+        const controller = new AbortController();
+        axios.get<Inventory>('/api/inventory', { signal: controller.signal, loadingScope })
+            .then(({ data }) => { if (!controller.signal.aborted) setStock(data); })
+            .catch(() => { if (!controller.signal.aborted) setError('持ち物を読み込めませんでした。'); });
+        return () => controller.abort();
+    }, [loadingScope, revision]);
+
+    async function confirmUse() {
+        const item = itemToUse;
+        if (sending.current || !item?.use_effect) return;
+        sending.current = true;
+        setItemToUse(null);
+        setBusy(true);
+        setNotice('');
+        setError('');
+        const key = 'hivee:inventory-use:' + userId + ':' + item.item_id;
+        try {
+            // 応答だけが失われた場合は、次のクリックや再読込でも同じ使用番号で結果を取得する。
+            const reference = sessionStorage.getItem(key) || orderReference();
+            sessionStorage.setItem(key, reference);
+            const { data } = await axios.post<Inventory>('/api/inventory/uses', {
+                item_id: item.item_id, reference, expected_effect: item.use_effect,
+            }, { loadingScope });
+            sessionStorage.removeItem(key);
+            setStock(data);
+            setNotice(item.use_effect.code === 'village_transfer_reset'
+                ? '移籍の待機期間を解除しました。'
+                : item.name + 'を1個使いました。倉庫の上限は' + data.capacity.toLocaleString() + '個です。');
+        } catch (cause) {
+            if (axios.isAxiosError(cause) && [409, 422].includes(cause.response?.status ?? 0)) {
+                sessionStorage.removeItem(key);
+                setRevision(n => n + 1);
+            }
+            setError((axios.isAxiosError(cause) && cause.response?.data?.message) || '通信を確認してもう一度お試しください。');
+        } finally {
+            sending.current = false;
+            setBusy(false);
+        }
+    }
+    const visible = stock?.items.filter(item => category === 'all' || item.category === category) ?? [];
+    const active = visible.find(item => item.key === selected) ?? visible[0];
+    return <><dialog ref={dialog} aria-label="インベントリ" onCancel={e => { e.preventDefault(); if (!sending.current) onClose(); }}
+        className="pointer-events-auto fixed inset-0 m-auto max-h-[94dvh] w-[min(98vw,58rem)] overflow-y-auto border-0 bg-transparent p-3 backdrop:bg-white/45 backdrop:backdrop-blur-sm">
+        <PanelFrame title="インベントリ" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
+            <div className="hivee-inventory" aria-busy={busy}>
+                {error && <p role="alert" className="py-2">{error} <button className="underline" disabled={busy} onClick={() => {
+                    setError(''); setRevision(n => n + 1);
+                }}>再読み込み</button></p>}
+                {stock && <>
+                    <div className="capacity"><span>倉庫　{stock.used.toLocaleString()} / {stock.capacity.toLocaleString()} 個</span>
+                        <progress aria-label="倉庫使用数" max={stock.capacity} value={Math.min(stock.used, stock.capacity)} />
+                    </div>
+                    <div className="filters" role="group" aria-label="品目の分類">
+                        {(Object.keys(categories) as (keyof typeof categories)[]).map(code =>
+                            <button key={code} aria-pressed={category === code} onClick={() => setCategory(code)}>{categories[code]}</button>)}
+                    </div>
+                    <div className="layout"><div className="items" role="group" aria-label="所持アイテム">
+                        {visible.map(item => <ItemTile key={item.key} item={item} selected={active?.key === item.key} onSelect={() => setSelected(item.key)} />)}
+                    </div>
+                    {active && <ItemDetails item={active} busy={busy} onUse={() => setItemToUse(active)} />}</div>
+                    {!visible.length && <p className="py-2 text-sm">{stock.items.length ? 'この分類のアイテムはありません。' : '倉庫は空です。'}</p>}
+                </>}
+                {notice && <p role="status" className="mt-2 text-sm text-green-900">{notice}</p>}
+            </div>
+        </PanelFrame>
+    </dialog>
+        {itemToUse && <ItemUseConfirmation item={itemToUse} onCancel={() => setItemToUse(null)} onConfirm={confirmUse} />}
+    </>;
+}
