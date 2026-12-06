@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>遠征手帳 ｜ Hivee デザイン案</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color:#3e3529;font-family:"Yu Mincho","Hiragino Mincho ProN",serif;background:#f1ecdd}
+body{margin:0;min-height:100dvh;background:linear-gradient(#fffaf152,#fffaf17a),url(harvest-map.jpg) center/cover fixed}
+button{font:inherit;color:inherit;cursor:pointer}button:focus-visible{outline:2px solid #8b632e;outline-offset:3px}
+.top{position:relative;display:inline-flex;align-items:center;gap:.5rem;margin:14px;padding:5px 8px;border:1px solid #bb955a;border-radius:8px;background:linear-gradient(#62503a,#3c3024);box-shadow:0 2px 7px #382b2344;color:#fff4d9}
+.top img{height:32px}.top span,.top button{display:flex;align-items:center;gap:.35em;padding:.35rem}.top button{position:relative;background:#76603f;border:1px solid #d0b277;border-radius:4px}
+svg{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.dot{width:9px;height:9px;display:inline-block;border-radius:50%;background:#c6493e}.top .dot{position:absolute;right:0;top:-2px;box-shadow:0 0 0 2px #54422e}
+main{min-height:calc(100dvh - 80px);display:grid;place-items:center;padding:1rem 1rem 5vh}
+.frame{position:relative;width:min(590px,100%);max-height:78dvh;display:flex;flex-direction:column;border:1px solid #bf9a5e;border-radius:10px;background:linear-gradient(145deg,#fffdf7,#faf3e5);box-shadow:0 10px 45px #573c2430,inset 0 0 0 3px #fffdf5,inset 0 0 0 4px #ecdcbd}
+.frame::before,.frame::after{content:"";position:absolute;width:78px;height:78px;pointer-events:none;background-size:contain;background-repeat:no-repeat}
+.frame::before{left:-10px;top:-9px;background-image:url(../../public/assets/images/decoration-a-corner-tl.png)}.frame::after{right:-9px;bottom:-9px;background-image:url(../../public/assets/images/decoration-a-corner-br.png)}
+header{display:flex;align-items:center;gap:12px;margin:0 22px;padding:23px 0 14px;border-bottom:1px solid #e3d1ac}
+header>.seal{background:#f6ead4;border:1px solid #cfb582;border-radius:9px;display:grid;place-items:center;width:42px;height:42px;color:#896522}header svg{width:26px;height:26px}
+h1{font-size:23px;letter-spacing:.1em;margin:0}.close{margin-left:auto;background:none;border:0;font-size:23px;color:#776b57;width:36px;height:36px}
+.tabs{display:flex;gap:6px;padding:16px 23px 4px}.tabs button{background:transparent;border:1px solid #d6c4a2;border-radius:4px;padding:6px 14px;font-size:14px}.tabs [aria-pressed=true]{background:#655136;border-color:#655136;color:#fff7e3}
+.list{padding:12px 23px 23px;overflow:auto;overscroll-behavior:contain}.entry{margin-bottom:8px;border:1px solid #dbbd85;border-radius:6px;background:linear-gradient(110deg,#fff9eb,#fffdf8);overflow:hidden}.entry:last-child{margin:0}
+.entry.read{border-color:#d8d3c9;background:#edeae3;color:#625d55}.entry.read .art{filter:saturate(.55)}
+.entry>button,.trip{display:flex;width:100%;align-items:center;gap:12px;background:none;border:0;padding:12px;text-align:left}.entry>button:hover{background:#dac8a021}
+.art{width:52px;height:52px;object-fit:contain;padding:3px;background:#fffaf0;border:1px solid #ddcfb3;border-radius:5px}
+.copy{flex:1;min-width:0}.meta,.time,.state{font:12px/1.5 system-ui,sans-serif}.meta{display:flex;align-items:center;gap:8px;color:#655c4b}.state{color:#974237;font-weight:650;display:inline-flex;align-items:center;gap:4px}.state .dot{width:6px;height:6px}.read .state{color:#6a655c;font-weight:400}
+.copy strong{display:block;font-size:18px;margin:3px 0}.time{color:#736957}.arrow{font-size:18px;color:#85765a}.entry [aria-expanded=true] .arrow{transform:rotate(90deg)}
+.results{border-top:1px solid #ddd1ba;padding:10px 14px 14px;background:#fffcf5;color:#4c4131}.loot{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.loot span{display:grid;justify-items:center;min-width:66px;padding:4px 8px;border:1px solid #cfc9bc;border-radius:4px;background:#fcfbf8;font-size:13px}.loot .rare{background:#eff7fc;border-color:#8db6cd}.loot .epic{background:#fff1d5;border-color:#d8aa54}.loot img{width:34px;height:34px;object-fit:contain}.loot small{font-size:10px}
+.trip{border:1px solid #d8cbb0;border-radius:6px;background:#fbf7eb}.trip svg{color:#917243}.trip .time{white-space:nowrap}
+@media(max-width:520px){.top{margin:8px;gap:2px;font-size:13px}.top img{height:23px}.top span,.top button{padding:4px}.frame{max-height:80dvh}header{margin:0 15px;padding-top:16px}.tabs{padding:12px 15px 4px}.list{padding:10px 15px 18px}.art{width:40px;height:40px}.entry>button{gap:8px;padding:9px}.copy strong{font-size:16px}}
+</style>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0"><defs>
+<symbol id="journal" viewBox="0 0 24 24"><path d="M5 3h13a2 2 0 0 1 2 2v16H6a3 3 0 0 1-3-3V6a3 3 0 0 1 2-3Zm-2 15a3 3 0 0 1 3-3h14M7 3v12m3-3 5-6m-2 3c-2 0-2-2-2-3 2 0 3 1 2 3Zm0 1c1-2 3-2 4-2-1 2-2 3-4 2Z"/></symbol>
+<symbol id="bag" viewBox="0 0 24 24"><path d="M8 7V5a4 4 0 0 1 8 0v2M5 7h14l2 13H3L5 7Zm0 5h14"/></symbol>
+<symbol id="shop" viewBox="0 0 24 24"><path d="M3 10 5 4h14l2 6v2a3 3 0 0 1-4.5 2.5 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 3 12zM5 15v6h14v-6"/></symbol></defs></svg>
+<nav class="top" aria-label="ワールドメニュー">
+<img src="../../public/assets/images/menu/icon-home.png" alt="ホーム"><img src="../../public/assets/images/menu/icon-user.png" alt="ユーザー">
+<span><svg><use href="#bag"/></svg>インベントリ</span>
+<button id="open"><svg><use href="#journal"/></svg>遠征手帳<i class="dot" aria-hidden="true"></i></button>
+<span><svg><use href="#shop"/></svg>ショップ</span></nav>
+<main><section class="frame" id="panel" aria-labelledby="title">
+<header><span class="seal"><svg><use href="#journal"/></svg></span><h1 id="title">遠征手帳</h1><button class="close" aria-label="閉じる" id="close">×</button></header>
+<div class="tabs" aria-label="表示の切り替え"><button id="active">遠征状況</button><button id="finished">収穫結果</button></div>
+<div class="list" id="entries"></div></section></main>
+<script>
+const base='../../public/assets/images/items/harvest/';
+const reports=[
+ {id:3,title:'平地で収穫',who:'こはる',time:'今日 14:32',mode:'単独',exp:60,items:[['mugwort','ヨモギ','ノーマル'],['mugwort','ヨモギ','ノーマル']]},
+ {id:2,title:'農地の合同収穫',who:'はっちゃん',time:'今日 12:18',mode:'合同',exp:69,items:[['rice','米','ノーマル'],['rice','米','ノーマル']]},
+ {id:1,title:'平地で収穫',who:'こはる',time:'昨日 18:06',mode:'単独',exp:30,items:[['rice_grasshopper','イナゴ','ノーマル']]}];
+const read=new Set(JSON.parse(sessionStorage.getItem('hivee.preview.journal.read')||'[1]'));
+const el=id=>document.getElementById(id);
+let tab='finished',expanded=null;
+function render(){
+ const count=reports.filter(r=>!read.has(r.id)).length;
+ el('open').querySelector('i').hidden=!count;
+ el('open').setAttribute('aria-label',count?'遠征手帳、未読'+count+'件':'遠征手帳');
+ el('active').setAttribute('aria-pressed',tab==='active');el('finished').setAttribute('aria-pressed',tab==='finished');
+ el('finished').textContent=count?'収穫結果 · '+count+'件未読':'収穫結果';
+ if(tab==='active'){el('entries').innerHTML='<div class="trip"><svg><use href="#journal"/></svg><div class="copy"><div class="meta">合同収穫 ・ 2体</div><strong>農地へ移動中</strong><span class="time">はっちゃん・こはる</span></div><span class="time">到着まで 38秒</span></div>';return}
+ el('entries').innerHTML=reports.map(r=>{
+   const seen=read.has(r.id), show=expanded===r.id;
+   const loot=r.items.map(([code,name,grade])=>'<span class="'+(grade==='レア'?'rare':grade==='エピック'?'epic':'')+'"><img alt="" src="'+base+code+'.webp">'+name+'<small>'+grade+'</small></span>').join('');
+   return '<article class="entry '+(seen?'read':'')+'"><button data-report="'+r.id+'" aria-expanded="'+show+'"><img class="art" alt="" src="'+base+r.items[0][0]+'.webp"><span class="copy"><span class="meta"><span class="state">'+(seen?'既読':'<i class="dot"></i>未読')+'</span>'+r.mode+'収穫</span><strong>'+r.title+'</strong><span class="time">'+r.time+' 帰着 ・ '+r.who+'</span></span><span class="arrow">›</span></button>'+(show?'<div class="results"><div class="loot">'+loot+'</div><small>獲得EXP　＋'+r.exp+'</small></div>':'')+'</article>';
+ }).join('');
+}
+el('entries').onclick=e=>{const b=e.target.closest('[data-report]');if(!b)return;const id=Number(b.dataset.report);expanded=expanded===id?null:id;if(expanded){read.add(id);sessionStorage.setItem('hivee.preview.journal.read',JSON.stringify([...read]))}render();el('entries').querySelector('[data-report="'+id+'"]').focus({preventScroll:true})};
+for(const key of ['active','finished'])el(key).onclick=()=>{tab=key;expanded=null;render()};
+el('close').onclick=()=>{el('panel').hidden=true;el('open').focus()};
+el('open').onclick=()=>{el('panel').hidden=false;tab=reports.some(r=>!read.has(r.id))?'finished':'active';expanded=null;render();el(tab).focus()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')el('close').click()});render();
+</script>
+</html>

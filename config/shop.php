@@ -23,5 +23,6 @@ return [
         'twin_harvest_bell' => ['price' => 50, 'filter' => 'character'],
         'golden_harvest_bells' => ['price' => 90, 'filter' => 'character'],
         'midnight_harvest_bells' => ['price' => 130, 'filter' => 'character'],
+        'warehouse_expansion_ticket' => ['price' => 100, 'filter' => 'user'],
     ],
 ];

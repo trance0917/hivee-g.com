@@ -15,6 +15,10 @@
            href="{{ route('settings.spirit-tree-sizes') }}">精霊樹のサイズ比較</a>
         <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
            href="{{ route('settings.chat-control.index') }}">チャット禁止の管理</a>
+        <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
+           href="{{ route('settings.items.index') }}">アイテムマスタ管理</a>
+        <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
+           href="{{ route('settings.terrain-harvest.index') }}">地形別の収穫時間</a>
     </main>
 </body>
 </html>

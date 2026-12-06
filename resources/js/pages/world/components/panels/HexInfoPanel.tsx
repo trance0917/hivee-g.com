@@ -6,6 +6,7 @@ import { useWorldUIStore } from '../../stores/useWorldUIStore';
 import PanelFrame from './PanelFrame';
 import VillageHarvestItems, { type HarvestItem } from './VillageHarvestItems';
 import VillageStats from './VillageStats';
+import type { Trip } from '../expeditions/types';
 import VillageTransferDialog from './VillageTransferDialog';
 import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { readSpiritTreeGrowth, treeAtLevel } from '../../map/spiritTreeGrowth';
@@ -15,6 +16,7 @@ type VillageDetails = {
     name: string | null;
     residents_count: number;
     stationed_characters_count: number;
+    stationed_preview: { id: number; name: string; specialty: 1 | 2 }[];
     level: number;
     can_join: boolean;
     harvest_items: HarvestItem[];
@@ -23,7 +25,7 @@ type VillageDetails = {
 type Result = { hex: string; village: VillageDetails } | { hex: string; error: string };
 
 /** 選択した村の情報を取得し、BottomPanel上部の枠に表示する。 */
-export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
+export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; trips: Trip[] }) {
     const activeHex = useWorldStore((state) => state.activeHex);
     const isOpen = useWorldUIStore((state) => state.windows.hexInfo);
     const closeWindow = useWorldUIStore((state) => state.closeWindow);
@@ -41,7 +43,9 @@ export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
     const [transferHex, setTransferHex] = useState<string | null>(null);
     const incoming = characters.filter(character => character.destination_village?.hex_id === activeHex);
     // 到着時は開いている村の駐屯数もサーバーの集計から取り直す。
-    const ownStationed = characters.filter(character => !character.destination_village && character.stay_village?.hex_id === activeHex)
+    const away = new Set(trips.filter(t => t.state !== 'done' && t.state !== 'waiting')
+        .flatMap(t => t.members.filter(m => m.mine).map(m => m.id)));
+    const ownStationed = characters.filter(character => !away.has(character.id) && !character.destination_village && character.stay_village?.hex_id === activeHex)
         .map(character => character.id).join(',');
 
     useEffect(() => {
@@ -49,7 +53,7 @@ export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
         const controller = new AbortController();
         // 連続してセルをクリックしたときは、古い村の応答で上書きしない。
         axios.get<VillageDetails>('/api/villages/' + encodeURIComponent(activeHex), {
-            params: { with_harvest_items: true }, signal: controller.signal, loadingScope,
+            params: { with_harvest_items: true, with_stationed_preview: true }, signal: controller.signal, loadingScope,
         }).then(({ data }) => {
             if (!controller.signal.aborted) setResult({ hex: activeHex, village: data });
         }).catch((error) => {
@@ -80,13 +84,13 @@ export default function HexInfoPanel({ expanded }: { expanded: boolean }) {
                     <span className="break-all">{title}{village.can_join && <span className="block text-xs text-green-800">Lv. {village.level}</span>}</span>
                 </span>}
                 headerAction={village?.can_join && home && home !== village.id ? <button type="button"
-                    className="relative mr-2 mb-1 self-end rounded border border-amber-800/35 bg-amber-50/80 px-3 py-1 text-sm text-amber-950 hover:bg-amber-100"
+                    className="relative mr-2 mb-1 self-end rounded border border-amber-800/35 bg-amber-50/80 px-2 py-0.5 text-xs text-amber-950 hover:bg-amber-100"
                     onClick={() => setTransferHex(activeHex)}>この村に移籍</button> : undefined}
                 loadingScope={loadingScope} compactSpinner onClose={() => closeWindow('hexInfo')}>
                 {village && activeHex ? (
                     <div className="px-2 pb-2">
                         <VillageStats key={activeHex + ':' + home} hex={activeHex} residents={village.residents_count} stationed={village.stationed_characters_count}
-                            ownStationed={ownStationed} />
+                            ownStationed={ownStationed} preview={village.stationed_preview} />
                         <VillageHarvestItems key={village.id} items={village.harvest_items} />
                     </div>
                 ) : (

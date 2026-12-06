@@ -109,16 +109,13 @@
 .shop-row:hover {
     background: #f8f1e4;
 }
-.shop-row > img {
-    width: 52px;
-    height: 52px;
-    object-fit: contain;
-    border: 1px solid #e6d7bd;
-    border-radius: 5px;
-    background: #fffcf3;
-}
 .shop-row strong {
     color: #755322;
+    white-space: nowrap;
+}
+.shop-coin-unit {
+    font-size: calc(1em - 2px);
+    opacity: .76;
     white-space: nowrap;
 }
 .shop-content small {
@@ -131,9 +128,21 @@
     flex-wrap: wrap;
     margin-top: 12px;
 }
-.shop-actions input {
-    width: 5em;
+.shop-quantity {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 4px;
 }
+.shop-quantity input { width: 5em; text-align: center; font-variant-numeric: tabular-nums; }
+.shop-quantity button {
+    width: 2.25rem;
+    min-height: 2.25rem;
+    border: 1px solid #d4bc93;
+    border-radius: 4px;
+    background: #fff8ea;
+    color: #714915;
+}
+.shop-quantity button:hover:enabled { background: #f0e4cc; }
 .shop-history-links {
     justify-content: flex-end;
     flex-wrap: wrap;

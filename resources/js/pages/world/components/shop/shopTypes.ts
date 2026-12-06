@@ -1,5 +1,6 @@
 import type { PendingCharacter } from '@/stores/useInitialDataStore';
 import type { WeaponInfo } from '../WeaponDetails';
+import type { ItemRarity } from '../itemRarity';
 
 export type Kind = 'topup' | 'item';
 type OrderKind = Kind | 'fairy';
@@ -13,7 +14,9 @@ export type Product = {
     category: 'equipment' | 'consumable' | 'other';
     filter: string;
     price: number;
+    owned_quantity: number;
     image: string;
+    rarity: ItemRarity;
 };
 export type Pack = {
     code: string;
@@ -42,7 +45,6 @@ export type Order = {
     entry: { delta: number; balance_after: number } | null;
 };
 export const number = (n: number) => n.toLocaleString('ja-JP');
-export const coins = (n: number) => number(n) + ' コイン';
 export const yen = (n: number) => number(n) + '円';
 export const jst = (date: string) =>
     new Date(date).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', hour12: false });

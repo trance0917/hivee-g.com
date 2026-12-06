@@ -32,7 +32,7 @@ function VillageFocusButton({ label, onClick, disabled }: { label: string; onCli
 }
 
 /** ワールド画面下部のUI。チャット75% + キャラクター情報25%。 */
-export default function BottomPanel({onHarvest,onHistory,trips}: {onHarvest:(hex:string,id:number)=>void; onHistory:()=>void; trips:Trip[]}) {
+export default function BottomPanel({onHarvest,onTrip,trips}: {onHarvest:(hex:string,id:number)=>void; onTrip:(id:number)=>void; trips:Trip[]}) {
     useExperienceSync();
     const village = useUser()?.village;
     const characters = useCharacters();
@@ -53,7 +53,7 @@ export default function BottomPanel({onHarvest,onHistory,trips}: {onHarvest:(hex
     return (
         <div className="pointer-events-none absolute bottom-[10px] left-[10px] right-[10px] z-20">
             {/* 村情報はチャットの上に表示し、下部パネルを閉じたら一緒に隠す。 */}
-            {isOpen && <HexInfoPanel expanded={isExpanded} />}
+            {isOpen && <HexInfoPanel expanded={isExpanded} trips={trips} />}
             <div className="relative">
                 {/* フレームごと隠してもChatPanelはマウントしたままなので、受信・下書き・フィルターを維持する。 */}
                 <div id={panelId} hidden={!isOpen}>
@@ -69,7 +69,6 @@ export default function BottomPanel({onHarvest,onHistory,trips}: {onHarvest:(hex
                                 {village && <ExperienceGauge name={village.display_name} level={village.level}
                                     percent={village.exp_progress_percent} kind="spiritTree"
                                     action={<VillageFocusButton label="所属村へ戻る" onClick={() => showOnMap(resetView)} disabled={!ready} />} />}
-                                <button className={panelControlClass} onClick={onHistory}>遠征状況・収穫結果</button>
                                 {characters.map((character) => {
                                     const stay = character.stay_village;
                                     const trip = trips.find(t=>t.state!=='done' && t.members.some(m=>m.mine && m.id===character.id));
@@ -79,7 +78,7 @@ export default function BottomPanel({onHarvest,onHistory,trips}: {onHarvest:(hex
                                             onClick={() => showOnMap(() => focusVillage([stay.longitude, stay.latitude]))} disabled={!ready} />} />
                                         {character.arrives_at && <TravelStatus name={character.destination_village?.display_name ?? '目的地'}
                                             arrivesAt={character.arrives_at} />}
-                                        {trip && <button className={panelControlClass} onClick={onHistory}>{phase[trip.state]}</button>}
+                                        {trip && <button className={panelControlClass} onClick={()=>onTrip(trip.id)}>{phase[trip.state]}</button>}
                                         {stay && !trip && !character.arrives_at && <button type="button" className={panelControlClass}
                                             onClick={() => onHarvest(stay.hex_id,character.id)}>収穫</button>}
                                         <button type="button" className={`ml-1 ${panelControlClass}`}

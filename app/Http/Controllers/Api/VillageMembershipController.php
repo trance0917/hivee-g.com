@@ -32,7 +32,14 @@ class VillageMembershipController extends Controller
             $details['harvest_items'] = $terrainItems->concat($village->specialDropItemPreviews());
         }
 
-        return response()->json($details);
+        if ($request->boolean('with_stationed_preview')) {
+            $details['stationed_preview'] = $village->stationedCharacters()
+                ->orderByRaw('CASE WHEN user_id = ? THEN 0 ELSE 1 END', [$request->user()->id])
+                ->orderByRaw('CASE WHEN stationed_at IS NULL THEN 1 ELSE 0 END')
+                ->orderBy('stationed_at')->orderBy('id')->limit(10)->get(['id', 'name', 'specialty']);
+        }
+
+        return response()->json($details)->header('Cache-Control', 'private, no-store');
     }
 
     public function join(Request $request, Village $village, InitialDataController $initialData): JsonResponse

@@ -12,7 +12,12 @@ class HarvestExpedition extends Model
     protected $guarded = [];
 
     protected $casts = ['route' => 'array', 'next_at' => 'immutable_datetime', 'departed_at' => 'immutable_datetime',
-        'harvest_at' => 'immutable_datetime', 'return_at' => 'immutable_datetime'];
+        'harvest_at' => 'immutable_datetime', 'return_at' => 'immutable_datetime', 'harvest_seconds' => 'integer'];
+
+    public function returnDepartureAt(): ?\Carbon\CarbonImmutable
+    {
+        return $this->harvest_at?->addSeconds($this->harvest_seconds);
+    }
 
     public function members(): HasMany
     {

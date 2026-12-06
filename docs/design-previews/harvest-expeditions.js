@@ -236,7 +236,7 @@ function statusPanel() {
     const stage=['prep','out','back','done'].indexOf(waiting?'prep':p.phase);
     const timeline='<ol class="phase-list">'+[p.solo?'準備':'募集','往路','収穫・復路','帰着'].map((n,i)=>'<li class="'+(i===stage?'now':i<stage?'past':'')+'">'+n+'</li>').join('')+'</ol>';
     const people=p.members.map((m,i)=>'<div class="person">'+emblem(m.fairy)+'<span><strong>'+m.fairy.name+'　<small style="display:inline">Lv.'+m.fairy.lv+'</small></strong><small>'+m.owner+' ・ '+(i===0?'主催':'同行')+'</small></span>'+(waiting&&i&&m.owner==='あなた'?action('leave',m.fairy.id,'離脱','text-btn'):'')+'</div>').join('');
-    const when={wait:'募集締切まで',prep:'出発まで',out:'収穫地到着まで',back:'駐屯地への帰着まで'};
+    const when={wait:'募集締切まで',prep:'出発まで',out:'到着まで',back:'帰着まで'};
     let buttons='';
     if(waiting)buttons+=action('join',p.id,p.members.length===2?'最後の1枠に便乗する':'この遠征に便乗する','primary',!available(p.dest,p.origin).length);
     if(host&&(waiting||p.phase==='prep')) buttons+=action('cancel',p.id,p.solo?'出発予約を取り消す':'募集を取り消す','text-btn');

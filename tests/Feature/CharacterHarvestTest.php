@@ -30,6 +30,7 @@ final class CharacterHarvestTest extends TestCase
             $t->id(); $t->string('name'); $t->unsignedBigInteger('village_id'); $t->softDeletes();
         });
         Schema::create('terrains', function (Blueprint $t) {
+            $t->integer('sort_order')->default(0); $t->timestamps();
             $t->boolean('can_pass')->default(true); $t->decimal('movement_cost')->default(1);
             $t->string('code')->primary(); $t->string('name'); $t->boolean('is_developable')->default(true);
         });
@@ -81,6 +82,11 @@ final class CharacterHarvestTest extends TestCase
             (require $file)->up();
         }
         (require database_path('migrations/2026_12_06_210000_create_harvest_expeditions.php'))->up();
+        (require database_path('migrations/2026_12_06_220000_add_result_read_at_to_expedition_members.php'))->up();
+        (require database_path('migrations/2026_12_06_231000_add_harvest_duration.php'))->up();
+        (require database_path('migrations/2026_12_06_232000_initialize_terrain_harvest_seconds.php'))->up();
+        (require database_path('migrations/2026_12_06_234000_promote_expedition_consumables.php'))->up();
+        DB::table('terrains')->where('code', 'plain')->update(['harvest_seconds' => 0]);
         Schema::create('village_neighbors', function (Blueprint $t) {
             $t->string('hex_id'); $t->string('neighbor_hex_id');
         });
@@ -106,6 +112,24 @@ final class CharacterHarvestTest extends TestCase
         app(\App\Services\ExpeditionClock::class)->settle();
     }
 
+    public function test_shop_and_expedition_supplies_share_item_grades_including_reserved_supplies(): void
+    {
+        $grades = ['twin_harvest_bell' => 'normal', 'golden_harvest_bells' => 'rare', 'midnight_harvest_bells' => 'super_rare',
+            'leafdew_nectar' => 'normal', 'moonlight_nectar' => 'rare', 'starcrown_nectar' => 'super_rare'];
+        foreach (array_keys($grades) as $code) {
+            WarehouseStock::change(1, $this->item($code), 1);
+        }
+        $catalog = app(\App\Services\ShopCatalog::class)->products();
+        $stock = collect($this->getJson(self::URL)->assertOk()->json('inventory'))->keyBy('code');
+        foreach ($grades as $code => $rarity) {
+            $this->assertSame($rarity, $catalog[$code]['rarity']);
+            $this->assertSame($rarity, $stock[$code]['rarity']);
+        }
+        $this->postJson(self::URL, $this->booking(supply: 'starcrown_nectar'))->assertOk();
+        $this->getJson('/api/expeditions')->assertOk()
+            ->assertJsonPath('trips.0.members.0.supplies.0.rarity', 'super_rare');
+    }
+
     public function test_legacy_inventory_migration_preserves_stacked_carried_and_equipped_gear(): void
     {
         $migration = require database_path('migrations/2026_12_05_060001_migrate_inventory_stock.php');
@@ -125,6 +149,32 @@ final class CharacterHarvestTest extends TestCase
         $this->assertDatabaseHas('user_items', ['item_id' => $bow, 'quantity' => 3]);
         $this->assertDatabaseHas('character_items', ['item_id' => $bow, 'quantity' => 2]);
         $this->assertDatabaseHas('character_equipment', ['id' => $slot, 'item_id' => $bow]);
+    }
+
+    public function test_fairy_details_only_show_her_bag_and_preserve_individual_carried_equipment(): void
+    {
+        $url = '/api/characters/1/details';
+        $this->getJson($url)->assertOk()->assertJsonPath('name', 'こはく')->assertJsonPath('garrison', '所属村')
+            ->assertJsonPath('bag.capacity', 110)->assertJsonPath('bag.weight', 0)->assertJsonCount(0, 'bag.items');
+        $rice = $this->item('rice');
+        $bow = $this->item('twig_bow');
+        $itemWeight = DB::table('items')->where('id', $bow)->value('unit_weight');
+        WarehouseStock::change(1, $rice, 100);
+        DB::table('character_items')->insert(['character_id' => 1, 'item_id' => $rice, 'quantity' => 12]);
+        EquipmentInstance::grant(1, $bow, 2, 1);
+        EquipmentInstance::grant(1, $bow, 2);
+        $this->putJson('/api/characters/1/weapons', ['previous_item_id' => null, 'previous_instance_id' => null,
+            'item_id' => $bow, 'instance_id' => EquipmentInstance::stored(1)->value('id')])->assertNoContent();
+        $items = $this->getJson($url)->assertOk()->assertJsonPath('bag.weight', 120 + 2 * $itemWeight)
+            ->assertJsonPath('bag.full', true)->assertJsonCount(3, 'bag.items')->json('bag.items');
+        $stacks = collect($items)->whereNull('instance_id');
+        $this->assertSame(12, $stacks->sole()['quantity']);
+        $copies = collect($items)->whereNotNull('instance_id');
+        $this->assertEquals([1, 1], $copies->pluck('quantity')->values()->all());
+        $this->assertCount(2, $copies->pluck('instance_id')->unique());
+        DB::table('characters')->insert(['id' => 2, 'user_id' => 1, 'village_id' => 2]);
+        $this->getJson('/api/characters/2/details')->assertOk()->assertJsonPath('garrison', '旅先')->assertJsonCount(0, 'bag.items');
+        $this->actingAs(User::findOrFail(2))->getJson($url)->assertNotFound();
     }
 
     public function test_inventory_keeps_copies_and_wearers_separate_and_currency_exact(): void
@@ -200,6 +250,9 @@ final class CharacterHarvestTest extends TestCase
         });
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
         (require database_path('migrations/2026_12_05_070001_register_village_transfer_reset_ticket.php'))->up();
+        (require database_path('migrations/2026_12_06_233000_rename_warehouse_and_transfer_items.php'))->up();
+        $this->assertDatabaseHas('items', ['id' => $this->item('warehouse_expansion_ticket'), 'name' => '蔵ひらきの鍵']);
+        $this->assertDatabaseHas('items', ['id' => $this->item('village_transfer_reset_ticket'), 'name' => '村渡りの羽根']);
         $at = $this->freezeSecond();
         DB::table('users')->insert(['id' => 53, 'village_id' => 1, 'name' => 'テスト', 'village_joined_at' => $at]);
         $seed = new \Database\Seeders\VillageTransferTicketSeeder();
@@ -348,7 +401,7 @@ final class CharacterHarvestTest extends TestCase
         $this->postJson(self::URL,$input)->assertOk()->assertJsonPath('id',$receipt);
         if ($bell) $this->assertDatabaseHas('user_items',['reserved_quantity'=>1,'quantity'=>1]);
         $this->postJson(self::URL,$this->booking())->assertConflict();
-        $this->travel(60)->seconds(); $this->clock();
+        $this->travel(config('harvest.solo_preparation_seconds'))->seconds(); $this->clock();
         $this->assertDatabaseCount('user_items',0);
         $this->assertDatabaseHas('harvest_expeditions',['state'=>'outbound']);
         $this->travel(10)->seconds(); $this->clock();
@@ -360,6 +413,119 @@ final class CharacterHarvestTest extends TestCase
         $this->assertGreaterThanOrEqual(30*$count, DB::table('characters')->value('exp'));
         $this->assertNotEmpty($this->getJson('/api/expeditions')->json('trips.0.members.0.rewards'));
         $this->actingAs(User::findOrFail(2))->getJson('/api/expeditions')->assertJsonCount(0,'trips');
+    }
+
+    public function test_terrain_stay_is_fixed_when_booked_and_separates_outbound_harvest_and_return(): void
+    {
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $this->withBasicAuth('admin', 'test')->withoutVite();
+        $settings = '/settings/terrain-harvest';
+        foreach ([[1, 1, 30], [1, 0, 60], [0, 0, 90]] as [$pass, $develop, $expected]) {
+            $code = 'example'.$expected;
+            DB::table('terrains')->insert(['code'=>$code, 'name'=>$code, 'can_pass'=>$pass, 'is_developable'=>$develop]);
+            $this->assertSame($expected, \App\Models\Terrain::findOrFail($code)->harvest_seconds);
+        }
+        $this->get($settings)->assertOk()->assertSee('平地の滞在秒数');
+        $this->put($settings.'/plain', ['expected_seconds'=>0, 'seconds'=>45])->assertRedirect($settings);
+        $this->getJson(self::URL)->assertJsonPath('harvest_seconds', 45);
+        $this->put($settings.'/plain', ['expected_seconds'=>0, 'seconds'=>60])->assertSessionHasErrors('seconds');
+        $this->putJson($settings.'/plain', ['expected_seconds'=>45, 'seconds'=>-1])->assertUnprocessable();
+
+        $remote = '/api/villages/away/expeditions';
+        $id = $this->postJson($remote, $this->booking(1, null, 'group'))->assertOk()->json('id');
+        $this->put($settings.'/plain', ['expected_seconds'=>45, 'seconds'=>5])->assertRedirect($settings);
+        $this->getJson($remote.'?join='.$id)->assertJsonPath('harvest_seconds', 45);
+        $this->getJson($remote)->assertJsonPath('harvest_seconds', 5);
+        $this->travel(5)->minutes();
+        $out = $this->getJson('/api/expeditions')->assertJsonPath('trips.0.state', 'outbound')->json('trips.0');
+        $arrival = \Illuminate\Support\Carbon::parse($out['harvest_at']);
+        $this->assertSame(45, strtotime($out['return_departure_at']) - $arrival->timestamp);
+        $this->assertGreaterThan(strtotime($out['return_departure_at']), strtotime($out['return_at']));
+        $this->travelTo($arrival);
+        $this->getJson('/api/expeditions')->assertJsonPath('trips.0.state', 'harvesting')->assertJsonPath('trips.0.target', 'away')
+            ->assertJsonPath('trips.0.next_at', $out['return_departure_at'])->assertJsonMissingPath('trips.0.members.0.rewards');
+        $this->assertDatabaseCount('character_exp_awards', 0);
+        $rewards = DB::table('harvest_expedition_members')->where('expedition_id', $id)->value('rewards');
+        $this->assertNotNull($rewards);
+        $this->travel(44)->seconds();
+        $this->getJson("/api/expeditions/$id/state")->assertJsonPath('state', 'harvesting');
+        $this->travel(1)->seconds();
+        $this->getJson('/api/expeditions')->assertJsonPath('trips.0.state', 'returning')->assertJsonPath('trips.0.next_at', $out['return_at']);
+        $this->assertSame($rewards, DB::table('harvest_expedition_members')->where('expedition_id', $id)->value('rewards'));
+        $this->travelTo(\Illuminate\Support\Carbon::parse($out['return_at']));
+        $this->clock(); $this->clock();
+        $this->assertDatabaseHas('harvest_expeditions', ['id'=>$id, 'state'=>'done']);
+        $this->assertDatabaseCount('character_exp_awards', 1);
+    }
+
+    public function test_solo_wait_is_configurable_and_busy_fairies_remain_visible_but_unavailable(): void
+    {
+        config(['harvest.solo_preparation_seconds' => 17]);
+        DB::table('characters')->insert(['id' => 2, 'user_id' => 1, 'village_id' => 1]);
+        $id = $this->postJson(self::URL, $this->booking())->assertOk()->json('id');
+        $this->getJson(self::URL)->assertOk()->assertJsonPath('solo_preparation_seconds', 17)
+            ->assertJsonCount(1, 'fairies')->assertJsonPath('fairies.0.id', 2)->assertJsonPath('fairies.0.steps', 0)
+            ->assertJsonCount(1, 'busy_fairies')->assertJsonPath('busy_fairies.0.id', 1);
+        $this->postJson(self::URL, $this->booking())->assertConflict();
+        $this->travel(16)->seconds();
+        $this->getJson("/api/expeditions/$id/state")->assertJsonPath('state', 'waiting');
+        $this->travel(1)->seconds();
+        $this->getJson("/api/expeditions/$id/state")->assertJsonPath('state', 'outbound');
+        $this->actingAs(User::findOrFail(2))->getJson("/api/expeditions/$id/state")->assertNotFound();
+    }
+
+    public function test_result_is_read_once_per_owner_only_after_returning(): void
+    {
+        $url = '/api/villages/away/expeditions';
+        DB::table('characters')->insert([
+            ['id'=>2, 'user_id'=>2, 'village_id'=>1],
+            ['id'=>3, 'user_id'=>1, 'village_id'=>1],
+        ]);
+        $id = $this->postJson($url, $this->booking(1, null, 'group'))->assertOk()->json('id');
+        $read = "/api/expeditions/$id/result/read";
+        $this->putJson($read)->assertNotFound();
+        $this->postJson("/api/expeditions/$id/members", $this->booking(3))->assertOk();
+        $this->actingAs(User::findOrFail(2))->postJson("/api/expeditions/$id/members", $this->booking(2))->assertOk();
+        $this->travel(90)->seconds();
+        $this->getJson('/api/expeditions')->assertJsonPath('unread_count', 1)->assertJsonPath('trips.0.unread', true);
+        $this->actingAs(User::findOrFail(1))->getJson('/api/expeditions')->assertJsonPath('unread_count', 1);
+        $this->assertSame(3, DB::table('harvest_expedition_members')->whereNull('result_read_at')->count());
+        $this->putJson($read)->assertOk()->assertJsonPath('unread_count', 0);
+        $seen = DB::table('harvest_expedition_members')->where('user_id', 1)->pluck('result_read_at')->all();
+        $this->assertCount(2, $seen);
+        $this->assertNotNull($seen[0]);
+        $this->assertSame($seen[0], $seen[1]);
+        $this->travel(2)->seconds();
+        $this->putJson($read)->assertOk();
+        $this->assertSame($seen, DB::table('harvest_expedition_members')->where('user_id', 1)->pluck('result_read_at')->all());
+        $this->getJson('/api/expeditions')->assertJsonPath('trips.0.unread', false);
+        $this->actingAs(User::findOrFail(2))->getJson('/api/expeditions')->assertJsonPath('unread_count', 1)
+            ->assertJsonPath('trips.0.unread', true);
+        DB::table('users')->insert(['id'=>3, 'name'=>'他の住民', 'village_id'=>1]);
+        $this->actingAs(User::findOrFail(3))->putJson($read)->assertNotFound();
+    }
+
+    public function test_unread_results_older_than_the_first_page_remain_accessible(): void
+    {
+        $this->postJson(self::URL, $this->booking())->assertOk();
+        $this->travel(90)->seconds();
+        $this->clock();
+        $first = \App\Models\HarvestExpedition::firstOrFail();
+        // 同じ秒に複数隊が帰着した場合も、ページ境界で抜けや重複が起きない。
+        for ($i = 0; $i < 20; $i++) {
+            $copy = $first->replicate();
+            $copy->save();
+            $member = $first->members()->firstOrFail()->replicate();
+            $member->reference = (string) \Illuminate\Support\Str::uuid();
+            $copy->members()->save($member);
+        }
+        $latest = $this->getJson('/api/expeditions')->assertOk()->assertJsonCount(20, 'trips')
+            ->assertJsonPath('unread_count', 21)->assertJsonPath('has_older_results', true)->json('trips');
+        $cutoff = min(array_column($latest, 'id'));
+        $this->getJson('/api/expeditions/results?before='.$cutoff)->assertOk()->assertJsonCount(1, 'trips')
+            ->assertJsonPath('trips.0.id', $first->id)->assertJsonPath('trips.0.unread', true)->assertJsonPath('has_more', false);
+        $this->putJson("/api/expeditions/$first->id/result/read")->assertJsonPath('unread_count', 20);
+        $this->actingAs(User::findOrFail(2))->getJson('/api/expeditions/results?before='.$cutoff)->assertNotFound();
     }
 
     public function test_group_shared_nectar_full_departure_private_rewards_and_limited_priority(): void
@@ -469,7 +635,35 @@ final class CharacterHarvestTest extends TestCase
         $this->travel(90)->seconds(); $this->clock();
         $this->assertGreaterThanOrEqual(14, DB::table('character_items')->sum('quantity'));
         $this->postJson(self::URL, $this->booking())->assertConflict();
-        $this->getJson(self::URL)->assertJsonCount(0, 'fairies');
+        $this->getJson(self::URL)->assertJsonCount(0, 'fairies')->assertJsonPath('full_fairies.0.id', 1);
+    }
+
+    public function test_full_and_overweight_fairies_are_visible_at_their_garrison_but_cannot_depart_or_join(): void
+    {
+        $rice = $this->item('rice');
+        foreach ([2 => 11, 3 => 12, 4 => 12] as $id => $quantity) {
+            DB::table('characters')->insert(['id' => $id, 'user_id' => $id === 4 ? 2 : 1, 'village_id' => 1]);
+            DB::table('character_items')->insert(['character_id' => $id, 'item_id' => $rice, 'quantity' => $quantity]);
+        }
+
+        $this->getJson(self::URL)->assertOk()->assertJsonCount(1, 'fairies')->assertJsonPath('fairies.0.id', 1)
+            ->assertJsonCount(2, 'full_fairies')->assertJsonCount(0, 'busy_fairies')
+            ->assertJsonPath('full_fairies.0.id', 2)->assertJsonPath('full_fairies.0.origin', 'home')
+            ->assertJsonPath('full_fairies.0.steps', 0)->assertJsonPath('full_fairies.0.bag.weight', 110)
+            ->assertJsonPath('full_fairies.0.bag.capacity', 110)->assertJsonPath('full_fairies.1.id', 3)
+            ->assertJsonPath('full_fairies.1.bag.weight', 120)->assertJsonPath('full_fairies.1.bag.capacity', 110);
+
+        $remote = '/api/villages/away/expeditions';
+        $trip = $this->postJson($remote, $this->booking(1, null, 'group'))->assertOk()->json('id');
+        $this->getJson($remote.'?join='.$trip)->assertOk()->assertJsonCount(0, 'fairies')
+            ->assertJsonCount(2, 'full_fairies')->assertJsonPath('full_fairies.0.steps', 1);
+        foreach ([2, 3] as $id) {
+            $this->postJson(self::URL, $this->booking($id))->assertConflict();
+            $this->postJson("/api/expeditions/$trip/members", $this->booking($id))->assertConflict();
+        }
+        DB::table('character_items')->where('character_id', 2)->update(['quantity' => 10]);
+        $this->getJson(self::URL)->assertOk()->assertJsonPath('fairies.0.id', 2)
+            ->assertJsonCount(1, 'full_fairies')->assertJsonPath('full_fairies.0.id', 3);
     }
 
     public function test_two_teams_catch_up_in_scheduled_arrival_order_and_break_ties_by_booking(): void
@@ -520,6 +714,7 @@ final class CharacterHarvestTest extends TestCase
         $this->putJson($edit,['supplies'=>[['item_id'=>$this->item('midnight_harvest_bells'),'quantity'=>1]]])->assertNoContent();
         $this->assertDatabaseHas('user_items',['reserved_quantity'=>1,'quantity'=>1]);
         $this->deleteJson($edit)->assertNoContent();
+        $this->getJson("/api/expeditions/$id/state")->assertOk()->assertExactJson(['state' => 'cancelled']);
         $this->assertDatabaseHas('user_items',['reserved_quantity'=>0,'quantity'=>1]);
         $this->postJson(self::URL,$this->booking(1,'midnight_harvest_bells','group'))->assertOk();
         $this->travel(5)->minutes(); $this->clock();

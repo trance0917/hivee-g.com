@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from 'react';
+import axios from 'axios';
+import { ItemImage } from '../panels/VillageHarvestItems';
+import { rarities } from '../itemRarity';
+import { duration, nextPhaseLabel, phase, type Reward, type Trip } from './types';
+import JournalIcon from './JournalIcon';
+
+type Tab = 'active' | 'results';
+type Props = {
+    trips: Trip[]; now: number; unreadCount: number; hasOlder: boolean; initialTab?: Tab; initialResult?: number;
+    markRead: (id: number) => Promise<void>; onTrip: (id: number) => void;
+};
+const arrivalDate = new Intl.DateTimeFormat('ja-JP', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', timeZone:'Asia/Tokyo'});
+
+function RewardImage({reward}: {reward: Reward}) {
+    return <ItemImage item={{...reward, category_code:reward.category, source:reward.village_bonus ? 'village' : 'terrain', specialty:null}}/>;
+}
+
+function Rewards({trip}: {trip: Trip}) {
+    const mine = trip.members.filter(m => m.mine);
+    return <div className="journal-rewards" id={'journal-result-'+trip.id}>
+        <ul>{mine.flatMap(m => (m.rewards ?? []).flatMap((r, i) =>
+            Array.from({length:r.quantity}, (_, unit) => <li key={[m.id,i,unit].join('-')} className={rarities[r.rarity].frame}>
+                <span className="block size-9"><RewardImage reward={r}/></span>
+                {r.name}<small>{rarities[r.rarity].label}</small>
+            </li>)))}</ul>
+        <small>獲得EXP　{mine.map(m => m.name+' ＋'+m.exp?.toLocaleString('ja-JP')).join(' ／ ')}</small>
+    </div>;
+}
+
+export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, initialTab, initialResult, markRead, onTrip}: Props) {
+    const [chosenTab, setTab] = useState<Tab | undefined>(initialTab);
+    const tab = chosenTab ?? (unreadCount ? 'results' : 'active');
+    const [expanded, setExpanded] = useState(initialResult);
+    const [older, setOlder] = useState<Trip[]>([]);
+    const [more, setMore] = useState<boolean>();
+    const [listError, setListError] = useState('');
+    const [readError, setReadError] = useState<number>();
+    const [loading, setLoading] = useState(false);
+    const pageRequest = useRef<AbortController | null>(null);
+    const inFlight = useRef(new Set<number>());
+    const initialOpened = useRef(false);
+    const active = trips.filter(t => t.state !== 'done' && t.members.some(m => m.mine));
+    const recent = trips.filter(t => t.state === 'done');
+    const reports = [...new Map([...older, ...recent].map(t => [t.id, t])).values()]
+        .sort((a,b) => Date.parse(b.return_at!) - Date.parse(a.return_at!) || b.id-a.id);
+
+    async function acknowledge(t: Trip) {
+        if (!t.unread || inFlight.current.has(t.id)) return;
+        inFlight.current.add(t.id);
+        setReadError(undefined);
+        try {
+            await markRead(t.id);
+            setOlder(rows => rows.map(row => row.id === t.id ? {...row, unread:false} : row));
+        } catch {
+            setReadError(t.id);
+        } finally {
+            inFlight.current.delete(t.id);
+        }
+    }
+    // 遠征詳細から「収穫結果を見る」を押した場合だけ、該当行を開いて既読にする。
+    useEffect(() => {
+        const report = initialResult && trips.find(t => t.id === initialResult && t.state === 'done');
+        if (report && !initialOpened.current) {
+            initialOpened.current = true;
+            void acknowledge(report);
+        }
+    }, [initialResult, trips, markRead]);
+    useEffect(() => () => pageRequest.current?.abort(), []);
+
+    async function loadOlder() {
+        if (pageRequest.current || !reports.length) return;
+        const controller = new AbortController();
+        pageRequest.current = controller;
+        setLoading(true); setListError('');
+        try {
+            const {data} = await axios.get<{trips:Trip[]; has_more:boolean}>('/api/expeditions/results', {
+                params:{before:reports[reports.length-1].id}, signal:controller.signal, loadingScope:false,
+            });
+            // 取得中の新着で20件の境界が動いても、すでに開いた履歴を保持する。
+            setOlder([...reports, ...data.trips]); setMore(data.has_more);
+        } catch {
+            if (!controller.signal.aborted) setListError('以前の収穫結果を取得できませんでした。');
+        } finally {
+            pageRequest.current = null;
+            if (!controller.signal.aborted) setLoading(false);
+        }
+    }
+    return <div className="exp-journal">
+        <div className="journal-tabs" role="group" aria-label="手帳の表示">
+            <button aria-pressed={tab==='active'} onClick={()=>setTab('active')}>遠征状況</button>
+            <button aria-pressed={tab==='results'} onClick={()=>setTab('results')}>収穫結果{unreadCount>0 && ' · '+unreadCount.toLocaleString('ja-JP')+'件未読'}</button>
+        </div>
+        <div className="journal-list">
+            {tab==='active' ? <>
+                {active.map(t => <button type="button" className="journal-entry journal-row w-full" key={t.id} onClick={()=>onTrip(t.id)}>
+                    <JournalIcon/><span className="grow"><small>{phase[t.state]} ・ {t.members.length}体</small>
+                    <strong>{t.title || t.destination+'で収穫'}</strong><small>{t.members.map(m=>m.name).join('・')}</small></span>
+                    {t.next_at && <small className="journal-countdown shrink-0 text-right" data-phase={t.state}>
+                        {nextPhaseLabel[t.state]}
+                        <span>{duration(Math.max(0, Math.ceil((Date.parse(t.next_at) - now)/1000)))}</span>
+                    </small>}
+                    <span aria-hidden="true">›</span>
+                </button>)}
+                {!active.length && <p>進行中の遠征はありません。</p>}
+            </> : <>
+                {reports.map(t => {
+                    const mine = t.members.filter(m => m.mine);
+                    const first = mine.find(m => m.rewards?.length)?.rewards?.[0];
+                    const isOpen = expanded === t.id;
+                    return <article className="journal-entry" data-read={!t.unread} key={t.id}>
+                        <button type="button" className="journal-row w-full" aria-expanded={isOpen}
+                            onClick={()=>{setTab('results'); setExpanded(isOpen ? undefined : t.id); if (!isOpen) void acknowledge(t);}}>
+                            <span className="journal-art">{first ? <RewardImage reward={first}/> : <JournalIcon/>}</span>
+                            <span className="grow min-w-0"><small><span className="journal-state">{t.unread ? '未読' : '既読'}</span>
+                                {t.mode==='solo' ? '単独収穫' : '合同収穫'}</small>
+                                <strong>{t.title || t.destination+'で収穫'}</strong>
+                                <small>{t.return_at && arrivalDate.format(new Date(t.return_at))} 帰着 ・ {mine.map(m=>m.name).join('・')}</small>
+                            </span><span className="journal-arrow" aria-hidden="true">›</span>
+                        </button>
+                        {isOpen && <Rewards trip={t}/>}
+                        {readError===t.id && <p role="alert">既読を保存できませんでした。 <button className="underline" onClick={()=>acknowledge(t)}>再試行</button></p>}
+                    </article>;
+                })}
+                {!reports.length && <p>帰着した遠征はありません。</p>}
+                {listError && <p role="alert">{listError}</p>}
+                {(more ?? hasOlder) && <button className="exp-choice" disabled={loading} onClick={loadOlder}>{loading ? '読み込み中…' : '以前の結果をもっと見る'}</button>}
+            </>}
+        </div>
+    </div>;
+}

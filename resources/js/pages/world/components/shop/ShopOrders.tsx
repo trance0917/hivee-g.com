@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { coins, number, yen, jst, historyTitle, type Kind, type Order } from './shopTypes';
+import type { ReactNode } from 'react';
+import CoinAmount from './CoinAmount';
+import { number, yen, jst, historyTitle, type Kind, type Order } from './shopTypes';
 
 export function History({
     kind,
@@ -45,7 +47,7 @@ export function History({
                         </span>
                         <span>
                             {o.entry
-                                ? (o.entry.delta > 0 ? '＋' : '−') + coins(Math.abs(o.entry.delta))
+                                ? <>{o.entry.delta > 0 ? '＋' : '−'}<CoinAmount amount={Math.abs(o.entry.delta)}/></>
                                 : '明細を確認'}
                         </span>{' '}
                         ›
@@ -90,22 +92,22 @@ export function Receipt({ order: o, refresh }: { order: Order; refresh: () => vo
         );
     }
     const e = o.entry;
-    const fields: string[][] =
+    const fields: [string, ReactNode][] =
         o.kind === 'topup'
             ? [
                   ['お支払い金額', yen(o.amount_jpy)],
-                  ['基本コイン', coins(o.base_coins)],
-                  ['ボーナス', coins(o.bonus_coins) + '（' + o.bonus_percent + '%）'],
-                  ['受取合計', coins(e.delta)],
+                  ['基本コイン', <CoinAmount amount={o.base_coins}/>],
+                  ['ボーナス', <><CoinAmount amount={o.bonus_coins}/>（{o.bonus_percent}%）</>],
+                  ['受取合計', <CoinAmount amount={e.delta}/>],
                   ['決済方法', o.provider === 'mock' ? '模擬決済' : 'Stripe'],
               ]
             : [
                   ['購入商品', o.product_name],
-                  ['単価 × 数量', coins(o.unit_coins) + ' × ' + o.quantity],
-                  ['使用コイン', coins(-e.delta)],
+                  ['単価 × 数量', <><CoinAmount amount={o.unit_coins}/> × {o.quantity}</>],
+                  ['使用コイン', <CoinAmount amount={-e.delta}/>],
               ];
     fields.push(
-        ['取引前 → 取引後の残高', number(e.balance_after - e.delta) + ' → ' + coins(e.balance_after)],
+        ['取引前 → 取引後の残高', <>{number(e.balance_after - e.delta)} → <CoinAmount amount={e.balance_after}/></>],
         ['確定日時（日本時間）', jst(o.completed_at ?? o.created_at)],
         ['取引番号', o.reference],
     );

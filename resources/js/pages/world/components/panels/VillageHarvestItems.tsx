@@ -1,12 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import './VillageHarvestItems.css';
-
-export const rarities = {
-    normal: { label: 'ノーマル', frame: 'border-stone-300 bg-stone-50' },
-    rare: { label: 'レア', frame: 'border-sky-400 bg-sky-50' },
-    super_rare: { label: 'スーパーレア', frame: 'border-violet-400 bg-violet-50' },
-    epic: { label: 'エピック', frame: 'border-amber-500 bg-amber-50' },
-};
+import { rarities } from '../itemRarity';
+import '../itemRarity.css';
 
 export type HarvestItem = {
     code: string;
@@ -96,7 +90,7 @@ export default function VillageHarvestItems({ items }: { items: HarvestItem[] })
                                     aria-expanded={open} aria-controls={open ? bubbleId : undefined}
                                     onClick={() => setOpenSlot(open ? null : slot)} onBlur={() => setOpenSlot(null)}
                                     onKeyDown={event => { if (event.key === 'Escape') setOpenSlot(null); }}
-                                    className={`village-item-slot relative grid size-[40px] place-items-center rounded border p-0.5 shadow-sm hover:brightness-105 focus-visible:outline-2 focus-visible:outline-amber-800 aria-expanded:ring-2 aria-expanded:ring-amber-700 ${rarity.frame}`}>
+                                    className={`item-rarity-frame relative grid size-[40px] place-items-center rounded border p-0.5 shadow-sm hover:brightness-105 focus-visible:outline-2 focus-visible:outline-amber-800 aria-expanded:ring-2 aria-expanded:ring-amber-700 ${rarity.frame}`}>
                                     <ItemImage key={item.category_code + '/' + item.code} item={item} />
                                     {item.source === 'village' && <span aria-hidden="true" className="village-unique-badge">★</span>}
                                 </button>

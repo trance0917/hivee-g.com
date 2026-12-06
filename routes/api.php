@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\InitialDataController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\CharacterTravelController;
+use App\Http\Controllers\Api\CharacterDetailsController;
 use App\Http\Controllers\Api\ExpeditionController;
 use App\Http\Controllers\Api\CharacterWeaponController;
 use App\Http\Controllers\Api\ShopController;
@@ -22,8 +23,12 @@ Route::get('/chat/messages', [ChatController::class, 'index']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::middleware([RequireProfileSetup::class, 'cache.headers:private;no_store'])->group(function () {
+        Route::get('/characters/{character}/details', CharacterDetailsController::class)->whereNumber('character');
         Route::get('/villages/{village:hex_id}/transfer', [VillageTransferController::class, 'preview']);
         Route::post('/villages/{village:hex_id}/transfer', [VillageTransferController::class, 'store'])->middleware('throttle:15,1');
+        Route::get('/expeditions/{id}/state', [ExpeditionController::class, 'state'])->whereNumber('id');
+        Route::get('/expeditions/results', [ExpeditionController::class, 'olderResults']);
+        Route::put('/expeditions/{id}/result/read', [ExpeditionController::class, 'readResult'])->whereNumber('id');
         Route::get('/expeditions', [ExpeditionController::class, 'index']);
         Route::get('/villages/{village:hex_id}/expeditions', [ExpeditionController::class, 'options']);
         Route::middleware('throttle:40,1')->group(function () {

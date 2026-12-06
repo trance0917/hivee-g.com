@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Item;
 use App\Models\ShopCoinEntry;
 use App\Models\ShopOrder;
 use App\Models\User;
@@ -50,16 +51,17 @@ class ShopCheckout
                 $terms = $this->fairies->reserve($user, $intent, $balance);
                 $delta = -$terms['unit_coins'];
             } else {
-                $product = $this->catalog->products()->get($intent['code']);
-                if (! $product || $product['price'] !== $intent['unit_coins']) {
+                $item = Item::with('category')->where('code', $intent['code'])->sharedLock()->first();
+                $price = $item ? $this->catalog->priceFor($item) : null;
+                if ($price === null || $price !== $intent['unit_coins']) {
                     throw ValidationException::withMessages(['code' => '販売内容が変わりました。商品一覧でご確認ください。']);
                 }
-                $delta = -$product['price'] * $intent['quantity'];
+                $delta = -$price * $intent['quantity'];
                 if ($balance + $delta < 0) {
                     throw ValidationException::withMessages(['balance' => 'コインが足りません。']);
                 }
-                $this->deliver($userId, $product['id'], $intent['quantity']);
-                $terms = ['provider' => 'wallet', 'product_name' => $product['name'], 'unit_coins' => $product['price']];
+                $this->deliver($userId, $item->id, $intent['quantity']);
+                $terms = ['provider' => 'wallet', 'product_name' => $item->name, 'unit_coins' => $price];
             }
             // 模擬決済の確定・在庫・仕訳を一括保存。外部決済への移行時は外部通信をロックの外で行う。
             $now = now();

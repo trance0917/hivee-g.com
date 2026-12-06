@@ -15,7 +15,7 @@ class ShopController extends Controller
 {
     public function index(Request $request, ShopCatalog $catalog, ShopCheckout $checkout, ShopFairies $fairies)
     {
-        return response()->json(['balance' => $checkout->balance($request->user()->id), 'products' => $catalog->products()->values(),
+        return response()->json(['balance' => $checkout->balance($request->user()->id), 'products' => $catalog->productsFor($request->user()->id)->values(),
             'fairy_offer' => $fairies->offer($request->user()),
             'packs' => $catalog->packs()->values(), 'mock_payments' => (bool) config('shop.mock_payments')]);
     }

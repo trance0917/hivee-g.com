@@ -3,7 +3,7 @@ import { MercatorCoordinate } from 'maplibre-gl';
 import type { CustomLayerInterface, Map as MapLibreMap } from 'maplibre-gl';
 import {
     AnimationMixer, Box3, Camera, DirectionalLight, Group, HemisphereLight, Matrix4, Mesh, Scene,
-    SkinnedMesh, Texture, Vector3, WebGLRenderer,
+    SkinnedMesh, Texture, Vector3, WebGLRenderer, type Object3D,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -13,26 +13,25 @@ import { createSpiritTreeModels } from './spiritTreeModels';
 import type { SpiritTree } from './spiritTreeModels';
 import { readSpiritTreeGrowth, type SpiritTreeGrowth } from './spiritTreeGrowth';
 import { makeTravelTrack, sampleTravelTrack, type TravelTrack } from './characterTravelTrack';
+import type { MapCharacter } from './mapCharacters';
+import { createFairyActivityPopup, type FairyHit } from './fairyActivityPopup';
 
 const modelUrls: Readonly<Record<number, string | undefined>> = {
-    1: '/assets/images/characters/map-hunter-elf.glb',
-    2: '/assets/images/characters/map-gatherer-elf.glb',
+    1: '/assets/images/characters/map-hunter-elf.glb?v=3',
+    2: '/assets/images/characters/map-gatherer-elf.glb?v=3',
 };
 const MODEL_SIZE_METERS = 300;
 const WALKING_SCALE = 1.8;
+const PREPARING_SCALE = 1.3;
 const EAST_OFFSET_METERS = 235;
 const SOUTH_OFFSET_METERS = 205;
 const GROUP_SPREAD_METERS = 400;
 const MODEL_TILT_RADIANS = -Math.PI / 9;
 const TREE_MIN_ZOOM = 11;
 
-export type MapCharacter = {
-    id: number;
-    hexId: string;
-    specialty: number;
-    trip: { path: string[]; start: number; end: number } | null;
-};
-type Placement = { model: Group; transform: Matrix4; track: TravelTrack | null; motion: ReturnType<typeof createCharacterMotion> };
+type Motion = 'idle' | 'walk' | 'ready' | 'harvest';
+type Placement = { fairy: MapCharacter; model: Group; head: Object3D | undefined; transform: Matrix4;
+    track: TravelTrack | null; motion: ReturnType<typeof createCharacterMotion> };
 
 /** 地図座標と向きは経路側で管理し、関節だけを個体ごとのミキサーで動かす。 */
 function createCharacterMotion(model: Group) {
@@ -40,12 +39,13 @@ function createCharacterMotion(model: Group) {
     const walk = model.animations.find(clip => clip.name === 'walk');
     if (!idle || !walk) return null;
     const mixer = new AnimationMixer(model);
-    const actions = [mixer.clipAction(idle), mixer.clipAction(walk)];
-    let active = 0;
+    const actions = {idle: mixer.clipAction(idle), walk: mixer.clipAction(walk),
+        ready: mixer.clipAction(model.animations.find(c => c.name === 'hand-up') ?? idle),
+        harvest: mixer.clipAction(model.animations.find(c => c.name === 'pick-up') ?? idle)};
+    let active: Motion = 'idle';
     actions[active].play();
     return {
-        update(moving: boolean, delta: number) {
-            const next = moving ? 1 : 0;
+        update(next: Motion, delta: number) {
             if (next !== active) {
                 actions[next].reset().play().crossFadeFrom(actions[active], 0.16, false);
                 active = next;
@@ -110,12 +110,14 @@ function disposeModel(model: Group, sharedAssets: boolean): void {
 
 /** MapLibreと同じWebGLコンテキストを使い、静止モデルは地図の再描画時だけ描く。 */
 export function createWorldModelLayer(map: MapLibreMap, {
-    growth = readSpiritTreeGrowth(), treeMinZoom = TREE_MIN_ZOOM,
-}: { growth?: SpiritTreeGrowth; treeMinZoom?: number } = {}): CustomLayerInterface & {
+    growth = readSpiritTreeGrowth(), treeMinZoom = TREE_MIN_ZOOM, clock = Date.now,
+}: { growth?: SpiritTreeGrowth; treeMinZoom?: number; clock?: () => number } = {}): CustomLayerInterface & {
     setCharacters: (characters: MapCharacter[]) => void;
     setTrees: (trees: SpiritTree[]) => void;
     setCrystalHexes: (hexes: string[]) => void;
     pulseTree: (hexId: string) => void;
+    inspectFairies: (point: { x: number; y: number }) => boolean;
+    closeFairyInfo: () => void;
 } {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const controller = new AbortController();
@@ -123,6 +125,9 @@ export function createWorldModelLayer(map: MapLibreMap, {
     const charactersByUrl = new Map<string, Group>();
     const requested = new Set<string>();
     const placements: Placement[] = [];
+    const hits: FairyHit[] = [];
+    const popup = createFairyActivityPopup(map.getContainer());
+    const projectedHead = new Vector3(), projectedFeet = new Vector3();
     const scene = new Scene();
     const camera = new Camera();
     const projection = new Matrix4();
@@ -153,6 +158,8 @@ export function createWorldModelLayer(map: MapLibreMap, {
 
     function rebuildPlacements(): void {
         clearPlacements();
+        hits.length = 0;
+        if (!characters.some(character => character.activity)) popup.close();
         for (const character of characters) {
             const url = modelUrls[character.specialty];
             const source = url ? charactersByUrl.get(url) : undefined;
@@ -160,8 +167,9 @@ export function createWorldModelLayer(map: MapLibreMap, {
 
             const residents = characters.filter(other => other.hexId === character.hexId);
             const origin = stationedPosition(character.hexId, residents, character);
+            const meter = origin.meter * (character.activity?.phase === 'waiting' ? PREPARING_SCALE : 1);
             const transform = new Matrix4().makeTranslation(origin.x, origin.y, 0)
-                .scale(scale.set(origin.meter, -origin.meter, origin.meter)).multiply(upright);
+                .scale(scale.set(meter, -meter, meter)).multiply(upright);
             let track: TravelTrack | null = null;
             const trip = character.trip;
             if (trip) {
@@ -179,7 +187,7 @@ export function createWorldModelLayer(map: MapLibreMap, {
             const model = clone(source);
             model.visible = false;
             scene.add(model);
-            placements.push({ model, transform, track, motion: createCharacterMotion(model) });
+            placements.push({ fairy: character, model, head: model.getObjectByName('Head'), transform, track, motion: createCharacterMotion(model) });
         }
         map.triggerRepaint();
     }
@@ -218,6 +226,8 @@ export function createWorldModelLayer(map: MapLibreMap, {
             // 精霊樹が見える倍率だけ、クリックした村の金脈または若葉を動かす。
             if (map.getZoom() >= treeMinZoom) trees.pulseTree(hexId);
         },
+        inspectFairies: point => popup.inspect(point.x, point.y, hits, clock()),
+        closeFairyInfo: popup.close,
         setCharacters(next) {
             const positions = JSON.stringify(next);
             if (positions === lastPositions) return;
@@ -257,12 +267,15 @@ export function createWorldModelLayer(map: MapLibreMap, {
             }
             trees.group.visible = false;
             crystals.group.visible = false;
-            const now = Date.now();
+            const now = clock();
+            const canvas = map.getCanvas();
+            const width = canvas.clientWidth, height = canvas.clientHeight;
+            hits.length = 0;
             const delta = Math.min((frame - previousFrame) / 1000, 0.12);
             previousFrame = frame;
             let traveling = false;
             let breathing = false;
-            for (const { model, transform, track, motion } of placements) {
+            for (const { fairy, model, head, transform, track, motion } of placements) {
                 let heading = facing;
                 let moving = false;
                 if (track) {
@@ -278,15 +291,29 @@ export function createWorldModelLayer(map: MapLibreMap, {
                         heading = point.heading;
                     }
                 }
-                motion?.update(moving, delta);
+                const stage = fairy.activity?.phase;
+                const pose = stage === 'waiting' ? 'ready' : stage === 'harvesting' ? 'harvest' : moving ? 'walk' : 'idle';
+                motion?.update(pose, delta);
                 breathing ||= motion !== null;
                 // 緯度経度の平行移動を先にカメラ行列へ合成し、GPU上の丸めによる位置ぶれを防ぐ。
                 camera.projectionMatrix.multiplyMatrices(projection, transform);
                 model.rotation.y = heading;
                 model.visible = true;
                 renderer.render(scene, camera);
+                if (head && fairy.activity && stage !== 'waiting') {
+                    // 頭と足元を描画と同じ行列で投影する。ピッチ、ズーム、ひざをついた高さにも追従する。
+                    projectedHead.set(0,0.24,0).applyMatrix4(head.matrixWorld).applyMatrix4(camera.projectionMatrix);
+                    projectedFeet.set(0,0,0).applyMatrix4(camera.projectionMatrix);
+                    const top = (1 - projectedHead.y) * height / 2, bottom = (1 - projectedFeet.y) * height / 2;
+                    const x = (2 + projectedHead.x + projectedFeet.x) * width / 4;
+                    const radius = Math.max(9, Math.abs(bottom - top) * 0.40, Math.abs(projectedHead.x - projectedFeet.x) * width / 4 + 4);
+                    if (projectedHead.z >= -1 && projectedHead.z <= 1 && x + radius >= 0 && x - radius <= width && bottom >= 0 && top <= height) {
+                        hits.push({fairy, x, top: Math.min(top, bottom) - 5, bottom: Math.max(top, bottom) + 4, radius});
+                    }
+                }
                 model.visible = false;
             }
+            popup.refresh(hits, now);
             // 金脈や若葉が元に戻ったフレームまで地図を再描画する。
             if (traveling || pulsing) map.triggerRepaint();
             // 駐屯中は呼吸が分かる頻度で描き、地図全体の連続再描画を抑える。
@@ -299,6 +326,7 @@ export function createWorldModelLayer(map: MapLibreMap, {
         },
         onRemove() {
             controller.abort();
+            popup.close();
             clearTimeout(idleTimer);
             clearPlacements();
             trees.clearInstances();

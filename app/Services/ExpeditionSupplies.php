@@ -16,7 +16,7 @@ final class ExpeditionSupplies
             ->whereIn('e.effect_code', ['additional_harvest_draws', 'expedition_exp_percent'])
             ->where('s.user_id', $owner)->whereColumn('s.quantity', '>', 's.reserved_quantity')
             ->orderBy('e.effect_code')->orderBy('e.value')
-            ->get(['i.id', 'i.code', 'i.name', 'e.effect_code as effect', 'e.value', DB::raw('(s.quantity - s.reserved_quantity) as available')]);
+            ->get(['i.id', 'i.code', 'i.name', 'i.rarity', 'e.effect_code as effect', 'e.value', DB::raw('(s.quantity - s.reserved_quantity) as available')]);
     }
 
     /** 所有者・遠征をロックした受付処理から呼ぶ。予約中も倉庫容量は占有する。 */

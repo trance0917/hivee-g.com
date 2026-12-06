@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'solo_preparation_seconds' => max(1, (int) env('HARVEST_SOLO_PREPARATION_SECONDS', 60)),
+
     'drop_rates' => [
         // エピックは全体に対する確率。100 = 1%、per_level はLv2からの加算量。
         'epic' => ['base' => 60, 'per_level' => 1],

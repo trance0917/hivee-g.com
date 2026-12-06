@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { latLngToCell, gridRing } from 'h3-js';
+import { mapCharacters } from '../resources/js/pages/world/map/mapCharacters.ts';
+import { AnimationMixer, Box3, Texture } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const home = latLngToCell(34.70, 135.49, 8), target = gridRing(home, 1)[0];
+const start = '2026-12-06T09:00:00Z', arrive = '2026-12-06T09:01:00Z';
+const leave = '2026-12-06T09:02:00Z', back = '2026-12-06T09:03:00Z';
+const fairy = { id: 7, name: 'こはる', specialty: 2, stay_village: { hex_id: home } };
+const trip = { members: [{ id: 7, mine: true }], origin: home, target,
+    route: { out: { path: [home, target] }, back: { path: [target, home] } },
+    departed_at: start, harvest_at: arrive, return_departure_at: leave, return_at: back };
+
+test('GLBの出発待ちは両足で跳んで着地し、収穫は直立からしゃがんで立ち上がる', async () => {
+    // Nodeには画像デコーダがない。モデル・骨格・動作は実ファイルを読み、テクスチャだけ代用する。
+    const loader = new GLTFLoader().register(() => ({
+        name: 'headlessTextures', loadTexture: async () => new Texture(),
+    }));
+    for (const [species, hand, grip] of [['hunter','LArm','BowGrip'],['gatherer','RArm','StaffGrip']]) {
+        const file = readFileSync(new URL('../public/assets/images/characters/map-' + species + '-elf.glb', import.meta.url));
+        const {scene, animations} = await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
+        assert.deepEqual(animations.map(a => a.name), ['idle', 'walk', 'pick-up', 'hand-up']);
+        assert.equal(scene.getObjectByName(grip).parent.name, hand);
+        const mixer = new AnimationMixer(scene);
+        for (const clip of animations) {
+            assert.ok(clip.validate());
+            for (const track of clip.tracks) assert.ok(scene.getObjectByName(track.name.split('.')[0]), track.name);
+            const action = mixer.clipAction(clip).play();
+            const sample = (fraction) => {
+                mixer.setTime(clip.duration * fraction);
+                scene.updateMatrixWorld(true);
+                const feet = ['RShin','LShin'].map(n => new Box3().setFromObject(scene.getObjectByName(n), true).min.y);
+                return { feet, hip: scene.getObjectByName('Hips').position.y, knee: scene.getObjectByName('RShin').rotation.x,
+                    arm: Math.abs(scene.getObjectByName(hand).rotation.z) };
+            };
+            if (clip.name === 'pick-up') {
+                const standing = sample(0), crouching = sample(0.5), standingAgain = sample(0.96);
+                assert.ok(standing.hip - crouching.hip > 0.3 && crouching.knee > 2);
+                assert.ok(crouching.feet.every(y => Math.abs(y) < 0.06));
+                assert.ok(Math.abs(standing.hip - standingAgain.hip) < 0.01 && Math.abs(standingAgain.knee) < 0.05);
+            }
+            if (clip.name === 'hand-up') {
+                const start = sample(0), airborne = sample(0.44), landed = sample(0.68), settled = sample(0.98);
+                assert.ok(airborne.feet.every((y, i) => y - start.feet[i] > 0.45) && airborne.arm > 2);
+                assert.ok(landed.feet.every(y => Math.abs(y) < 0.05) && landed.knee > 1);
+                assert.ok(Math.abs(start.hip - settled.hip) < 0.01);
+            }
+            action.stop();
+        }
+    }
+});
+
+test('待機・往路・収穫・復路が同じ妖精の状態と期限を引き継ぐ', () => {
+    for (const [state, next_at, hex, path] of [
+        ['waiting', start, home, null], ['outbound', arrive, home, [home, target]],
+        ['harvesting', leave, target, null], ['returning', back, target, [target, home]],
+    ]) {
+        const [model] = mapCharacters([fairy], [{...trip, state, next_at}]);
+        assert.equal(model.name, 'こはる');
+        assert.equal(model.hexId, hex);
+        assert.deepEqual(model.activity, {phase: state, until: Date.parse(next_at)});
+        assert.deepEqual(model.trip?.path ?? null, path);
+        if (state === 'returning') assert.equal(model.trip.start, Date.parse(leave));
+    }
+});
+
+test('他人の募集や完了済み遠征は表示せず、通常の駐屯移動は到着まで表示する', () => {
+    const trips = [{...trip, state:'waiting', members:[{id:7,mine:false}], next_at:start}, {...trip,state:'done'}];
+    assert.equal(mapCharacters([fairy], trips)[0].activity, null);
+    const moving = {...fairy, destination_village:{hex_id:target}, travel_path:[home,target], departed_at:start, arrives_at:arrive};
+    assert.deepEqual(mapCharacters([moving], trips)[0].activity, {phase:'relocating', until:Date.parse(arrive)});
+});
+
+test('駐屯地内の収穫でも現地の残り時間を持つ', () => {
+    const [model] = mapCharacters([fairy], [{ ...trip, state:'harvesting', target:home, next_at:leave, route:null }]);
+    assert.equal(model.hexId, home);
+    assert.equal(model.trip, null);
+    assert.equal(model.activity.until, Date.parse(leave));
+});

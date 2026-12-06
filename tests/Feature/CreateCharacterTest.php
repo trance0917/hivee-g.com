@@ -212,6 +212,12 @@ class CreateCharacterTest extends TestCase
         $this->getJson('/api/villages/882e60eaa3fffff')->assertOk()
             ->assertJsonPath('id', 9)->assertJsonPath('name', '平地')->assertJsonPath('level', 1)
             ->assertJsonPath('residents_count', 1)->assertJsonPath('stationed_characters_count', 2);
+        $preview = '/api/villages/882e60eaa3fffff?with_stationed_preview=1';
+        $this->getJson($preview)->assertOk()->assertJsonCount(2, 'stationed_preview')
+            ->assertJsonPath('stationed_preview.0.specialty', 1)->assertJsonPath('stationed_preview.1.specialty', 2);
+        DB::table('characters')->where('user_id', $user->id)->update(['destination_village_id' => 8]);
+        $this->getJson($preview)->assertOk()->assertJsonCount(1, 'stationed_preview')
+            ->assertJsonPath('stationed_preview.0.specialty', 2);
     }
 
     private function createHarvestPreviewTables(): void

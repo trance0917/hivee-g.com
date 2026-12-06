@@ -19,11 +19,13 @@ import { addH3Layers, updateSelectedGrid, updateVisibleGrid } from '@/pages/worl
 import { attachRegisteredHexLayer } from '@/pages/world/map/registeredHexLayer';
 import type { RegisteredHex } from '@/pages/world/map/registeredHexLayer';
 import { attachVillageHighlights } from '@/pages/world/map/villageHighlightLayer';
-import type { createWorldModelLayer, MapCharacter } from '@/pages/world/map/worldModelLayer';
+import type { createWorldModelLayer } from '@/pages/world/map/worldModelLayer';
+import { mapCharacters } from '../map/mapCharacters';
 import type { SpiritTree } from '@/pages/world/map/spiritTreeModels';
 
 export type WorldMapInteractions = {
     trips: Trip[];
+    clockOffset: number;
     onRecruit: (hex: string) => void;
     cellSelectionLocked: boolean;
     onVillageMenu: (anchor: VillageMenuAnchor | null) => void;
@@ -31,9 +33,12 @@ export type WorldMapInteractions = {
 };
 
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
-export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVillageMenu, onVillagePick, cellSelectionLocked, trips, onRecruit }: WorldMapInteractions): void {
+export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVillageMenu, onVillagePick, cellSelectionLocked, trips, clockOffset, onRecruit }: WorldMapInteractions): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
     const modelLayer = useRef<ReturnType<typeof createWorldModelLayer> | null>(null);
+    const offset = useRef(clockOffset);
+    useEffect(() => { offset.current = clockOffset; }, [clockOffset]);
+    useEffect(() => { if (cellSelectionLocked) modelLayer.current?.closeFairyInfo(); }, [cellSelectionLocked]);
     const [registered, setRegistered] = useState<RegisteredHex[]>([]);
     const updateVillageHighlights = useRef<ReturnType<typeof attachVillageHighlights> | null>(null);
     const { registerMap, homeCenter, ready } = useWorldMapController();
@@ -56,31 +61,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         });
         return ()=>markers.forEach(m=>m.remove());
     },[ready,recruitingHexes]);
-    const stationed = useMemo(() => {
-        const locations: MapCharacter[] = [];
-        for (const character of characters) {
-            const hexId = character.stay_village?.hex_id;
-            if (typeof hexId === 'string' && isValidCell(hexId)) {
-                const trip = trips.find(t=>t.route && t.members.some(m=>m.mine && m.id===character.id));
-                if (trip?.route) {
-                    const returning = trip.state==='returning';
-                    const leg=returning?trip.route.back:trip.route.out;
-                    locations.push({id:character.id,hexId:leg.path[0],specialty:character.specialty,
-                        trip:leg.path.length>1?{path:leg.path,start:Date.parse((returning?trip.harvest_at:trip.departed_at)!),end:Date.parse((returning?trip.return_at:trip.harvest_at)!)}:null});
-                    continue;
-                }
-                const path = character.travel_path;
-                const start = Date.parse(character.departed_at);
-                const end = Date.parse(character.arrives_at);
-                const validTrip = Array.isArray(path) && path.length >= 2 && path[0] === hexId
-                    && path.at(-1) === character.destination_village?.hex_id && end > start
-                    && path.every(cell => typeof cell === 'string' && isValidCell(cell));
-                locations.push({ id: character.id, hexId, specialty: character.specialty,
-                    trip: validTrip ? { path, start, end } : null });
-            }
-        }
-        return locations;
-    }, [characters,trips]);
+    const stationed = useMemo(() => mapCharacters(characters, trips), [characters, trips]);
     const spiritTrees = useMemo(() => {
         const trees: SpiritTree[] = [];
         for (const { hex_id: hexId, is_developable, level } of registered) {
@@ -94,9 +75,15 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
     const centerRef = useRef(homeCenter);
 
     // 地図を作り直さず、クリック時点の最新の入村状態に従って振り分ける。
-    const handleHexClick = useEffectEvent((hex: string, map: maplibregl.Map, clickLongitude: number) => {
+    const handleMapClick = useEffectEvent((event: maplibregl.MapMouseEvent, map: maplibregl.Map) => {
         // 移動先は小窓を閉じるまで固定する。ドラッグ・ホイール・ピンチはMapLibreに任せる。
         if (cellSelectionLocked) return;
+        if (!onVillagePick && modelLayer.current?.inspectFairies(event.point)) {
+            onVillageMenu(null);
+            return;
+        }
+        const clickLongitude = event.lngLat.lng;
+        const hex = latLngToCell(event.lngLat.lat, clickLongitude, H3_RESOLUTION);
         void playSoundEffect('click-2');
         // 入村候補の選択と通常の村選択で共通。クリック・タップしたセルの精霊樹を成長段階に応じて動かす。
         modelLayer.current?.pulseTree(hex);
@@ -152,8 +139,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         };
         const closeMenu = () => onVillageMenu(null);
         const onMapClick = (e: maplibregl.MapMouseEvent) => {
-            const hex = latLngToCell(e.lngLat.lat, e.lngLat.lng, H3_RESOLUTION);
-            handleHexClick(hex, map, e.lngLat.lng);
+            handleMapClick(e, map);
         };
         const onLoad = () => {
             addH3Layers(map);
@@ -200,9 +186,10 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
 
     useEffect(() => {
         // レイヤー作成後と入村確定時に強調するセルを切り替える。
-        if (ready) updateVillageHighlights.current?.update(homeHex, stationed.map(({ hexId }) => hexId),
+        if (ready) updateVillageHighlights.current?.update(homeHex,
+            characters.flatMap(character => character.stay_village?.hex_id ? [character.stay_village.hex_id] : []),
             characters.flatMap(character => character.destination_village ? [character.destination_village.hex_id] : []));
-    }, [ready, homeHex, stationed, characters]);
+    }, [ready, homeHex, characters]);
 
     useEffect(() => {
         const map = mapRef.current;
@@ -220,7 +207,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         let cancelled = false;
         void import('@/pages/world/map/worldModelLayer').then(({ createWorldModelLayer }) => {
             if (cancelled || mapRef.current !== map) return;
-            const layer = createWorldModelLayer(map);
+            const layer = createWorldModelLayer(map, { clock: () => Date.now() + offset.current });
             map.addLayer(layer);
             modelLayer.current = layer;
             layer.setCharacters(stationed);

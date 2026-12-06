@@ -35,9 +35,21 @@
     }
 }
 
-.village-action-menu button:is(:hover, :focus-visible) {
+.village-action-menu button:enabled:is(:hover, :focus-visible) {
     background: #fff;
     outline: 2px solid #8a663e;
+}
+
+.village-action-menu button:disabled {
+    filter: grayscale(1);
+    color: #817d75;
+    background: #e9e7e1;
+    cursor: not-allowed;
+    opacity: .7;
+    box-shadow: inset 0 0 0 1px #f6f5f2;
+}
+.village-action-menu button:disabled svg {
+    opacity: .42;
 }
 
 @keyframes village-action-open {

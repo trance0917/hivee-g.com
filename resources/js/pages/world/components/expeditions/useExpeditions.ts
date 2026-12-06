@@ -6,6 +6,8 @@ import { useInitialDataStore } from '@/stores/useInitialDataStore';
 
 export function useExpeditions(userId?: number) {
     const [trips, setTrips] = useState<Trip[]>([]);
+    const [unreadCount, setUnreadCount] = useState(0);
+    const [hasOlderResults, setHasOlderResults] = useState(false);
     const [error, setError] = useState('');
     const timer = useRef<number>(0);
     const active = useRef<AbortController | null>(null);
@@ -19,13 +21,15 @@ export function useExpeditions(userId?: number) {
         active.current = request;
         let delay = 15000;
         try {
-            const { data } = await axios.get<{ trips: Trip[]; now: string }>('/api/expeditions', { signal: request.signal, loadingScope: false });
+            const { data } = await axios.get<{ trips: Trip[]; now: string; unread_count: number; has_older_results: boolean }>('/api/expeditions', { signal: request.signal, loadingScope: false });
             if (request.signal.aborted) return;
+            setUnreadCount(data.unread_count);
+            setHasOlderResults(data.has_older_results);
             const now = Date.parse(data.now);
             offset.current = now - Date.now();
             const deadlines = data.trips.flatMap(t => t.next_at ? [Date.parse(t.next_at) - now + 150] : []);
             delay = Math.max(300, Math.min(delay, ...deadlines));
-            const changed = data.trips.some(t => (t.state === 'returning' || t.state === 'done')
+            const changed = data.trips.some(t => (t.state === 'harvesting' || t.state === 'returning' || t.state === 'done')
                 && !previous.current.some(p => p.id === t.id && p.state === t.state));
             if (JSON.stringify(previous.current) !== JSON.stringify(data.trips)) {
                 previous.current = data.trips;
@@ -44,11 +48,19 @@ export function useExpeditions(userId?: number) {
         }
     }, [userId]);
     useEffect(() => {
-        previous.current = []; setTrips([]); setError('');
+        previous.current = []; setTrips([]); setError(''); setUnreadCount(0); setHasOlderResults(false);
         void refresh();
         const visible = () => { if (!document.hidden) void refresh(); };
         document.addEventListener('visibilitychange', visible);
         return () => { active.current?.abort(); window.clearTimeout(timer.current); document.removeEventListener('visibilitychange', visible); };
     }, [refresh]);
-    return {trips, refresh, error, offset: offset.current};
+    const markRead = async (id: number) => {
+        const {data} = await axios.put('/api/expeditions/'+id+'/result/read', {}, {loadingScope:false});
+        if (useInitialDataStore.getState().user?.id !== userId) return;
+        setUnreadCount(data.unread_count);
+        previous.current = previous.current.map(t => t.id === id ? {...t, unread:false} : t);
+        setTrips(previous.current);
+        await refresh();
+    };
+    return {trips, refresh, markRead, unreadCount, hasOlderResults, error, offset: offset.current};
 }

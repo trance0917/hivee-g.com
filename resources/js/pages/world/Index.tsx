@@ -15,6 +15,7 @@ import type { VillageMenuAnchor } from './map/villageMenuLayout';
 
 import TopPanel from '@/pages/world/components/panels/TopPanel';
 import InventoryModal from './components/inventory/InventoryModal';
+import FairyDetailsModal from './components/inventory/FairyDetailsModal';
 import ShopModal from './components/shop/ShopModal';
 
 
@@ -32,6 +33,7 @@ export default function Index() {
     const characters = useCharacters();
     const shopOpen = !!user && !!user.village_id && characters.length > 0 && !pendingFairy && (params.get('shop') === '1' || params.has('shop_order'));
     const [inventoryOpen, setInventoryOpen] = useState(false);
+    const [fairiesOpen, setFairiesOpen] = useState(false);
     const canOpenInventory = !!user?.village_id && characters.length > 0 && !pendingFairy;
     function toggleShop(open: boolean) {
         setParams(old => {
@@ -71,7 +73,7 @@ export default function Index() {
     return (
         <WorldMapProvider>
             <div className="world-screen relative h-screen w-screen overflow-hidden">
-                <WorldMap trips={expeditions.trips} onRecruit={origin=>openExpedition({kind:'board',origin})} cellSelectionLocked={!!expedition || travelOpen || shopOpen || inventoryOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
+                <WorldMap trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={origin=>openExpedition({kind:'board',origin})} cellSelectionLocked={!!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
                 {!needsVillage && menuAnchor && (
                     <VillageActionMenu key={menuAnchor.hex} village={menuAnchor} onClose={closeVillageMenu}
                         onHarvest={()=>openExpedition({kind:'form',hex:menuAnchor.hex})} onMove={() => setTravelHex(menuAnchor.hex)} />
@@ -97,15 +99,18 @@ export default function Index() {
                     }
     `}>
                         <div className="pointer-events-auto rounded-lg border border-[#cba765] bg-gradient-to-b from-[#66563d] to-[#352b21] p-1 text-[#fff2ce] shadow-md">
-                            <TopPanel onInventoryClick={canOpenInventory ? () => setInventoryOpen(true) : undefined} onLeaveClick={onLeaveClick('/')} onShopClick={user ? () => toggleShop(true) : undefined} />
+                            <TopPanel unreadCount={expeditions.unreadCount} onJournalClick={canOpenInventory ? () => openExpedition({kind:'board'}) : undefined}
+                                onFairiesClick={canOpenInventory ? () => setFairiesOpen(true) : undefined}
+                                onInventoryClick={canOpenInventory ? () => setInventoryOpen(true) : undefined} onLeaveClick={onLeaveClick('/')} onShopClick={user ? () => toggleShop(true) : undefined} />
                         </div>
                     </div>
 
                     {/* 入村中は地図を広く使い、通常のマス情報は入村後に表示する。 */}
-                    {!needsVillage && <BottomPanel onHarvest={(hex,fairy)=>openExpedition({kind:'form',hex,fairy})} onHistory={()=>openExpedition({kind:'board'})} trips={expeditions.trips}/>}
+                    {!needsVillage && <BottomPanel onHarvest={(hex,fairy)=>openExpedition({kind:'form',hex,fairy})} onTrip={id=>openExpedition({kind:'trip',id})} trips={expeditions.trips}/>}
                 </div>
                 {canOpenInventory && inventoryOpen && <InventoryModal key={user.id} userId={user.id} onClose={() => setInventoryOpen(false)} />}
-                {expedition && <ExpeditionModal screen={expedition} open={openExpedition} close={()=>openExpedition(null)} {...expeditions}/>}
+                {canOpenInventory && fairiesOpen && <FairyDetailsModal key={user.id} fairies={characters} trips={expeditions.trips} onClose={() => setFairiesOpen(false)} />}
+                {expedition && canOpenInventory && <ExpeditionModal key={user.id} screen={expedition} open={openExpedition} close={()=>openExpedition(null)} {...expeditions}/>}
                 {shopOpen && <ShopModal key={user.id} userId={user.id} onClose={() => toggleShop(false)}/>}
             </div>
         </WorldMapProvider>

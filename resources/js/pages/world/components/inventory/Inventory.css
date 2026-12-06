@@ -45,6 +45,5 @@
     .hero { width: 55px; height: 55px; } .detail .description { clear: both; }
     .capacity { gap: 8px; flex-wrap: wrap; font-size: 13px; }
   }
-  .placeholder { display: grid; place-items: center; height: 58px; color: #92764a; }
-  .ticket { padding: 1px 9px; border: 2px dashed #b4904d; border-radius: 4px; transform: rotate(-12deg); background: #faf0ce; }
+  .item-art-fallback { height: 58px; }
 }

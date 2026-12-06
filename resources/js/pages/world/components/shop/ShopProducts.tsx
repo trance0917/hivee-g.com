@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { WeaponAffinity } from '../WeaponDetails';
-import { coins, type FairyOffer, type Product, type Kind } from './shopTypes';
+import CoinAmount from './CoinAmount';
+import { ItemThumbnail } from '../ItemArtwork';
+import { number, type FairyOffer, type Product, type Kind } from './shopTypes';
 
 const categories = { all: 'すべて', equipment: '装備品', consumable: '消耗品', other: 'その他' } as const;
 type Category = keyof typeof categories;
@@ -64,15 +66,16 @@ export function ShopProducts({
             <div className="shop-list" aria-label="販売商品">
                 {visible.map((p) => (
                     <button key={p.code} className="shop-row" onClick={() => onPick(p)}>
-                        <img src={p.image} alt="" width="52" height="52" />
+                        <ItemThumbnail item={p} className="size-[52px]" />
                         <span className="grow">
                             <b>{p.name}</b>
                             <small>
                                 {categories[p.category]} · {filters[p.category][p.filter]}
                             </small>
+                            <small>所有：{number(p.owned_quantity)}個</small>
                             {p.weapon && <WeaponAffinity weapon={p.weapon} />}
                         </span>
-                        <strong>{coins(p.price)}</strong>
+                        <strong><CoinAmount amount={p.price}/></strong>
                         <span aria-hidden="true">›</span>
                     </button>
                 ))}

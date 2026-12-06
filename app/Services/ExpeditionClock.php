@@ -25,6 +25,13 @@ final class ExpeditionClock
                     break;
                 case 'outbound':
                     app(ExpeditionHarvest::class)->resolve($trip);
+                    if ($trip->harvest_seconds > 0) {
+                        $trip->update(['state' => 'harvesting', 'next_at' => $trip->returnDepartureAt()]);
+                        break;
+                    }
+                    // 0秒の地形は到着と同時に帰路につく。
+                    // fall through
+                case 'harvesting':
                     $trip->update(['state' => 'returning', 'next_at' => $trip->return_at]);
                     break;
                 case 'returning':
@@ -61,7 +68,7 @@ final class ExpeditionClock
         $duration = fn ($leg) => ExpeditionRules::partySeconds($trip->route[$leg]['seconds'], $party);
         $arrival = $when->toImmutable()->addSeconds($duration('out'));
         $trip->update(['state' => 'outbound', 'departed_at' => $when, 'harvest_at' => $arrival,
-            'next_at' => $arrival, 'return_at' => $arrival->addSeconds($duration('back'))]);
+            'next_at' => $arrival, 'return_at' => $arrival->addSeconds($trip->harvest_seconds + $duration('back'))]);
     }
 
     private function arrive(HarvestExpedition $trip): void

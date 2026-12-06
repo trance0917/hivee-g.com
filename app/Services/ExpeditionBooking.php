@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 final class ExpeditionBooking
 {
-    public function __construct(private VillageTravelRoutes $routes, private ExpeditionHarvest $harvest, private ExpeditionClock $clock) {}
+    public function __construct(private VillageTravelRoutes $routes, private CharacterBag $bags, private ExpeditionClock $clock) {}
 
     /** 収穫地だけ通行不可でも端点に使える。逆向きの道が無ければ遠征できない。 */
     public function journeys(Village $target, array $origins): array
@@ -54,7 +54,7 @@ final class ExpeditionBooking
             abort_unless($fairy->specialty && $fairy->name && $fairy->village_id && ! $fairy->destination_village_id
                 && ! $fairy->harvest_expedition_id, 409, 'この妖精は出発できません。');
             $effects = WeaponEffects::active($fairy);
-            abort_if($this->harvest->full($fairy, $effects), 409, 'カバンがいっぱいです。');
+            abort_if($this->bags->bagLoad($fairy, $effects)['full'], 409, 'カバンがいっぱいです。');
             $now = now()->startOfSecond();
             $localDay = null;
             if ($trip) {
@@ -74,7 +74,9 @@ final class ExpeditionBooking
                 $group = $data['mode'] === 'group';
                 $trip = HarvestExpedition::create(['origin_id' => $fairy->village_id, 'target_id' => $target->id,
                     'mode' => $data['mode'], 'title' => $group ? ($data['title'] ?? null) : null, 'state' => 'waiting',
-                    'route' => $route, 'next_at' => $now->copy()->addMinutes($group ? ($data['minutes'] ?? 5) : 1)]);
+                    'route' => $route, 'harvest_seconds' => $target->terrain->harvest_seconds,
+                    'next_at' => $group ? $now->copy()->addMinutes($data['minutes'] ?? 5)
+                        : $now->copy()->addSeconds(config('harvest.solo_preparation_seconds'))]);
             }
             $trip->members()->create(['character_id' => $fairy->id, 'user_id' => $owner->id, 'reference' => $data['reference'],
                 'fingerprint' => $fingerprint, 'host' => ! $join, 'local_day' => $localDay, 'level' => $fairy->level, 'specialty' => $fairy->specialty->value,

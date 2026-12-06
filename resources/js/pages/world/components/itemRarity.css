@@ -1,13 +1,13 @@
-.village-item-slot[data-rarity="super_rare"] {
+.item-rarity-frame[data-rarity="super_rare"] {
     --mist-color: 164 106 221;
 }
 
-.village-item-slot[data-rarity="epic"] {
+.item-rarity-frame[data-rarity="epic"] {
     --mist-color: 232 165 55;
 }
 
 /* 縁の内側から淡い靄を重ねる。中央は透明にして小さなアイテムの輪郭を残す。 */
-.village-item-slot:is([data-rarity="super_rare"], [data-rarity="epic"])::after {
+.item-rarity-frame:is([data-rarity="super_rare"], [data-rarity="epic"])::after {
     content: "";
     position: absolute;
     inset: 0;

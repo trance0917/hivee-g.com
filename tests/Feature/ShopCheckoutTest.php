@@ -52,6 +52,7 @@ class ShopCheckoutTest extends TestCase
         DB::table('item_categories')->insert([['code' => 'consumable', 'name' => '消耗品'], ['code' => 'harvest', 'name' => '収穫物']]);
         (require database_path('migrations/2026_12_05_010000_register_harvest_bells.php'))->up();
         (require database_path('migrations/2026_12_05_020000_create_shop_transactions.php'))->up();
+        (require database_path('migrations/2026_12_06_230000_add_shop_price_coins_to_items.php'))->up();
         DB::table('users')->insert([['id' => 1, 'name' => '春'], ['id' => 2, 'name' => '秋']]);
         $this->actingAs(User::findOrFail(1));
     }
@@ -89,6 +90,7 @@ class ShopCheckoutTest extends TestCase
         $buy = array_replace($this->bell(), ['code' => 'twig_bow', 'unit_coins' => 100]);
         $this->postJson(self::URL, $buy)->assertOk()->assertJsonPath('entry.balance_after', 0);
         $this->postJson(self::URL, $buy)->assertOk();
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('products.0.owned_quantity', 1);
         $this->assertDatabaseHas('equipment_instances', ['user_id' => 1, 'item_id' => $id, 'carrier_id' => null, 'equipment_id' => null]);
         $this->getJson(self::URL.'?kind=item')->assertJsonCount(1, 'data')->assertJsonPath('data.0.product_name', '若枝の弓');
     }
@@ -109,6 +111,34 @@ class ShopCheckoutTest extends TestCase
         DB::table('users')->where('id', 1)->update(['village_id' => 8]);
         DB::table('characters')->insert(['user_id' => 1, 'slot' => 1, 'village_id' => 8, 'name' => '春風', 'specialty' => 1]);
         $this->actingAs(User::findOrFail(1));
+    }
+
+    public function test_item_master_lists_all_items_and_preserves_category_and_page_size(): void
+    {
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $this->withBasicAuth('admin', 'test')->withoutVite();
+        $harvest = DB::table('item_categories')->where('code', 'harvest')->value('id');
+        foreach (array_chunk(range(1, 501), 100) as $chunk) {
+            DB::table('items')->insert(array_map(fn ($n) => [
+                'code' => 'sample_'.$n, 'name' => '収穫見本'.$n, 'category_id' => $harvest,
+            ], $chunk));
+        }
+        $page = $this->get('/settings/items')->assertOk()->assertSee('喜びの稲鈴')->assertSee('収穫見本1')
+            ->assertSee('非売品')->assertSee('喜びの稲鈴の価格を更新')->viewData('items');
+        $this->assertSame(50, $page->perPage());
+        $this->assertSame(50, $page->count());
+        $this->assertSame(504, $page->total());
+
+        foreach ([50, 100, 500] as $size) {
+            $page = $this->get('/settings/items?category=harvest&per_page='.$size)->assertOk()
+                ->assertDontSee('喜びの稲鈴')->assertDontSee('name="price"', false)->viewData('items');
+            $this->assertSame($size, $page->count());
+            $this->assertSame(501, $page->total());
+            $next = $this->get($page->nextPageUrl())->assertOk()->viewData('items');
+            $this->assertSame(2, $next->currentPage());
+            $this->assertSame('sample_'.($size + 1), $next->first()->code);
+        }
+        $this->getJson('/settings/items?per_page=501')->assertUnprocessable()->assertJsonValidationErrors('per_page');
     }
 
     public function test_fairy_orders_validate_the_quote_and_reserve_a_single_paid_slot(): void
@@ -189,10 +219,12 @@ class ShopCheckoutTest extends TestCase
         $this->assertDatabaseCount('shop_coin_entries', 1);
     }
 
-    public function test_catalog_has_nine_exact_packs_three_prices_and_only_saleable_items(): void
+    public function test_catalog_has_nine_exact_packs_and_only_saleable_items(): void
     {
         $harvestId = DB::table('item_categories')->where('code', 'harvest')->value('id');
         DB::table('items')->insert(['code' => 'rice', 'name' => '米', 'category_id' => $harvestId]);
+        $ticketId = DB::table('items')->insertGetId(['code' => 'warehouse_expansion_ticket', 'name' => '蔵ひらきの鍵',
+            'category_id' => DB::table('item_categories')->where('code', 'consumable')->value('id')]);
         config(['shop.products.rice' => ['price' => 1, 'filter' => 'other']]);
         $data = $this->getJson('/api/shop')->assertOk()->json();
         $totals = [];
@@ -201,8 +233,15 @@ class ShopCheckoutTest extends TestCase
         }
         $this->assertSame([[160, 100, 0, 100], [480, 300, 0, 300], [800, 500, 0, 500], [1600, 1000, 0, 1000],
             [3200, 2000, 5, 2100], [4800, 3000, 7, 3210], [8000, 5000, 10, 5500], [16000, 10000, 15, 11500], [30000, 18750, 20, 22500]], $totals);
-        $this->assertSame([50, 90, 130], array_column($data['products'], 'price'));
+        $this->assertSame([50, 90, 130, 100], array_column($data['products'], 'price'));
         $this->assertSame('喜びの稲鈴', $data['products'][0]['name']);
+        $ticket = collect($data['products'])->firstWhere('code', 'warehouse_expansion_ticket');
+        $this->assertSame('user', $ticket['filter']);
+        $this->assertSame('consumable', $ticket['category']);
+        $this->postJson(self::URL, $this->topup('100'))->assertOk();
+        $this->postJson(self::URL, array_replace($this->bell(), ['code' => $ticket['code'], 'unit_coins' => 100]))
+            ->assertOk()->assertJsonPath('entry.delta', -100)->assertJsonPath('entry.balance_after', 0);
+        $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $ticketId, 'quantity' => 1]);
         $this->postJson(self::URL, array_replace($this->bell(), ['code' => 'rice', 'unit_coins' => 1]))->assertUnprocessable();
     }
 
@@ -227,8 +266,12 @@ class ShopCheckoutTest extends TestCase
     public function test_item_debit_delivery_and_historical_price_are_consistent(): void
     {
         $this->postJson(self::URL, $this->topup())->assertOk();
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('products.0.owned_quantity', 0);
         $buy = $this->bell(2);
         $this->postJson(self::URL, $buy)->assertOk()->assertJsonPath('entry.delta', -100);
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('products.0.owned_quantity', 2);
+        $this->actingAs(User::findOrFail(2))->getJson('/api/shop')->assertJsonPath('products.0.owned_quantity', 0);
+        $this->actingAs(User::findOrFail(1));
         $this->postJson(self::URL, $buy)->assertOk();
         $this->getJson('/api/shop')->assertJsonPath('balance', 2000);
         $this->assertDatabaseHas('user_items', ['user_id' => 1, 'quantity' => 2]);
@@ -241,6 +284,37 @@ class ShopCheckoutTest extends TestCase
         $this->postJson(self::URL, array_replace($buy, ['unit_coins' => 75]))->assertConflict();
         $this->postJson(self::URL, $buy)->assertOk()->assertJsonPath('unit_coins', 50);
         $this->assertDatabaseCount('shop_coin_entries', 2);
+    }
+
+    public function test_admin_price_changes_apply_to_new_orders_and_preserve_existing_receipts(): void
+    {
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $this->withBasicAuth('admin', 'test');
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        $first = $this->bell();
+        $this->postJson(self::URL, $first)->assertOk()->assertJsonPath('unit_coins', 50);
+
+        $id = DB::table('items')->where('code', $first['code'])->value('id');
+        $url = "/settings/items/$id/price";
+        $query = '?category=consumable&per_page=100&page=1';
+        $this->put($url.$query, ['expected_price' => 50, 'price' => 65])
+            ->assertRedirect('/settings/items'.$query);
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('products.0.price', 65);
+        $this->putJson($url, ['expected_price' => 50, 'price' => 100])->assertUnprocessable();
+        foreach ([0, '1.5', 4294967296] as $invalid) {
+            $this->putJson($url, ['expected_price' => 65, 'price' => $invalid])->assertJsonValidationErrors('price');
+        }
+        $this->postJson(self::URL, $this->bell())->assertUnprocessable();
+        $this->postJson(self::URL, $first)->assertOk()->assertJsonPath('unit_coins', 50);
+        $this->postJson(self::URL, array_replace($this->bell(2), ['unit_coins' => 65]))->assertOk()
+            ->assertJsonPath('entry.delta', -130);
+        $this->getJson(self::URL.'?kind=item')->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.unit_coins', 65)->assertJsonPath('data.1.unit_coins', 50);
+
+        $nonSale = DB::table('items')->insertGetId(['code'=>'not_for_sale', 'name'=>'非売品',
+            'category_id'=>DB::table('item_categories')->where('code','consumable')->value('id')]);
+        $this->putJson("/settings/items/$nonSale/price", ['price'=>10, 'expected_price'=>10])->assertNotFound();
+        $this->assertDatabaseHas('items', ['id' => $nonSale, 'shop_price_coins' => null]);
     }
 
     public function test_insufficient_coins_invalid_inputs_and_full_warehouse_leave_no_partial_order(): void

@@ -59,6 +59,20 @@ class Terrain extends Model
         return $this->hasMany(Village::class, 'terrain_code', 'code');
     }
 
+    public function getHarvestSecondsAttribute($value): int
+    {
+        if ($value !== null) {
+            return (int) $value;
+        }
+
+        return match ([$this->can_pass, $this->is_developable]) {
+            [true, true] => 30,
+            [true, false] => 60,
+            [false, false] => 90,
+            default => 0,
+        };
+    }
+
     /** 収穫品の名前・重量も必要な場合は harvestSlots.item を読み込む。 */
     public function harvestSlots(): HasMany
     {

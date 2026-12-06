@@ -3,21 +3,13 @@
 namespace App\Services;
 
 use App\Enums\CharacterSpecialty;
-use App\Models\Character;
-use App\Models\EquipmentInstance;
 use App\Models\HarvestExpedition;
 use App\Models\Item;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class ExpeditionHarvest
 {
     public function __construct(private readonly HarvestDropCalculator $drops) {}
-
-    public function full(Character $fairy, Collection $effects): bool
-    {
-        return $this->weight($fairy) >= $this->capacity($fairy, $effects);
-    }
 
     /** 到着時刻・受付順は呼出元が直列化する。村独自枠は鈴やLvによらず妖精ごとに一度。 */
     public function resolve(HarvestExpedition $trip): void
@@ -54,20 +46,6 @@ final class ExpeditionHarvest
     {
         return ['item_id' => $item->id, 'code' => $item->code, 'name' => $item->name, 'category' => $item->category->code,
             'rarity' => $rarity, 'quantity' => $quantity, 'village_bonus' => $special];
-    }
-
-    private function weight(Character $fairy): int
-    {
-        $gear = EquipmentInstance::where('carrier_id', $fairy->id)->join('items', 'items.id', '=', 'equipment_instances.item_id')->sum('items.unit_weight');
-
-        return (int) $gear + (int) DB::table('character_items as bag')->join('items', 'items.id', '=', 'bag.item_id')
-            ->where('bag.character_id', $fairy->id)->sum(DB::raw('bag.quantity * items.unit_weight'));
-    }
-
-    private function capacity(Character $fairy, Collection $effects): int
-    {
-        // 基本重量上限に装備効果を適用する。永久増量も導入時には同じ判定箇所へ加える。
-        return WeaponEffects::count($effects, 'bag_capacity', 100 + 10 * $fairy->level);
     }
 
     /** 村の確定率ではずれを含めて1回抽選し、当たった枠内の残存在庫から重み付きで1点選ぶ。 */

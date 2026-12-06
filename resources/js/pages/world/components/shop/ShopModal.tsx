@@ -7,7 +7,6 @@ import { ShopProducts } from './ShopProducts';
 import { WeaponDetails } from '../WeaponDetails';
 import { History, Receipt } from './ShopOrders';
 import {
-    coins,
     yen,
     number,
     historyTitle,
@@ -20,6 +19,8 @@ import {
     type Product,
     type Intent,
 } from './shopTypes';
+import CoinAmount from './CoinAmount';
+import { ItemThumbnail } from '../ItemArtwork';
 import './shop.css';
 
 type Page = 'shop' | 'packs' | 'product' | 'history' | 'fairy';
@@ -234,7 +235,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                 {page === 'shop' && (
                                     <div className="shop-wallet">
                                         <span>
-                                            所持コイン　<b>{number(catalog.balance)}</b>
+                                            所持<span className="shop-coin-unit">コイン</span>　<b>{number(catalog.balance)}</b>
                                         </span>
                                         <button
                                             onClick={() => {
@@ -264,7 +265,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                 </div>
                                 {page === 'fairy' && fairyPrice !== null && (
                                     <>
-                                        <p className="my-4">{number(fairyPrice)}コインで妖精を追加します。よろしいですか？</p>
+                                        <p className="my-4"><CoinAmount amount={fairyPrice}/>で妖精を追加します。よろしいですか？</p>
                                         <div className="shop-actions">
                                             <button className="shop-link" disabled={busy} onClick={back}>キャンセル</button>
                                             <button className="world-primary-button" disabled={busy || catalog.balance < fairyPrice}
@@ -292,7 +293,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                                         {p.code === pack?.code ? '◉' : '○'}
                                                     </span>
                                                     <span className="grow">
-                                                        <b>{coins(p.base_coins + p.bonus_coins)}</b>
+                                                        <b><CoinAmount amount={p.base_coins + p.bonus_coins}/></b>
                                                         <small>
                                                             基本 {number(p.base_coins)}
                                                             {p.bonus_coins > 0 &&
@@ -335,23 +336,27 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                 {page === 'product' && product && (
                                     <>
                                         <div className="shop-row">
-                                            <img src={product.image} width="52" height="52" alt="" />
-                                            <b>{product.name}</b>
+                                            <ItemThumbnail item={product} className="size-[52px]" />
+                                            <div><b>{product.name}</b><small>所有：{number(product.owned_quantity)}個</small></div>
                                         </div>
                                         {product.description && <p>{product.description}</p>}
                                         {product.weapon && <WeaponDetails weapon={product.weapon} />}
-                                        <label className="shop-actions">
-                                            数量{' '}
-                                            <input
-                                                type="number"
-                                                min={1}
-                                                max={2147483647}
-                                                value={qty || ''}
-                                                onChange={(e) => setQty(Number(e.target.value))}
-                                            />
-                                        </label>
                                         <div className="shop-actions">
-                                            合計 {coins(qty * product.price)}
+                                            <label htmlFor={scope+'-quantity'}>数量</label>
+                                            <div className="shop-quantity">
+                                                <button type="button" aria-label="購入数を減らす" disabled={busy || qty <= 1}
+                                                    onClick={() => setQty(q => q - 1)}>−</button>
+                                                <input id={scope+'-quantity'} type="text" inputMode="numeric" pattern="[0-9]*"
+                                                    disabled={busy} value={qty || ''} onChange={e => {
+                                                        const value = e.target.value.normalize('NFKC');
+                                                        if (/^\d*$/.test(value) && Number(value) <= 2147483647) setQty(Number(value));
+                                                    }} onBlur={() => setQty(q => Math.max(1, q))}/>
+                                                <button type="button" aria-label="購入数を増やす" disabled={busy || qty >= 2147483647}
+                                                    onClick={() => setQty(q => q + 1)}>＋</button>
+                                            </div>
+                                        </div>
+                                        <div className="shop-actions">
+                                            合計 <CoinAmount amount={qty * product.price}/>
                                             <button
                                                 className="world-primary-button"
                                                 disabled={

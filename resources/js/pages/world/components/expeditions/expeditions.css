@@ -6,8 +6,51 @@
 .exp-section{min-width:0;margin-top:1.25rem;display:grid;gap:.35rem}
 .exp-section legend{font-weight:bold;margin-bottom:.45rem}
 .exp-recruit-marker{border-radius:50%;background:#fff7d8;border:2px solid #ac843b;color:#604317;width:30px;height:30px;cursor:pointer;box-shadow:0 1px 4px #51391166;font-size:17px}
-.exp-fairies,.exp-stock{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.4rem}
+.exp-fairies {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+.exp-fairy {display:flex;align-items:center;gap:.35rem;padding:.25rem .45rem;text-align:left;min-height:2.25rem}
+.exp-fairy-name {min-width:0;overflow-wrap:anywhere;font-size:calc(.875rem - 1px)}
+.exp-fairy-name small {white-space:nowrap;font-size:calc(.875rem - 2px);color:#75624d}
+.exp-fairy-status {margin-left:auto;flex-shrink:0;font-size:.73rem;text-align:right}
+.exp-fairy:disabled:not([aria-pressed=true]) {filter:grayscale(1);opacity:.65;background:#f0eee8}
+.exp-recruit-settings {display:flex;flex-wrap:wrap;align-items:end;gap:.6rem 1rem}
+.exp-recruit-settings label {flex:1 1 13rem;min-width:0}
+.exp-recruit-settings .exp-input {width:100%;height:2rem}
+.exp-recruit-minutes {display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.25rem}
+.exp-recruit-minutes button {padding:calc(.38rem - 1px) calc(.65rem - 1px);height:2rem;line-height:1}
+@media (max-width:420px) {
+    .exp-fairy {display:grid;grid-template-columns:1.25rem minmax(0,1fr);column-gap:.3rem}
+    .exp-fairy-status {grid-column:2;justify-self:end}
+}
+.exp-stock{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.4rem}
 .exp-stock-card{border:1px solid #ddceb1;background:#fffaf1;border-radius:5px;padding:.45rem;display:grid;grid-template-columns:2.25rem 1fr;align-items:center;gap:.35rem}
 .exp-stock-card[data-picked=true]{background:#fbefd6;border-color:#b69050}
 .exp-quantity{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-end;gap:.5rem}
 .exp-step{padding:.1rem .45rem;min-width:1.75rem}
+
+.journal-heading, .journal-tabs, .journal-row { display: flex; align-items: center; }
+.journal-heading { gap: .6rem; padding: .35rem .5rem; font-size: 1.15rem; letter-spacing: .08em; }
+.journal-heading svg { box-sizing: content-box; padding: 6px; background: #f6ead4; border: 1px solid #cfb582; border-radius: 6px; color: #896522; }
+.journal-tabs { gap: .4rem; margin-bottom: .8rem; }
+.journal-tabs button { border: 1px solid #d6c4a2; border-radius: 4px; padding: .32rem .75rem; color: #55432e; }
+.journal-tabs [aria-pressed=true] { background: #655136; border-color: #655136; color: #fff7e3; }
+.journal-list { display: grid; gap: .5rem; max-height: 58dvh; overflow: auto; overscroll-behavior: contain; }
+.journal-entry { border: 1px solid #dbbd85; border-radius: 6px; background: linear-gradient(110deg,#fff9eb,#fffdf8); color: #463827; }
+.journal-row { gap: .7rem; padding: .65rem .85rem; text-align: left; }
+.journal-row:hover { background: #dac8a022; }
+.journal-row small, .journal-rewards small { display: block; color: #665d51; font: .75rem/1.5 system-ui,sans-serif; }
+.journal-row .journal-countdown { font-size: calc(.75rem + 2px); }
+.journal-countdown[data-phase="outbound"] { color: #285e96; }
+.journal-countdown[data-phase="returning"] { color: #a23e37; }
+.journal-countdown span { display: block; color: #267044; font-variant-numeric: tabular-nums; }
+.journal-row strong { display: block; margin: 2px 0; overflow-wrap: anywhere; }
+.journal-art { display: grid; place-items: center; flex: none; width: 3rem; height: 3rem; padding: .2rem; background: #fffaf0; border: 1px solid #ddcfb3; border-radius: 5px; }
+.journal-state { color: #943b32; margin-right: .6rem; }
+.journal-entry[data-read=false] .journal-state::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #c6493e; margin-right: .25rem; vertical-align: middle; }
+.journal-entry[data-read=true] { border-color: #d8d3c9; background: #edeae3; color: #625d55; }
+.journal-entry[data-read=true] .journal-art { filter: saturate(.55); }
+.journal-entry[data-read=true] .journal-state { color: #69635a; }
+.journal-row[aria-expanded=true] .journal-arrow { transform: rotate(90deg); }
+.journal-rewards { padding: .55rem .8rem; background: #fffcf5; border-top: 1px solid #ddd1ba; }
+.journal-rewards ul { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .35rem; }
+.journal-rewards li { display: grid; justify-items: center; min-width: 4rem; padding: .2rem .5rem; border-width: 1px; border-radius: 4px; }
+.journal-rewards li small { font-size: .65rem; }
