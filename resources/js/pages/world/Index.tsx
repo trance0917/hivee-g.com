@@ -13,6 +13,7 @@ import VillageActionMenu from './components/VillageActionMenu';
 import CharacterTravelModal from './components/panels/CharacterTravelModal';
 import type { VillageMenuAnchor } from './map/villageMenuLayout';
 
+import WorldSocialProvider from './components/social/WorldSocialProvider';
 import TopPanel from '@/pages/world/components/panels/TopPanel';
 import InventoryModal from './components/inventory/InventoryModal';
 import FairyDetailsModal from './components/inventory/FairyDetailsModal';
@@ -72,6 +73,8 @@ export default function Index() {
 
     return (
         <WorldMapProvider>
+            <WorldSocialProvider key={user?.id ?? 'guest'} userId={canOpenInventory ? user?.id : undefined}
+                onResult={id => openExpedition({kind: 'board', tab: 'results', resultId: id})}>
             <div className="world-screen relative h-screen w-screen overflow-hidden">
                 <WorldMap trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={target=>openExpedition({kind:'board',target})} cellSelectionLocked={!!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
                 {!needsVillage && menuAnchor && (
@@ -99,7 +102,7 @@ export default function Index() {
                     }
     `}>
                         <div className="pointer-events-auto rounded-lg border border-[#cba765] bg-gradient-to-b from-[#66563d] to-[#352b21] p-1 text-[#fff2ce] shadow-md">
-                            <TopPanel unreadCount={expeditions.unreadCount} onJournalClick={canOpenInventory ? () => openExpedition({kind:'board'}) : undefined}
+                            <TopPanel profileId={canOpenInventory ? user?.id : undefined} unreadCount={expeditions.unreadCount} onJournalClick={canOpenInventory ? () => openExpedition({kind:'board'}) : undefined}
                                 onFairiesClick={canOpenInventory ? () => setFairiesOpen(true) : undefined}
                                 onInventoryClick={canOpenInventory ? () => setInventoryOpen(true) : undefined} onLeaveClick={onLeaveClick('/')} onShopClick={user ? () => toggleShop(true) : undefined} />
                         </div>
@@ -113,6 +116,7 @@ export default function Index() {
                 {expedition && canOpenInventory && <ExpeditionModal key={user.id} screen={expedition} open={openExpedition} close={()=>openExpedition(null)} {...expeditions}/>}
                 {shopOpen && <ShopModal key={user.id} userId={user.id} onClose={() => toggleShop(false)}/>}
             </div>
+            </WorldSocialProvider>
         </WorldMapProvider>
     );
 }

@@ -6,6 +6,7 @@
 
 namespace App\Models;
 
+use App\Events\WorldNotificationCreated;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -69,6 +70,40 @@ class Notification extends Model
 
     public const NOTIFICATION_TYPE_WELCOME = 100;
 
+    public const TYPE_FOLLOW = 200;
+    public const TYPE_HARVEST_RETURN = 300;
+
+    public static function recordFollow(int $recipient, User $sender): void
+    {
+        self::publish($recipient, self::TYPE_FOLLOW, $sender, $sender->name);
+    }
+
+    public static function recordHarvestReturn(HarvestExpedition $trip, HarvestExpeditionMember $member, Character $fairy): void
+    {
+        self::publish($member->user_id, self::TYPE_HARVEST_RETURN, $trip, $fairy->name, $member->settled_at);
+    }
+
+    private static function publish(int $recipient, int $type, Model $subject, string $name, ?\DateTimeInterface $when = null): void
+    {
+        $notice = self::create(['user_id' => $recipient, 'notification_type' => $type,
+            'related_type' => $subject->getMorphClass(), 'related_id' => $subject->getKey(),
+            'value' => $name, 'notified_at' => $when ?? now()]);
+        event(new WorldNotificationCreated($recipient, $notice->worldPayload()));
+    }
+
+    public function worldPayload(): array
+    {
+        return [
+            'id' => $this->id, 'message' => $this->formatted_message,
+            'notified_at' => $this->notified_at->toIso8601String(), 'read_at' => $this->read_at?->toIso8601String(),
+            'target' => match ($this->notification_type) {
+                self::TYPE_FOLLOW => ['kind' => 'user', 'id' => $this->related_id],
+                self::TYPE_HARVEST_RETURN => ['kind' => 'result', 'id' => $this->related_id],
+                default => null,
+            },
+        ];
+    }
+
     protected $appends = ['formatted_message'];
 
 	public function user()
@@ -84,9 +119,13 @@ class Notification extends Model
     public function getFormattedMessageAttribute() //formatted_message
     {
         if ($this->notification_type === self::NOTIFICATION_TYPE_WELCOME) {
-            return 'Hiveeへようそこ！';
+            return 'Hiveeへようこそ！';
         }
 
-        return "新しい通知が届きました。";
+        return match ($this->notification_type) {
+            self::TYPE_FOLLOW => $this->value.'さんにフォローされました。',
+            self::TYPE_HARVEST_RETURN => $this->value.'が駐屯地に帰着しました。収穫結果を確認できます。',
+            default => '新しい通知が届きました。',
+        };
     }
 }

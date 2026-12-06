@@ -109,7 +109,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 「了解」「入村する」「このキャラクターで始める」「出発する」とプロフィールの「登録」は、金縁と茶色のグラデーションを持つ `.world-primary-button` を共用する。文字は16px、上下の余白は各9px、枠線は1pxで、1行のボタンは高さ44pxになる。角丸はTailwindの `rounded`（4px）。[共通ボタンのCSS](../resources/css/app.css)
 
-妖精作成画面には外枠やロゴを置かず、見出しを上部、選択した系統の説明、名前欄、確定ボタンを紋章の下に置く。素材は `public/assets/images/characters/` の `select-hunter.png`・`select-gatherer-3.png`（立ち絵）と `select-emblem-hunter.png`・`select-emblem-gatherer.png`（選択用の紋章）。中央の紋章はラジオボタンとして操作でき、対応する立ち絵と選択状態を共有する。[専用CSS](../resources/js/pages/world/components/panels/CharacterCreationModal.css) が未選択時の彩度30%、選択時の発色、名前欄、狭い画面での配置を担当する。表示時のフェードは600msで、端末の「動きを減らす」設定時は省略する。
+妖精作成画面には外枠やロゴを置かず、見出しを上部、選択した系統の説明、名前欄、確定ボタンを紋章の下に置く。素材は `public/assets/images/characters/` の `select-hunter-3.png`・`select-gatherer-3.png`（立ち絵）と `select-emblem-hunter.png`・`select-emblem-gatherer.png`（選択用の紋章）。中央の紋章はラジオボタンとして操作でき、対応する立ち絵と選択状態を共有する。[専用CSS](../resources/js/pages/world/components/panels/CharacterCreationModal.css) が未選択時の彩度30%、選択時の発色、名前欄、狭い画面での配置を担当する。表示時のフェードは600msで、端末の「動きを減らす」設定時は省略する。
 
 ### シーンのBGMとクリック効果音
 
@@ -240,6 +240,12 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 | `resources/js/pages/world/components/panels/BottomPanel.tsx` | 左にチャット、右にコントローラ用領域を3対1で配置。右下でパネル全体を開閉し、通常の高さと画面高の約80%を切り替える。閉じている間も受信・下書き・フィルターを保持する |
 | `resources/js/bootstrap.ts` | AxiosとLaravel Echoの初期化 |
 | `resources/js/ChatTest.tsx` | 試作用の画面。ワールドと同じ ChatPanel を使用 |
+
+### ワールドの通知とフォロー
+
+`user_follows` は送信側と受信側の組み合わせを一意にし、解除時に論理削除する。`PUT /api/world/users/{user}/follow` は初回だけ相手の通知を作成する。`DELETE` は解除、再度の `PUT` は既存行の復元となる。
+
+`notifications` の種類は100が歓迎、200がフォロー、300が妖精の帰着。初回フォロー・帰着の取引が確定すると、`WorldNotificationCreated` が受信者専用の `notifications.user.{id}` に配信する。`WorldSocialProvider` が表示中に受け取った新着だけを `ChatPanel` に渡す。ベルの履歴と未読は `/api/world/notifications`・`/unread`・`/read` で本人の行だけを扱う。チャットへの一時表示は `chat_messages` の行を作らない。[通知の画面仕様](VILLAGE_PROGRESSION.md#follow-notifications)
 
 ### 今回変更したチャットAPI（コード上の状態）
 

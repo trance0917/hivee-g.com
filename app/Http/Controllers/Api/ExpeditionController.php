@@ -70,6 +70,13 @@ final class ExpeditionController extends Controller
             'trips' => $this->descriptions($page->take(self::RESULT_PAGE_SIZE), $owner)];
     }
 
+    public function result(Request $request, int $id)
+    {
+        $owner = $request->user()->id;
+        $trip = $this->resultsFor($owner)->with(self::TRIP_RELATIONS)->findOrFail($id);
+        return $this->descriptions(collect([$trip]), $owner)->first();
+    }
+
     public function readResult(Request $request, int $id)
     {
         $owner = $request->user()->id;

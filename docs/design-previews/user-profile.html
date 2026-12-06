@@ -1,107 +1,33 @@
 <!doctype html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>村民手帳｜ユーザー詳細の画面案</title>
-<style>
-*{box-sizing:border-box}
-:root{color-scheme:light;--ink:#393122;--muted:#766b56;--line:#dfd2b9;--green:#426044;--gold:#937038;--paper:#fffaf0}
-body{margin:0;color:var(--ink);font:15px/1.5 "Yu Mincho","YuMincho","Hiragino Mincho ProN",serif;background:#e6e9d6}
-button,select{font:inherit;color:inherit;cursor:pointer}
-button:focus-visible,select:focus-visible{outline:2px solid #57755b;outline-offset:3px}
-.map{position:fixed;inset:0;background:#e4e5cf url(harvest-map.jpg) center/cover;transition:transform .5s}
-body.at-village .map{transform:scale(1.25);transform-origin:57% 46%}
-.open{position:fixed;top:16px;left:16px;background:#473b29;color:white;border:1px solid #cab182;border-radius:5px;padding:8px 18px}
-.marker{position:fixed;top:46%;left:57%;background:var(--paper);border:1px solid var(--gold);border-radius:4px;padding:5px 12px}
-dialog{color:var(--ink);border:1px solid #cba76c;border-radius:12px;background:linear-gradient(115deg,#fffcf5,#faf4e8);width:min(882px,calc(100% - 32px));max-height:calc(100dvh - 54px);padding:0;box-shadow:0 10px 55px #3e362a40}
-dialog::backdrop{background:#f5efdf55;backdrop-filter:blur(2px)}
-.head{margin:0 21px;padding:16px 4px 12px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
-.head:before{content:"";position:absolute;top:0;left:0;width:50px;height:50px;background:url(../../public/assets/images/decoration-a-corner-tl.png) top left/contain no-repeat;pointer-events:none}
-h1,h2,h3,p,dl,dd,figure{margin:0}
-h1{font-size:22px;letter-spacing:.08em}
-h2{font-size:17px;letter-spacing:.08em} h3,.sub{font-size:13px;color:var(--muted)}
-.icon{width:20px;height:20px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linejoin:round;stroke-linecap:round}
-.crest{display:grid;place-items:center;width:33px;height:33px;background:#f0e6d2;border:1px solid #cfb688;border-radius:6px;color:#866530}
-.close,.locate{display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:4px;background:#fffcf6}
-.close{margin-left:auto;width:33px;height:33px;border-color:transparent;font-size:22px;color:var(--muted)}button:hover{filter:brightness(.95)}
-.sheet{display:grid;grid-template-columns:minmax(198px, .78fr) minmax(0,1.8fr);grid-template-areas:"identity stats" "gear stats";align-items:start;gap:15px 26px;padding:18px 25px 23px}
-.identity{grid-area:identity;border:1px solid #d5c5a7;border-radius:7px;overflow:hidden;background:#fffaf0}
-.art{position:relative;isolation:isolate;overflow:hidden;height:207px;background:radial-gradient(ellipse at 55% 24%,#faf3d3 0,#dcdcb9 45%,#a6b18f 100%)}
-.art:before{content:"";position:absolute;inset:12px;border:1px solid #fff8;border-radius:50% 50% 3px 3px;z-index:-1}
-.art img{width:100%;height:100%;object-fit:cover;object-position:50% 19%;display:block}
-.id-info{padding:12px 15px 13px}.name{display:flex;align-items:baseline;gap:9px}.name b{font-size:26px;letter-spacing:.06em}.level{font-size:14px;color:var(--green);font-weight:bold}.id{font-size:12px;color:var(--muted);margin:0 0 10px}
-.village{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px}
-.village small{display:block;color:var(--muted);font-size:11px}
-.locate{margin-left:auto;width:32px;height:32px;color:var(--gold)}
-.gear{grid-area:gear;min-width:0}.gear-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-select{max-width:50%;padding:3px 4px;font-size:13px;border:1px solid var(--line);background:var(--paper);border-radius:4px}
-.equipped{display:flex;align-items:center;gap:10px;margin-top:7px}.equipped small{display:block;color:var(--muted)}
-.thumb{width:45px;height:45px;object-fit:contain;padding:3px;background:#edf7f6;border:1px solid #92c3c9;border-radius:5px}
-.stats{grid-area:stats;min-width:0}.stats section+section{margin-top:17px}
-.numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:6px;background:#fffdf6;margin-top:8px}
-.numbers div{padding:9px 8px;text-align:center}.numbers div+div{border-left:1px solid var(--line)}
-dt{color:var(--muted);font-size:12px}.numbers dd{color:var(--green);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.numbers small,.loot small{font-size:12px;margin-left:3px;font-weight:400}
-.sites{margin-top:10px}.site{display:grid;grid-template-columns:minmax(85px,1fr) 1.45fr 44px;align-items:center;gap:10px;padding-top:4px;font-size:13px}
-.bar{height:5px;background:#eae3d6;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#a9b797,#567757)}
-.site b{text-align:right;color:var(--green);font-weight:500}
-.contribution{font-size:13px;color:var(--green);margin-top:10px;padding-top:7px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:4px}
-.loot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
-.loot div{background:var(--tint);border:1px solid var(--edge);border-radius:5px;text-align:center;padding:6px}
-.loot dt{color:var(--tone)}.loot dd{font-size:21px;font-weight:600}.r{--tint:#f0f7fa;--edge:#afcdd8;--tone:#3e6e81}.s{--tint:#f5f0fa;--edge:#cfc1dc;--tone:#6c5683}.e{--tint:#fff6e3;--edge:#e4cb96;--tone:#8d662c}
-.prize{display:flex;gap:14px;align-items:center;border:1px solid #dcca9e;border-radius:6px;padding:10px 15px;background:linear-gradient(110deg,#fbebc7,#fffdf4 78%)}
-.prize img{width:59px;height:59px;object-fit:contain}.prize h2{font-size:12px;color:#795f2f}.prize strong{display:block;font-size:18px;margin:1px 0}.prize p{font-size:12px;color:var(--muted)}
-@media(max-width:640px){
-dialog{width:calc(100% - 14px);max-height:calc(100dvh - 16px)}.head{margin:0 12px;padding:10px 4px}.sheet{padding:12px 14px 18px;grid-template-columns:minmax(0,1fr);grid-template-areas:"identity" "stats" "gear";gap:17px}
-.identity{display:grid;grid-template-columns:35% minmax(0,1fr)}.art{height:100%;min-height:130px}.art img{position:absolute;inset:0}.id-info{padding:9px 12px}.gear{border-top:1px solid var(--line);padding-top:10px}.numbers div{padding:7px 2px}.loot div{padding:5px 1px}.site{gap:6px}.numbers dd{font-size:23px}.stats section+section{margin-top:13px}
-}
-@media(prefers-reduced-motion:reduce){.map{transition:none}}
-</style>
-</head>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>村民手帳｜画面案</title><link rel="stylesheet" href="user-profile.css"><script defer src="user-profile.js"></script></head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" style="position:absolute">
+<defs>
+  <symbol id="pin-forest" viewBox="0 0 28 32"><path d="M14 2 25 10 22 23 14 30 6 23 3 10Z"/><g fill="none" stroke="#fff1cd" stroke-width="1.45" stroke-linejoin="round"><path d="m14 7 4 6h-2l4 6H8l4-6h-2zM14 19v5"/></g></symbol>
+  <symbol id="pin-rice" viewBox="0 0 28 32"><path d="M14 2 24 8 24 19Q22 25 14 30 6 25 4 19V8Z"/><g fill="none" stroke="#fff1cd" stroke-width="1.45" stroke-linejoin="round"><path d="m10 23 7-15m-4 10q-5-1-4-6 5 2 4 6zm2-5q-4-2-2-6 3 2 2 6zm-1 4q5 0 6-5-5 1-6 5z"/></g></symbol>
+  <symbol id="pin-travel" viewBox="0 0 28 32"><path d="m14 2 12 14-12 14L2 16Z"/><g fill="none" stroke="#fff1cd" stroke-width="1.45" stroke-linejoin="round"><path d="m19 9-3 10-7 4 4-10zM13 13l3 6"/></g></symbol>
+  <symbol id="pin-gather" viewBox="0 0 28 32"><path d="M14 2 25 8 24 21 14 30 4 21 3 8Z"/><g fill="none" stroke="#fff1cd" stroke-width="1.45" stroke-linejoin="round"><path d="m14 9 2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g></symbol>
+</defs></svg>
 <div class="map" aria-hidden="true"></div>
-<button type="button" id="open" class="open">村民手帳</button>
-<span class="marker" id="marker" hidden>風見の村</span>
-<dialog id="profile" aria-labelledby="title">
-<header class="head">
-<span class="crest" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h7c1 0 2 .5 2 1v15c0-1-1-2-3-2H4zM13 5c0-.5 1-1 2-1h5v14h-4c-2 0-3 1-3 2"/></svg></span>
-<h1 id="title">村民手帳</h1><button class="close" type="button" id="close" aria-label="手帳を閉じる">×</button>
-</header>
-<main class="sheet">
-<section class="identity" aria-label="ユーザー情報">
-<figure class="art"><img src="../../public/assets/images/characters/select-gatherer-3.png" alt="ユーザーの立ち絵の見本"></figure>
-<div class="id-info"><div class="name"><b>こはる</b><span class="level">Lv. 18</span></div><p class="id">@koharu</p>
-<div class="village"><div><small>所属村</small><strong>風見の村</strong></div><button class="locate" type="button" id="locate" title="風見の村を地図で見る" aria-label="風見の村を地図で見る"><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button></div></div>
-</section>
-<div class="stats">
-<section><h2>探索実績</h2><dl class="numbers"><div><dt>訪れた狩場</dt><dd>24<small>か所</small></dd></div><div><dt>総熟練度</dt><dd>386<small>pt</small></dd></div><div><dt>極めた狩場</dt><dd>2<small>か所</small></dd></div></dl>
-<div class="sites"><h3>得意な狩場</h3>
-<div class="site"><span>風見の村</span><span class="bar"><i style="width:100%"></i></span><b>100%</b></div>
-<div class="site"><span>月見平原</span><span class="bar"><i style="width:100%"></i></span><b>100%</b></div>
-<div class="site"><span>朝露の森</span><span class="bar"><i style="width:86%"></i></span><b>86%</b></div></div>
-<p class="contribution"><span>所属村の精霊樹への熟練度貢献</span><strong>82.4 pt</strong></p></section>
-<section><h2>収穫の記録</h2><dl class="loot"><div class="r"><dt>レア</dt><dd>128<small>個</small></dd></div><div class="s"><dt>スーパーレア</dt><dd>31<small>個</small></dd></div><div class="e"><dt>エピック</dt><dd>4<small>個</small></dd></div></dl></section>
-<section class="prize"><img src="../../public/assets/images/items/harvest/windbound_susuki.webp" alt=""><div><h2>自慢の一品</h2><strong>風結びのススキ</strong><p>エピック　·　初入手は月見平原</p></div></section>
+<nav aria-label="手帳の見本"><button data-profile="self">自分の手帳</button><button data-profile="other">こはるの手帳</button></nav><span id="marker" hidden></span>
+<section class="main-chat"><h2>チャット</h2><div id="log" role="log" aria-live="polite"><p>［村］すず：平地に集合しよう！</p></div></section>
+<dialog id="profile" aria-labelledby="title"><header class="framehead"><h1 id="title" tabindex="-1" autofocus>村民手帳</h1><button id="close" aria-label="手帳を閉じる">×</button></header>
+<div class="pages"><header class="person"><div class="avatar"><img id="avatar" alt=""><span id="initial" hidden></span></div>
+<div class="identity"><h2 id="username"></h2><p id="handle"></p></div>
+<button type="button" id="follow-toggle" aria-pressed="false" hidden>フォローする</button><div class="home"><small>所属村</small><div><strong id="village"></strong><button id="locate" aria-label="所属村を地図で見る" title="所属村を地図で見る"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg></button></div></div></header>
+<div class="spread"><div class="records">
+<section><h2>探索実績</h2><dl class="metrics"><div><dt>訪れた狩場</dt><dd><b id="visited"></b><small>か所</small></dd></div><div><dt>総熟練度</dt><dd><b id="mastery"></b><small>pt</small></dd></div><div><dt>極めた狩場</dt><dd><b id="mastered"></b><small>か所</small></dd><small class="cap">熟練度100%</small></div></dl>
+<p class="contribution"><span>精霊樹への熟練度貢献</span><strong id="contribution"></strong></p></section>
+<section><h2>収穫の記録</h2><dl class="loot"><div class="rare"><dt>レア</dt><dd><b id="rare"></b><small>個</small></dd></div><div class="super"><dt>スーパーレア</dt><dd><b id="super"></b><small>個</small></dd></div><div class="epic"><dt>エピック</dt><dd><b id="epic"></b><small>個</small></dd></div></dl></section>
+<section class="honors"><h2>勲章</h2><div class="medals" id="medals"></div><div class="bubble" id="medal-info" role="status" hidden><b></b><p></p></div></section>
+<section class="connections" aria-label="フォローとフォロワー">
+<div class="connection-counts">
+  <button type="button" data-list="out" aria-controls="connection-list">フォロー <b id="out-count"></b></button>
+  <button type="button" data-list="in" aria-controls="connection-list">フォロワー <b id="in-count"></b></button>
 </div>
-<section class="gear"><div class="gear-head"><h2>妖精の装備</h2><select id="fairy" aria-label="装備を表示する妖精"><option value="bud_staff">つむぎ</option><option value="twig_bow">あかね</option></select></div>
-<div class="equipped" aria-live="polite"><img class="thumb" id="weapon" src="../../public/assets/images/items/equipment/bud_staff.webp" alt=""><div><small>武器</small><strong id="weapon-name">芽吹きの杖</strong></div></div></section>
-</main></dialog>
-<script>
-const profile = document.getElementById('profile');
-const opener = document.getElementById('open');
-opener.addEventListener('click', () => profile.showModal());
-document.getElementById('close').addEventListener('click', () => profile.close());
-profile.addEventListener('close', () => opener.focus());
-document.getElementById('locate').addEventListener('click', () => {
-  profile.close();
-  document.body.classList.add('at-village');
-  document.getElementById('marker').hidden = false;
-});
-document.getElementById('fairy').addEventListener('change', (event) => {
-  const code = event.target.value;
-  document.getElementById('weapon').src = '../../public/assets/images/items/equipment/' + code + '.webp';
-  document.getElementById('weapon-name').textContent = code === 'twig_bow' ? '若枝の弓' : '芽吹きの杖';
-});
-profile.showModal();
-</script>
-</body></html>
+<ul id="connection-list" aria-live="polite"></ul>
+</section></div>
+<section class="partner"><header><h2>妖精</h2><div class="pager"><button id="prev" aria-label="前の妖精">‹</button><span id="page" aria-live="polite"></span><button id="next" aria-label="次の妖精">›</button></div></header><div class="doll" id="doll"><img id="portrait" alt=""><div id="slots" aria-label="装備部位"></div></div><div class="fairy-info" aria-live="polite"><img id="emblem" alt=""><span id="fairy-name"></span><span id="fairy-level"></span></div><p id="equipment-info" aria-live="polite" hidden></p></section></div>
+<form id="composer" hidden><label for="message"><span id="recipient"></span> に個人チャット</label><div class="compose-row"><input id="message" type="text" maxlength="100" placeholder="メッセージを入力" autocomplete="off"><button type="submit" id="send" disabled>送信</button></div><div id="feedback" hidden><span role="status">個人チャットを送りました。</span><button type="button" id="view-log">チャット欄を見る</button></div></form>
+</div></dialog></body></html>

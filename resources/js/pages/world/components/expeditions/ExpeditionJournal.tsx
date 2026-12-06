@@ -45,10 +45,25 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
     const pageRequest = useRef<AbortController | null>(null);
     const inFlight = useRef(new Set<number>());
     const initialOpened = useRef(false);
+    const [linked, setLinked] = useState<Trip>();
+    const [linkError, setLinkError] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const active = trips.filter(t => t.state !== 'done' && t.members.some(m => m.mine && !m.settled_at));
     const recent = trips.filter(t => t.members.some(m => m.mine && m.rewards !== undefined));
     const reports = [...new Map([...older, ...recent].map(t => [t.id, t])).values()]
         .sort((a,b) => Date.parse(lastReturn(b)!) - Date.parse(lastReturn(a)!) || b.id-a.id);
+
+    const found = reports.some(t => t.id === initialResult);
+    const displayed = linked && !found ? [linked, ...reports] : reports;
+    useEffect(() => {
+        if (!initialResult || found) return;
+        const controller = new AbortController();
+        setLinkError(false);
+        axios.get<Trip>('/api/expeditions/'+initialResult+'/result', {signal:controller.signal, loadingScope:false})
+            .then(({data}) => { if (!controller.signal.aborted) setLinked(data); })
+            .catch(() => { if (!controller.signal.aborted) setLinkError(true); });
+        return () => controller.abort();
+    }, [initialResult, found, attempt]);
 
     async function acknowledge(t: Trip) {
         if (!t.unread || inFlight.current.has(t.id)) return;
@@ -56,6 +71,7 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
         setReadError(undefined);
         try {
             await markRead(t.id);
+            setLinked(row => row?.id === t.id ? {...row, unread:false} : row);
             setOlder(rows => rows.map(row => row.id === t.id ? {...row, unread:false} : row));
         } catch {
             setReadError(t.id);
@@ -65,12 +81,13 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
     }
     // 遠征詳細から「収穫結果を見る」を押した場合だけ、該当行を開いて既読にする。
     useEffect(() => {
-        const report = initialResult && trips.find(t => t.id === initialResult && t.members.some(m => m.mine && m.rewards !== undefined));
+        const report = initialResult && (trips.find(t => t.id === initialResult && t.members.some(m => m.mine && m.rewards !== undefined)) ?? linked);
         if (report && !initialOpened.current) {
             initialOpened.current = true;
+            document.getElementById('journal-result-'+report.id)?.scrollIntoView({block:'nearest'});
             void acknowledge(report);
         }
-    }, [initialResult, trips, markRead]);
+    }, [initialResult, trips, linked, markRead]);
     useEffect(() => () => pageRequest.current?.abort(), []);
 
     async function loadOlder() {
@@ -113,7 +130,10 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
                 </button>; })}
                 {!active.length && <p>進行中の遠征はありません。</p>}
             </> : <>
-                {reports.map(t => {
+                {initialResult && !found && !linked && (linkError
+                    ? <p role="alert">指定の収穫結果を取得できませんでした。 <button className="underline" onClick={()=>setAttempt(n=>n+1)}>再試行</button></p>
+                    : <p role="status">収穫結果を読み込み中…</p>)}
+                {displayed.map(t => {
                     const mine = t.members.filter(m => m.mine && m.rewards !== undefined);
                     const first = mine.find(m => m.rewards?.length)?.rewards?.[0];
                     const returned = lastReturn(t);
@@ -132,7 +152,7 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
                         {readError===t.id && <p role="alert">既読を保存できませんでした。 <button className="underline" onClick={()=>acknowledge(t)}>再試行</button></p>}
                     </article>;
                 })}
-                {!reports.length && <p>帰着した遠征はありません。</p>}
+                {!displayed.length && !initialResult && <p>帰着した遠征はありません。</p>}
                 {listError && <p role="alert">{listError}</p>}
                 {(more ?? hasOlder) && <button className="exp-choice" disabled={loading} onClick={loadOlder}>{loading ? '読み込み中…' : '以前の結果をもっと見る'}</button>}
             </>}

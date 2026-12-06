@@ -1,3 +1,4 @@
+import {useWorldSocial} from '../social/worldSocial';
 import axios from 'axios';
 import { useContext, useEffect, useState } from 'react';
 import { PanelLoadingScope } from '@/stores/useApiLoading';
@@ -10,6 +11,7 @@ type Entry = Resident | Fairy;
 type Page = { data: Entry[]; next_cursor: string | null };
 
 function ResidentRow({ resident }: { resident: Resident }) {
+    const {openProfile} = useWorldSocial();
     const [failed, setFailed] = useState(false);
     return <>
         <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#e2e8d8] text-green-950">
@@ -17,7 +19,7 @@ function ResidentRow({ resident }: { resident: Resident }) {
                 ? <img src={resident.avatar_url} loading="lazy" alt="" onError={() => setFailed(true)} className="size-full object-cover" />
                 : Array.from(resident.name)[0]}
         </span>
-        <strong className="break-all">{resident.name}</strong>
+        <button type="button" onClick={() => openProfile(resident.id)} className="break-all text-left font-semibold underline decoration-amber-700/40 underline-offset-2">{resident.name}</button>
         <span className="ml-auto shrink-0 text-xs tabular-nums text-stone-600">{resident.joined_on
             ? <time dateTime={resident.joined_on}>{resident.joined_on.replaceAll('-', '/')}</time> : '—'}</span>
     </>;

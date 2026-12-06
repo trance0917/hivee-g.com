@@ -92,6 +92,9 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
                 onChange={e => setMode(e.target.checked ? 'group' : 'solo')} />
             合同収穫を受け入れる
         </label>}
+        {mode==='group' && !group && <div className="exp-recruit-settings"><label>募集タイトル
+            <input className="exp-input" maxLength={30} value={title} onChange={e=>setTitle(e.target.value)} placeholder="30文字まで・任意"/></label>
+            <fieldset><legend>出発までの待ち時間</legend><div className="exp-recruit-minutes">{[1,3,5,10,15,30].map(n=><button type="button" key={n} aria-pressed={minutes===n} className="exp-choice" onClick={()=>setMinutes(n)}>{n}分</button>)}</div></fieldset></div>}
         {!editing && <fieldset className="exp-section"><legend>向かわせる妖精</legend>
             <div className="exp-fairies">{choices.map(f => {
                 const available = f.steps !== undefined && !f.bag;
@@ -109,9 +112,6 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
             })}</div>
             {!fairy && <p>この収穫先に出発できる妖精がいません。</p>}
         </fieldset>}
-        {mode==='group' && !group && <div className="exp-recruit-settings"><label>募集タイトル
-            <input className="exp-input" maxLength={30} value={title} onChange={e=>setTitle(e.target.value)} placeholder="30文字まで・任意"/></label>
-            <fieldset><legend>出発までの待ち時間</legend><div className="exp-recruit-minutes">{[1,3,5,10,15,30].map(n=><button type="button" key={n} aria-pressed={minutes===n} className="exp-choice" onClick={()=>setMinutes(n)}>{n}分</button>)}</div></fieldset></div>}
         <fieldset className="exp-section"><legend>インベントリの持ち込み品</legend><small>鈴の収穫増加は合計3個まで。花蜜は妖精1体につき1個</small>
             <div className="exp-stock">{stock.map(s=>{const n=counts[s.id]??0;const bell=s.effect==='additional_harvest_draws';return <div key={s.id} className="exp-stock-card" data-picked={n>0}>
                 <ItemThumbnail className="size-9" item={{ ...s, category: 'consumable' }} />

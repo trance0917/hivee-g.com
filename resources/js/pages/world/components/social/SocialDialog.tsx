@@ -1,0 +1,16 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import PanelFrame from '../panels/PanelFrame';
+
+export default function SocialDialog({title, close, children}: {title:string; close:()=>void; children:ReactNode}) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const scope = useId();
+    useEffect(() => {
+        const node = dialog.current;
+        node?.showModal();
+        return () => node?.close();
+    }, []);
+    return <dialog ref={dialog} aria-label={title} onCancel={event=>{event.preventDefault();close();}}
+        className="fixed inset-0 m-auto max-h-[94dvh] w-[min(96vw,48rem)] overflow-y-auto border-0 bg-transparent p-4 backdrop:bg-white/40 backdrop:backdrop-blur-[2px]">
+        <PanelFrame title={title} onClose={close} loadingScope={scope}><div className="p-3 text-sm">{children}</div></PanelFrame>
+    </dialog>;
+}

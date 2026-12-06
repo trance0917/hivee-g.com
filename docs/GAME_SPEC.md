@@ -1,6 +1,8 @@
 # Hivee — ゲーム企画・仕様概要
 
-今後の狩場熟練度、ログインボーナス、クエスト、アイテム図鑑、在籍称号とプロフィールは[村の成長コンテンツ](VILLAGE_PROGRESSION.md)にまとめる。
+ワールドでは、村民手帳から狩場の熟練度や収穫実績を確認し、ほかの村民をフォローできる。初回フォローと妖精の帰着は本人のベルに届く。[村民手帳](VILLAGE_PROGRESSION.md#user-profile)・[お知らせ](VILLAGE_PROGRESSION.md#follow-notifications)
+
+今後の報酬と村の成長については、[30日間のデイリーボーナス報酬表](VILLAGE_PROGRESSION.md#daily-login-bonus)、[デイリークエスト候補](VILLAGE_PROGRESSION.md#デイリークエスト案)、[アイテム図鑑・在籍称号の構想](VILLAGE_PROGRESSION.md)を参照。
 
 > 更新日: 2026-11-24（初回プレイの流れを現行ソースで確認）  
 > 情報源: 開発者がチャットで提示したゲーム構想。**ソースコードに実装されていることを保証する文書ではない。**  

@@ -2,6 +2,8 @@
 
 use Illuminate\Support\Facades\Broadcast;
 
+Broadcast::channel('notifications.user.{id}', fn ($user, $id) => (string) $user->id === (string) $id);
+
 // 進捗通知は所有妖精と所属村に限る。チャットと別チャンネルにし、各画面で購読解除できる。
 Broadcast::channel('progress.user.{id}', fn ($user, $id) => (string) $user->id === (string) $id);
 Broadcast::channel('progress.village.{id}', fn ($user, $id) => $user->village_id !== null

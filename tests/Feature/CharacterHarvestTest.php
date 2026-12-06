@@ -29,6 +29,7 @@ final class CharacterHarvestTest extends TestCase
         Schema::create('users', function (Blueprint $t) {
             $t->id(); $t->string('name'); $t->unsignedBigInteger('village_id'); $t->softDeletes();
         });
+        (require database_path('migrations/2026_10_13_233548_create_notifications_table.php'))->up();
         Schema::create('terrains', function (Blueprint $t) {
             $t->integer('sort_order')->default(0); $t->timestamps();
             $t->boolean('can_pass')->default(true); $t->decimal('movement_cost')->default(1);
@@ -666,15 +667,26 @@ final class CharacterHarvestTest extends TestCase
         $this->clock();
         $members = \App\Models\HarvestExpedition::findOrFail($id)->members;
         $this->assertDatabaseHas('harvest_expeditions',['id'=>$id,'harvest_seconds'=>12,'state'=>'harvesting']);
+        $this->assertDatabaseCount('notifications', 0);
         $this->assertTrue($members[1]->returns_at->lt($members[0]->returns_at));
         $this->travelTo($members[1]->returns_at);
         $this->actingAs(User::findOrFail(2))->getJson('/api/expeditions')->assertOk()->assertJsonPath('unread_count',1);
+        $this->assertDatabaseCount('notifications', 1);
+        $this->getJson('/api/world/notifications')->assertOk()->assertJsonPath('notices.0.target.kind','result')
+            ->assertJsonPath('notices.0.target.id',$id);
+        $this->getJson("/api/expeditions/$id/result")->assertOk()->assertJsonPath('id',$id);
         $this->putJson("/api/expeditions/$id/result/read")->assertOk()->assertJsonPath('unread_count',0);
         $this->assertDatabaseHas('characters',['id'=>2,'village_id'=>3,'harvest_expedition_id'=>null]);
         $this->assertDatabaseHas('characters',['id'=>1,'harvest_expedition_id'=>$id]);
         $this->actingAs(User::findOrFail(1))->getJson('/api/expeditions')->assertJsonPath('unread_count',0);
+        $this->getJson("/api/expeditions/$id/result")->assertNotFound();
+        $this->getJson('/api/world/notifications')->assertOk()->assertJsonCount(0,'notices');
         $this->travelTo($members[0]->returns_at);
         $this->clock();
+        $this->clock();
+        $this->assertDatabaseCount('notifications', 2);
+        $this->getJson('/api/world/notifications')->assertOk()->assertJsonCount(1,'notices');
+        $this->getJson("/api/expeditions/$id/result")->assertOk();
         $this->assertDatabaseCount('character_exp_awards',2);
     }
 

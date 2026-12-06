@@ -6,6 +6,7 @@ use App\Models\Character;
 use App\Models\EquipmentInstance;
 use App\Models\HarvestExpedition;
 use App\Models\HarvestExpeditionMember;
+use App\Models\Notification;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -123,6 +124,7 @@ final class ExpeditionClock
                 WarehouseStock::unload($owner->id, $fairy->id);
             }
             $member->update(['settled_at' => $member->returns_at ?? $when]);
+            Notification::recordHarvestReturn($trip, $member, $fairy);
             $fairy->stationed_at = $member->settled_at;
             $fairy->harvest_expedition_id = null;
             $fairy->save();

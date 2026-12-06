@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useReducer, useState, type FormEvent } from 'react';
 import { PanelLoadingScope } from '@/stores/useApiLoading';
 import axios from 'axios';
+import {LIVE_NOTICE, PROFILE_MESSAGE, useWorldSocial, type Notice} from '../social/worldSocial';
 import ChatRecipientLookup from './ChatRecipientLookup';
 import { H3_RESOLUTION } from '@/pages/world/map/config';
 import { getShoutOrigin } from './shoutLocation';
@@ -31,6 +32,7 @@ type ChatHistoryResponse = {
 // システム案内もチャットと同じ時系列に積み、後続の投稿で上へ流す。
 type TimelineItem =
     | { kind: 'message'; message: ChatMessage }
+    | { kind: 'notice'; notice: Notice }
     | { kind: 'system'; id: number; content: 'intro' | 'help' };
 
 const CHAT_TYPES: Record<ChatKind, { label: string; dot: string; color: string }> = {
@@ -112,10 +114,31 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
     const inputRef = useRef<HTMLInputElement>(null);
     const nextSystemId = useRef(0);
 
+    const {openNotice} = useWorldSocial();
+    useEffect(() => {
+        const noticeReceived = (event: Event) => {
+            const payload = (event as CustomEvent<{userId:number; notice:Notice}>).detail;
+            if (payload.userId !== user?.id) return;
+            const entry: TimelineItem = {kind: 'notice', notice: payload.notice};
+            setTimeline(previous => previous.some(row => row.kind === 'notice' && row.notice.id === payload.notice.id)
+                ? previous : [...previous, entry].slice(-TIMELINE_LIMIT));
+        };
+        const messageSent = (event: Event) => {
+            const message = (event as CustomEvent<ChatMessage>).detail;
+            if (message.user_id === user?.id) setTimeline(previous => appendMessages(previous, [message]));
+        };
+        window.addEventListener(LIVE_NOTICE, noticeReceived);
+        window.addEventListener(PROFILE_MESSAGE, messageSent);
+        return () => {
+            window.removeEventListener(LIVE_NOTICE, noticeReceived);
+            window.removeEventListener(PROFILE_MESSAGE, messageSent);
+        };
+    }, [user?.id]);
+
     const allSelected = visibleKinds.length === KINDS.length;
     // システム案内は全フィルターで表示し、チャット投稿と同じ場所でスクロールさせる。
     const visibleTimeline = timeline.filter(
-        (item) => item.kind === 'system' || visibleKinds.includes(messageKind(item.message.type)),
+        (item) => item.kind !== 'message' || visibleKinds.includes(messageKind(item.message.type)),
     );
 
     useEffect(() => {
@@ -160,7 +183,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                         .map((item) => item.message);
                     const history = mergeMessages(existingMessages, data.messages)
                         .map((message): TimelineItem => ({ kind: 'message', message }));
-                    const localItems = previous.filter((item) => item.kind === 'system');
+                    const localItems = previous.filter((item) => item.kind !== 'message');
                     return [...history, ...localItems].slice(-TIMELINE_LIMIT);
                 });
             } catch (err) {
@@ -294,6 +317,11 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
             <div ref={logRef} className="min-h-0 flex-1 overflow-y-auto px-[10px] pt-[8px] text-[13px] leading-5" role="log" aria-live="polite">
                 {loading && <p className="text-slate-400">履歴を読み込み中...</p>}
                 {visibleTimeline.map((item) => {
+                    if (item.kind === 'notice') {
+                        return <p key={'notice-'+item.notice.id} className="text-amber-900">
+                            <button type="button" className="text-left hover:underline" onClick={() => openNotice(item.notice)}>［通知］{item.notice.message}</button>
+                        </p>;
+                    }
                     if (item.kind === 'system') {
                         return item.content === 'intro' ? (
                             <p key={`system-${item.id}`} className="break-words text-red-600">

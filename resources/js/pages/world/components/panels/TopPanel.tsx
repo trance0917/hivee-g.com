@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { MouseEvent } from 'react';
 import JournalIcon from '../expeditions/JournalIcon';
+import {useWorldSocial} from '../social/worldSocial';
 import FairyGlyph from '../FairyGlyph';
 
 type TopPanelProps = {
@@ -9,11 +10,13 @@ type TopPanelProps = {
     onFairiesClick?: () => void;
     onJournalClick?: () => void;
     unreadCount: number;
+    profileId?: number;
     onShopClick?: () => void;
 };
 
 /** 左上：マップ操作＋各ウィンドウの表示切替。 */
-export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, onFairiesClick, onJournalClick, unreadCount }: TopPanelProps) {
+export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, onFairiesClick, onJournalClick, unreadCount, profileId }: TopPanelProps) {
+    const {openProfile, openInbox, unread} = useWorldSocial();
 
     return (
         <>
@@ -24,9 +27,11 @@ export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, 
                     </Link>
                 </li>
                 <li>
-                    <Link to="/" className="flex flex-col items-center" onClick={onLeaveClick}>
+                    {profileId ? <button type="button" onClick={() => openProfile(profileId)} aria-label="自分の村民手帳" title="村民手帳" className="rounded hover:bg-white/10">
+                        <img className="w-[36px]" src="/assets/images/menu/icon-user.png" alt="" />
+                    </button> : <Link to="/" onClick={onLeaveClick} className="flex items-center">
                         <img className="w-[36px]" src="/assets/images/menu/icon-user.png" alt="ユーザー" />
-                    </Link>
+                    </Link>}
                 </li>
                 {onFairiesClick && <li><button type="button" sound-effect="click-1" onClick={onFairiesClick} aria-label="妖精の詳細" title="妖精の詳細"
                     className="flex items-center gap-1 rounded px-2 py-1.5 text-sm hover:bg-white/10">
@@ -42,6 +47,12 @@ export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, 
                     className="relative flex items-center gap-1 rounded border border-[#b39767] px-2 py-1.5 text-sm hover:bg-white/10">
                     <JournalIcon/><span className="max-[420px]:hidden">遠征手帳</span>
                     {unreadCount > 0 && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-[#e26352] ring-2 ring-[#55432f]"/>}
+                </button></li>}
+                {profileId && <li><button type="button" sound-effect="click-1" onClick={openInbox}
+                    aria-label={unread ? '通知、未読'+unread+'件' : '通知'} title="通知"
+                    className="relative flex items-center rounded px-2 py-1.5 hover:bg-white/10">
+                    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10a7 7 0 0 1 14 0c0 4 1 6 2 7H3c1-1 2-3 2-7ZM9.5 20a3 3 0 0 0 5 0"/></svg>
+                    {unread > 0 && <span aria-hidden="true" className="absolute right-1 top-0 size-2 rounded-full bg-[#e26352] ring-2 ring-[#55432f]"/>}
                 </button></li>}
                 {onShopClick && <li><button type="button" sound-effect="click-1" onClick={onShopClick} aria-label="ショップ"
                     className="flex items-center gap-1 rounded border border-[#c9a45a] bg-[#71542d] px-2.5 py-1.5 text-sm hover:bg-[#846530]">

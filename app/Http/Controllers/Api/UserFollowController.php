@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Models\Notification;
+use App\Models\User;
+use App\Models\UserFollow;
+use App\Services\ResidentRecord;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+final class UserFollowController
+{
+    public function connections(Request $request, User $user): array
+    {
+        $data = $request->validate(['list' => 'required|in:following,followers', 'before' => 'sometimes|integer|min:1']);
+        $list = $this->members($user, $data['list'] === 'following')
+            ->when(isset($data['before']), fn ($q) => $q->where('users.id', '<', $data['before']))
+            ->orderByDesc('users.id')->limit(31)->get(['users.id', 'users.name', 'users.text_id', 'users.avatar']);
+
+        return ['members' => $list->take(30)->map(fn ($u) => self::card($u))->values(), 'has_more' => $list->count() > 30];
+    }
+
+    public function show(Request $request, User $user): array
+    {
+        $village = $user->village()->with('terrain')->first();
+        return self::card($user) + $this->counts($user, $request->user()->id) + ResidentRecord::for($user) + [
+            'village' => $village ? ['name' => $village->display_name, 'center' => [(float) $village->longitude, (float) $village->latitude]] : null,
+        ];
+    }
+
+    public function update(Request $request, User $user): array
+    {
+        $sender = $request->user();
+        $viewer = $sender->id;
+        abort_if($user->id === $viewer, 422, '自分をフォローすることはできません。');
+        $enable = $request->isMethod('PUT');
+        return DB::transaction(function () use ($user, $viewer, $enable, $sender) {
+            // 未登録の組み合わせも直列化する。相互に同時操作してもロック順は一定。
+            abort_unless(User::whereKey([$viewer, $user->id])->orderBy('id')->lockForUpdate()->get(['id'])->count() === 2, 404);
+            $pair = ['follower_id' => $viewer, 'followed_id' => $user->id];
+            $follow = UserFollow::withTrashed()->where($pair)->lockForUpdate()->first();
+            if ($enable && ! $follow) {
+                UserFollow::create($pair);
+                Notification::recordFollow($user->id, $sender);
+            } elseif ($enable && $follow->trashed()) {
+                $follow->restore();
+            } elseif (! $enable && $follow && ! $follow->trashed()) {
+                $follow->delete();
+            }
+            return $this->counts($user, $viewer);
+        }, 5);
+    }
+
+    private function members(User $user, bool $following)
+    {
+        [$owner, $member] = $following ? ['follower_id', 'followed_id'] : ['followed_id', 'follower_id'];
+        return User::query()->join('user_follows as f', 'users.id', '=', 'f.'.$member)
+            ->where('f.'.$owner, $user->id)->whereNull('f.deleted_at');
+    }
+
+    private function counts(User $user, int $viewer): array
+    {
+        return ['following' => $this->members($user, true)->count(), 'followers' => $this->members($user, false)->count(),
+            'is_following' => UserFollow::where(['follower_id' => $viewer, 'followed_id' => $user->id])->exists()];
+    }
+
+    private static function card(User $user): array
+    {
+        return ['id' => $user->id, 'name' => $user->name, 'text_id' => $user->text_id,
+            'avatar_url' => $user->avatar ? $user->avatar_url : null];
+    }
+}

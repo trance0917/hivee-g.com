@@ -1,6 +1,8 @@
 <?php
 use App\Events\ChatMessage;
 use App\Http\Controllers\Api\InventoryController;
+use App\Http\Controllers\Api\UserFollowController;
+use App\Http\Controllers\Api\WorldNotificationController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\InitialDataController;
@@ -23,6 +25,14 @@ Route::get('/chat/messages', [ChatController::class, 'index']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::middleware([RequireProfileSetup::class, 'cache.headers:private;no_store'])->group(function () {
+        Route::get('/world/users/{user}', [UserFollowController::class, 'show'])->whereNumber('user');
+        Route::get('/world/users/{user}/connections', [UserFollowController::class, 'connections'])->whereNumber('user');
+        Route::match(['put', 'delete'], '/world/users/{user}/follow', [UserFollowController::class, 'update'])
+            ->whereNumber('user')->middleware('throttle:60,1');
+        Route::get('/world/notifications', [WorldNotificationController::class, 'index']);
+        Route::get('/world/notifications/unread', [WorldNotificationController::class, 'unread']);
+        Route::put('/world/notifications/read', [WorldNotificationController::class, 'read']);
+        Route::get('/expeditions/{id}/result', [ExpeditionController::class, 'result'])->whereNumber('id');
         Route::get('/characters/{character}/details', CharacterDetailsController::class)->whereNumber('character');
         Route::get('/villages/{village:hex_id}/transfer', [VillageTransferController::class, 'preview']);
         Route::post('/villages/{village:hex_id}/transfer', [VillageTransferController::class, 'store'])->middleware('throttle:15,1');
