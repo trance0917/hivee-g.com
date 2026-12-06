@@ -30,15 +30,15 @@ class ShopCatalog
         return $products->map(fn ($p) => $p + ['owned_quantity' => (int) ($stacks[$p['id']] ?? 0) + (int) ($gear[$p['id']] ?? 0)]);
     }
 
-    /** 販売対象と既定単価は商品設定、管理画面で変更した単価は品目マスタを参照する。 */
+    public function acceptsProduct(Item $item): bool
+    {
+        return isset(config('shop.products')[$item->code])
+            && in_array($item->category->code, ['equipment', 'consumable', 'other'], true);
+    }
+
     public function priceFor(Item $item): ?int
     {
-        $terms = config('shop.products')[$item->code] ?? null;
-        if ($terms === null || ! in_array($item->category->code, ['equipment', 'consumable', 'other'], true)) {
-            return null;
-        }
-
-        return $item->shop_price_coins ?? $terms['price'];
+        return $this->acceptsProduct($item) ? $item->shop_price_coins : null;
     }
 
     public function products(): Collection

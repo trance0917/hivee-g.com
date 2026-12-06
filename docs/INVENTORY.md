@@ -13,7 +13,9 @@
 3. 下の持ち物画面案のアイボリー背景に48px・64pxで並べ、形の判別しやすさと見かけの大きさを確認する。採用した3枚を見本として次回以降の依頼に添える。
 4. 採用画像は透過WebP、256×256pxで保存する。配置は `public/assets/images/items/{item_categories.code}/{items.code}.webp`。カテゴリは `harvest`・`equipment`・`consumable`・`other` を使う。例えばイナゴの公開URLは `/assets/images/items/harvest/rice_grasshopper.webp` になる。
 
-平地と農地の収穫品は共通エピックを含めて各7点、消費品は収穫の鈴3点と「力持ちの琥珀木の実」1点のWebPを配置した。木の実（`consumable/amberwood_nut.webp`）は妖精の運搬重量上限を永久に増やす品の画像案で、使用効果は未実装。
+地形ごとの制作対象は狩猟3品・採集3品・共通エピック1品の計7点（38地形で266点）。管理画面の「アイテムマスタ管理」でカテゴリを「収穫物」にすると、品名・画像・地形・グレードを一緒に確認できる。
+
+「蔵ひらきの鍵」の画像は `consumable/warehouse_expansion_ticket.webp`、「村渡りの羽根」は `consumable/village_transfer_reset_ticket.webp`。ショップとインベントリで同じ画像を使う。「力持ちの琥珀木の実」（`consumable/amberwood_nut.webp`）は妖精の運搬重量上限を永久に増やす品の画像案で、使用効果は未実装。
 
 ## ワールドでの表示方針
 

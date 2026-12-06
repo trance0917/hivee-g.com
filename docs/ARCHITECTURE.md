@@ -58,7 +58,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 - 各行には期間の単位、数値、管理用の禁止理由、設定ボタンが並ぶ。禁止理由は任意で500文字まで。空欄は `chat_bans.reason` に NULL として保存する。期間変更時は現在の理由をフォームに表示し、変更前の理由は元の禁止履歴に残す。
 - 一覧の取得は `GET /settings/chat-control`、設定・変更は `PUT /settings/chat-control/{user}`、解除は `DELETE /settings/chat-control/{user}` を使う。すべてBasic認証の対象で、書き込み時はフォームのCSRFトークンも検証する。期間を変更すると、操作時点から入力した期間で期限を設定する。
 
-- 「アイテムマスタ管理」から `/settings/items` を開く。全品目をID順に表示し、カテゴリと表示件数（既定50件、100件、500件）で絞り込める。販売品のコイン単価は各行から更新できる。[価格設定と購入時の扱い](SHOP.md#販売商品)
+- 「アイテムマスタ管理」から `/settings/items` を開く。全品目をID順に表示し、カテゴリと表示件数（既定50件、100件、500件）で絞り込める。収穫物には収穫できる地形名を併記し、全カテゴリでグレード名を色分けする。販売品のコイン単価は各行から更新できる。[価格設定と購入時の扱い](SHOP.md#販売商品)
 - 「地形別の収穫時間」（`/settings/terrain-harvest`）で地形ごとの遠征滞在秒数を変更する。受付済みの遠征は予約時の秒数で進行する。[遠征の状態と確定タイミング](HARVEST_EXPEDITIONS.md#遠征の状態と確定タイミング)
 - 茶禁は既存の `chat_bans` を使う。設定・変更時は有効な旧記録に終了日時を入れて新しい1件を登録し、解除時は有効な全記録に終了日時を入れる。Basic認証の管理者にはゲームアカウントIDがないため `moderator_user_id` はNULLになる。
 
@@ -136,7 +136,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 | 担当 | 確認する箇所 |
 |---|---|
-| 商品・プラン | [shop.php](../config/shop.php) で価格・プラン・販売対象を設定し、[ShopCatalog](../app/Services/ShopCatalog.php) が品目マスターと照合する。 |
+| 商品・プラン | [shop.php](../config/shop.php) に販売候補・絞り込み・コイン購入プランを設定する。[ShopCatalog](../app/Services/ShopCatalog.php) は価格が設定された品目を `items.shop_price_coins` の単価で掲載する。 |
 | 注文・履歴API | [ShopController](../app/Http/Controllers/Api/ShopController.php) が購入依頼を検証し、ログインユーザー本人の残高・履歴・明細を返す。 |
 | 取引の確定 | [ShopCheckout](../app/Services/ShopCheckout.php) が購入者の行をロックして取引番号を照合し、注文・コイン仕訳・商品購入時の倉庫加算を一括で確定する。 |
 

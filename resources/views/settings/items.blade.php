@@ -49,7 +49,14 @@
             @forelse ($items as $item)
                 @php
                     $image = 'assets/images/items/'.rawurlencode($item->category->code).'/'.rawurlencode($item->code).'.webp';
-                    $price = $prices[$item->id];
+                    $price = $prices->get($item->id);
+                    [$grade, $gradeColor] = match ($item->rarity) {
+                        'normal' => ['ノーマル', 'text-stone-600'],
+                        'rare' => ['レア', 'text-sky-700'],
+                        'super_rare' => ['スーパーレア', 'text-violet-700'],
+                        'epic' => ['エピック', 'text-amber-700'],
+                        default => [$item->rarity, 'text-slate-700'],
+                    };
                 @endphp
                 <tr class="border-t border-slate-200">
                     <th scope="row" class="p-3">
@@ -66,16 +73,21 @@
                             </div>
                         </div>
                     </th>
-                    <td class="whitespace-nowrap p-3">{{ $item->category->name }}</td>
-                    <td class="whitespace-nowrap p-3">{{ ['normal' => 'ノーマル', 'rare' => 'レア', 'super_rare' => 'スーパーレア', 'epic' => 'エピック'][$item->rarity] ?? $item->rarity }}</td>
+                    <td class="p-3">
+                        {{ $item->category->name }}
+                        @if ($item->category->code === 'harvest')
+                            <span class="block text-xs text-slate-600">収穫地形：{{ $item->harvestSlots->sortBy('terrain_code')->pluck('terrain.name')->filter()->unique()->implode('・') ?: '未設定' }}</span>
+                        @endif
+                    </td>
+                    <td class="whitespace-nowrap p-3 {{ $gradeColor }}">{{ $grade }}</td>
                     <td class="p-3 text-right tabular-nums">{{ number_format($item->unit_weight) }}</td>
                     <td class="p-3">
-                        @if ($price !== null)
+                        @if ($prices->has($item->id))
                             <form method="post" action="{{ route('settings.items.price', ['item' => $item->id, 'category' => $category, 'per_page' => $items->perPage(), 'page' => $items->currentPage()]) }}" class="flex items-center gap-2">
                                 @csrf
                                 @method('PUT')
                                 <input type="hidden" name="expected_price" value="{{ $price }}">
-                                <input type="number" name="price" value="{{ $price }}" min="1" max="{{ $maxPrice }}" step="1" required
+                                <input type="number" name="price" value="{{ $price }}" placeholder="未設定" min="1" max="{{ $maxPrice }}" step="1" required
                                        aria-label="{{ $item->name }}の販売価格" class="w-24 rounded border border-slate-300 px-2 py-1 text-right tabular-nums">
                                 <button class="whitespace-nowrap rounded border border-slate-300 px-3 py-1 hover:bg-slate-100" aria-label="{{ $item->name }}の価格を更新">更新</button>
                             </form>

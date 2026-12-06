@@ -45,7 +45,7 @@ class ShopCheckoutTest extends TestCase
             $t->timestamps();
             $t->unique(['user_id', 'slot']);
         });
-        foreach (['2026_11_30_010000', '2026_11_30_010001', '2026_11_30_010003', '2026_11_30_010005',
+        foreach (['2026_09_09_233543', '2026_11_30_010000', '2026_11_30_010001', '2026_11_30_010002', '2026_11_30_010003', '2026_11_30_010005',
             '2026_11_30_010006', '2026_11_30_010007', '2026_11_30_010008', '2026_11_30_010009', '2026_12_01_010000', '2026_12_05_060000'] as $prefix) {
             (require glob(database_path("migrations/{$prefix}_*.php"))[0])->up();
         }
@@ -53,6 +53,7 @@ class ShopCheckoutTest extends TestCase
         (require database_path('migrations/2026_12_05_010000_register_harvest_bells.php'))->up();
         (require database_path('migrations/2026_12_05_020000_create_shop_transactions.php'))->up();
         (require database_path('migrations/2026_12_06_230000_add_shop_price_coins_to_items.php'))->up();
+        (require database_path('migrations/2026_12_06_235000_initialize_shop_item_prices.php'))->up();
         DB::table('users')->insert([['id' => 1, 'name' => '春'], ['id' => 2, 'name' => '秋']]);
         $this->actingAs(User::findOrFail(1));
     }
@@ -77,7 +78,7 @@ class ShopCheckoutTest extends TestCase
         (require database_path('migrations/2026_11_30_010010_create_equipment_effects_table.php'))->up();
         (require database_path('migrations/2026_12_05_050000_create_weapon_and_crafting_tables.php'))->up();
         $category = DB::table('item_categories')->insertGetId(['code' => 'equipment', 'name' => '装備品']);
-        $id = DB::table('items')->insertGetId(['code' => 'twig_bow', 'name' => '若枝の弓', 'category_id' => $category]);
+        $id = DB::table('items')->insertGetId(['code' => 'twig_bow', 'name' => '若枝の弓', 'category_id' => $category, 'shop_price_coins' => 100]);
         DB::table('weapon_types')->insert(['code' => 'bow', 'name' => '弓', 'bonus_specialty' => 1]);
         DB::table('equipment_definitions')->insert(['item_id' => $id, 'slot_code' => 'weapon', 'weapon_type_code' => 'bow']);
         DB::table('weapon_type_effects')->insert(['weapon_type_code' => 'bow', 'stat_code' => 'hunting_normal_quantity',
@@ -123,7 +124,14 @@ class ShopCheckoutTest extends TestCase
                 'code' => 'sample_'.$n, 'name' => '収穫見本'.$n, 'category_id' => $harvest,
             ], $chunk));
         }
+        DB::table('terrains')->insert([['code' => 'forest', 'name' => '森'], ['code' => 'river', 'name' => '川']]);
+        $sample = DB::table('items')->where('code', 'sample_1')->value('id');
+        DB::table('items')->where('id', $sample)->update(['rarity' => 'rare']);
+        foreach ([['forest', 1], ['forest', 2], ['river', 2]] as [$code, $specialty]) {
+            DB::table('terrain_harvest_items')->insert(['terrain_code' => $code, 'specialty' => $specialty, 'rarity' => 'rare', 'item_id' => $sample]);
+        }
         $page = $this->get('/settings/items')->assertOk()->assertSee('喜びの稲鈴')->assertSee('収穫見本1')
+            ->assertSee('収穫地形：森・川')->assertSee('収穫地形：未設定')->assertSee('text-sky-700">レア', false)
             ->assertSee('非売品')->assertSee('喜びの稲鈴の価格を更新')->viewData('items');
         $this->assertSame(50, $page->perPage());
         $this->assertSame(50, $page->count());
@@ -222,10 +230,14 @@ class ShopCheckoutTest extends TestCase
     public function test_catalog_has_nine_exact_packs_and_only_saleable_items(): void
     {
         $harvestId = DB::table('item_categories')->where('code', 'harvest')->value('id');
-        DB::table('items')->insert(['code' => 'rice', 'name' => '米', 'category_id' => $harvestId]);
+        DB::table('items')->insert(['code' => 'rice', 'name' => '米', 'category_id' => $harvestId, 'shop_price_coins' => 1]);
         $ticketId = DB::table('items')->insertGetId(['code' => 'warehouse_expansion_ticket', 'name' => '蔵ひらきの鍵',
             'category_id' => DB::table('item_categories')->where('code', 'consumable')->value('id')]);
-        config(['shop.products.rice' => ['price' => 1, 'filter' => 'other']]);
+        config(['shop.products.rice' => ['filter' => 'other']]);
+        (require database_path('migrations/2026_12_05_070001_register_village_transfer_reset_ticket.php'))->up();
+        (require database_path('migrations/2026_12_06_233000_rename_warehouse_and_transfer_items.php'))->up();
+        DB::table('items')->where('id', $ticketId)->update(['shop_price_coins' => 80]);
+        (require database_path('migrations/2026_12_06_235000_initialize_shop_item_prices.php'))->up();
         $data = $this->getJson('/api/shop')->assertOk()->json();
         $totals = [];
         foreach ($data['packs'] as $p) {
@@ -233,14 +245,21 @@ class ShopCheckoutTest extends TestCase
         }
         $this->assertSame([[160, 100, 0, 100], [480, 300, 0, 300], [800, 500, 0, 500], [1600, 1000, 0, 1000],
             [3200, 2000, 5, 2100], [4800, 3000, 7, 3210], [8000, 5000, 10, 5500], [16000, 10000, 15, 11500], [30000, 18750, 20, 22500]], $totals);
-        $this->assertSame([50, 90, 130, 100], array_column($data['products'], 'price'));
+        $this->assertSame([50, 90, 130, 80, 100], array_column($data['products'], 'price'));
         $this->assertSame('喜びの稲鈴', $data['products'][0]['name']);
         $ticket = collect($data['products'])->firstWhere('code', 'warehouse_expansion_ticket');
         $this->assertSame('user', $ticket['filter']);
         $this->assertSame('consumable', $ticket['category']);
-        $this->postJson(self::URL, $this->topup('100'))->assertOk();
-        $this->postJson(self::URL, array_replace($this->bell(), ['code' => $ticket['code'], 'unit_coins' => 100]))
-            ->assertOk()->assertJsonPath('entry.delta', -100)->assertJsonPath('entry.balance_after', 0);
+        $feather = collect($data['products'])->firstWhere('code', 'village_transfer_reset_ticket');
+        $this->assertSame('村渡りの羽根', $feather['name']);
+        $this->assertSame('consumable', $feather['category']);
+        $this->assertSame('user', $feather['filter']);
+        $this->postJson(self::URL, $this->topup('300'))->assertOk();
+        $this->postJson(self::URL, array_replace($this->bell(), ['code' => $ticket['code'], 'unit_coins' => 80]))
+            ->assertOk()->assertJsonPath('entry.delta', -80);
+        $this->postJson(self::URL, array_replace($this->bell(), ['code' => $feather['code'], 'unit_coins' => 100]))
+            ->assertOk()->assertJsonPath('product_name', '村渡りの羽根')->assertJsonPath('entry.delta', -100)->assertJsonPath('entry.balance_after', 120);
+        $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $feather['id'], 'quantity' => 1]);
         $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $ticketId, 'quantity' => 1]);
         $this->postJson(self::URL, array_replace($this->bell(), ['code' => 'rice', 'unit_coins' => 1]))->assertUnprocessable();
     }
@@ -275,8 +294,7 @@ class ShopCheckoutTest extends TestCase
         $this->postJson(self::URL, $buy)->assertOk();
         $this->getJson('/api/shop')->assertJsonPath('balance', 2000);
         $this->assertDatabaseHas('user_items', ['user_id' => 1, 'quantity' => 2]);
-        DB::table('items')->where('code', $buy['code'])->update(['name' => '後日の品名']);
-        config(['shop.products.twin_harvest_bell.price' => 75]);
+        DB::table('items')->where('code', $buy['code'])->update(['name' => '後日の品名', 'shop_price_coins' => 75]);
         $this->getJson(self::URL.'?kind=item')->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.product_name', '喜びの稲鈴')->assertJsonPath('data.0.unit_coins', 50);
         $this->postJson(self::URL, $this->bell())->assertUnprocessable();
@@ -284,6 +302,24 @@ class ShopCheckoutTest extends TestCase
         $this->postJson(self::URL, array_replace($buy, ['unit_coins' => 75]))->assertConflict();
         $this->postJson(self::URL, $buy)->assertOk()->assertJsonPath('unit_coins', 50);
         $this->assertDatabaseCount('shop_coin_entries', 2);
+    }
+
+    public function test_unpriced_product_becomes_purchasable_only_after_admin_sets_its_price(): void
+    {
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $this->withBasicAuth('admin', 'test')->withoutVite();
+        $code = 'village_transfer_reset_ticket';
+        $id = DB::table('items')->insertGetId(['code' => $code, 'name' => '村渡りの羽根',
+            'category_id' => DB::table('item_categories')->where('code', 'consumable')->value('id')]);
+        $this->get('/settings/items')->assertOk()->assertSee('村渡りの羽根の価格を更新');
+        $this->getJson('/api/shop')->assertOk()->assertJsonMissing(['code' => $code]);
+        $this->postJson(self::URL, $this->topup('100'))->assertOk();
+        $order = array_replace($this->bell(), ['code' => $code, 'unit_coins' => 85]);
+        $this->postJson(self::URL, $order)->assertUnprocessable();
+        $this->put("/settings/items/$id/price", ['price' => 85, 'expected_price' => ''])->assertRedirect();
+        $this->putJson("/settings/items/$id/price", ['price' => 90, 'expected_price' => null])->assertJsonValidationErrors('price');
+        $this->getJson('/api/shop')->assertOk()->assertJsonFragment(['code' => $code, 'price' => 85]);
+        $this->postJson(self::URL, $order)->assertOk()->assertJsonPath('entry.delta', -85);
     }
 
     public function test_admin_price_changes_apply_to_new_orders_and_preserve_existing_receipts(): void

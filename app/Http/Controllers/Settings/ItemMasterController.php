@@ -30,10 +30,13 @@ class ItemMasterController extends Controller
         $items = Item::with('category')
             ->when($category !== null, fn ($query) => $query->whereHas('category', fn ($q) => $q->where('code', $category)))
             ->orderBy('id')->paginate($perPage)->appends($filters);
+        $items->getCollection()
+            ->filter(fn (Item $item) => $item->category->code === 'harvest')
+            ->load('harvestSlots:id,item_id,terrain_code', 'harvestSlots.terrain:code,name');
 
         return view('settings.items', [
             'items' => $items,
-            'prices' => $items->getCollection()->mapWithKeys(fn (Item $item) => [$item->id => $catalog->priceFor($item)]),
+            'prices' => $items->getCollection()->filter(fn (Item $item) => $catalog->acceptsProduct($item))->pluck('shop_price_coins', 'id'),
             'categories' => ItemCategory::orderBy('id')->get(),
             'category' => $category, 'pageSizes' => self::PAGE_SIZES, 'maxPrice' => self::MAX_PRICE,
         ]);
@@ -41,16 +44,16 @@ class ItemMasterController extends Controller
 
     public function updatePrice(Request $request, int $item, ShopCatalog $catalog): RedirectResponse
     {
-        $rule = ['required', 'integer', 'between:1,'.self::MAX_PRICE];
-        $input = $request->validate(['price' => $rule, 'expected_price' => $rule], [
+        $range = 'between:1,'.self::MAX_PRICE;
+        $input = $request->validate(['price' => ['required', 'integer', $range], 'expected_price' => ['present', 'nullable', 'integer', $range]], [
             'price.*' => '販売価格は1～4,294,967,295の整数で入力してください。',
             'expected_price.*' => '一覧を開き直して販売価格を確認してください。',
         ]);
         $name = DB::transaction(function () use ($item, $input, $catalog) {
             $product = Item::with('category')->lockForUpdate()->findOrFail($item);
-            $current = $catalog->priceFor($product);
-            abort_if($current === null, 404);
-            if ($current !== (int) $input['expected_price']) {
+            abort_unless($catalog->acceptsProduct($product), 404);
+            $expected = $input['expected_price'] === null ? null : (int) $input['expected_price'];
+            if ($product->shop_price_coins !== $expected) {
                 throw ValidationException::withMessages(['price' => $product->name.'の価格は既に変更されています。現在の価格を確認してください。']);
             }
             $product->shop_price_coins = (int) $input['price'];

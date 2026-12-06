@@ -83,9 +83,11 @@ final class CharacterHarvestTest extends TestCase
         }
         (require database_path('migrations/2026_12_06_210000_create_harvest_expeditions.php'))->up();
         (require database_path('migrations/2026_12_06_220000_add_result_read_at_to_expedition_members.php'))->up();
+        (require database_path('migrations/2026_12_06_230000_add_shop_price_coins_to_items.php'))->up();
         (require database_path('migrations/2026_12_06_231000_add_harvest_duration.php'))->up();
         (require database_path('migrations/2026_12_06_232000_initialize_terrain_harvest_seconds.php'))->up();
         (require database_path('migrations/2026_12_06_234000_promote_expedition_consumables.php'))->up();
+        (require database_path('migrations/2026_12_06_235000_initialize_shop_item_prices.php'))->up();
         DB::table('terrains')->where('code', 'plain')->update(['harvest_seconds' => 0]);
         Schema::create('village_neighbors', function (Blueprint $t) {
             $t->string('hex_id'); $t->string('neighbor_hex_id');
