@@ -1,6 +1,8 @@
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import axios from 'axios';
 import {LIVE_NOTICE, SocialContext, type Notice} from './worldSocial';
+import {worldBrowserNotice, OPEN_DIRECT_CHAT} from './browserNotices';
+import {deliverAccountNotice} from '../settings/notificationPreferences';
 import ResidentBook from './ResidentBook';
 import NotificationInbox from './NotificationInbox';
 
@@ -24,6 +26,7 @@ export default function WorldSocialProvider({userId, onResult, children}: {
     useEffect(()=>{
         if (!userId) return;
         let active = true;
+        const session = new AbortController();
         const seen = new Set<number>();
         const channel = 'notifications.user.'+userId;
         const sync = () => { if (active) void updateUnread(); };
@@ -32,18 +35,42 @@ export default function WorldSocialProvider({userId, onResult, children}: {
             seen.add(notice.id);
             if (seen.size > 256) seen.delete(seen.values().next().value!);
             setNewest(notice);
+            void deliverAccountNotice(userId, worldBrowserNotice(notice), session.signal);
             sync();
             window.dispatchEvent(new CustomEvent(LIVE_NOTICE,{detail:{userId,notice}}));
         }).subscribed(sync);
         sync();
         window.addEventListener('focus',sync);
-        return ()=>{active=false;revision.current++;window.Echo.leave(channel);window.removeEventListener('focus',sync);};
+        return ()=>{active=false;session.abort();revision.current++;window.Echo.leave(channel);window.removeEventListener('focus',sync);};
     },[userId,updateUnread]);
     const read = useCallback(async (ids:number[])=>{
         if (!ids.length) return;
         await axios.put('/api/world/notifications/read',{ids},{loadingScope:false});
         await updateUnread();
     },[updateUnread]);
+    useEffect(() => {
+        if (!userId || !('serviceWorker' in navigator)) return;
+        const handleWorkerMessage = (event: MessageEvent) => {
+            const data = event.data;
+            if (data?.type === 'world:check-foreground') {
+                event.ports[0]?.postMessage(data.owner === userId && document.visibilityState === 'visible' && document.hasFocus());
+                return;
+            }
+            if (data?.type !== 'world:notice-click' || data.owner !== userId) return;
+            if (data.kind === 'direct') {
+                setScreen(null);
+                window.dispatchEvent(new Event(OPEN_DIRECT_CHAT));
+            } else if (data.kind === 'return' && Number.isSafeInteger(data.expeditionId)) {
+                setScreen(null);
+                onResult(data.expeditionId);
+                void read([data.id]).catch(() => void updateUnread());
+            } else if (data.kind === 'follow' || data.kind === 'village_level') {
+                setScreen({kind:'inbox'});
+            }
+        };
+        navigator.serviceWorker.addEventListener('message', handleWorkerMessage);
+        return () => navigator.serviceWorker.removeEventListener('message', handleWorkerMessage);
+    }, [userId, onResult, read, updateUnread]);
     const openProfile = (id:number)=>{setError('');setScreen({kind:'profile', id});};
     const openInbox = ()=>{setError('');setScreen({kind:'inbox'});};
     async function openNotice(notice:Notice) {
@@ -57,6 +84,6 @@ export default function WorldSocialProvider({userId, onResult, children}: {
     return <SocialContext.Provider value={{unread,openProfile,openInbox,openNotice}}>
         {children}
         {screen?.kind==='profile' && userId && <ResidentBook key={screen.id} id={screen.id} viewer={userId} onUser={openProfile} close={()=>setScreen(null)}/>}
-        {screen?.kind==='inbox' && <NotificationInbox newest={newest} error={error} read={read} open={openNotice} close={()=>setScreen(null)}/>}
+        {screen?.kind==='inbox' && userId && <NotificationInbox newest={newest} error={error} read={read} open={openNotice} close={()=>setScreen(null)}/>}
     </SocialContext.Provider>;
 }

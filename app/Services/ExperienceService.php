@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Events\ExperienceUpdated;
 use App\Models\Character;
+use App\Models\Notification;
 use App\Models\Village;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -36,8 +37,12 @@ final class ExperienceService
         DB::transaction(function () use ($target, $amount): void {
             $record = $target->newQuery()->lockForUpdate()->findOrFail($target->getKey());
             $record->exp += $amount;
+            $oldLevel = $record->level;
             $record->level = LevelCalculator::fromExp($record->exp, $record->experienceThresholds());
             $record->save();
+            if ($record instanceof Village && $record->level > $oldLevel) {
+                Notification::recordVillageLevel($record);
+            }
 
             $channel = $record instanceof Character
                 ? 'progress.user.'.$record->user_id

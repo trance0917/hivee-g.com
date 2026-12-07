@@ -22,6 +22,12 @@ class CreateCharacterTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        if ($socket = getenv('VILLAGE_NAMING_TEST_SOCKET')) {
+            $this->assertMatchesRegularExpression('~^/tmp/hivee-village-mysql\.[A-Za-z0-9]+/mysql\.sock$~D', $socket);
+            config(['database.default' => 'mysql', 'database.connections.mysql.unix_socket' => $socket,
+                'database.connections.mysql.database' => 'village_naming_test', 'database.connections.mysql.username' => 'root',
+                'database.connections.mysql.password' => '', 'database.connections.mysql.url' => null]);
+        }
         // このAPIが使用する適用後スキーマを、一時SQLite上に用意する。
         Schema::create('users', function (Blueprint $table) {
             $table->id();
@@ -33,6 +39,7 @@ class CreateCharacterTest extends TestCase
             $table->timestamp('email_verified_at')->nullable();
             $table->rememberToken();
             $table->unsignedBigInteger('village_id')->nullable();
+            $table->boolean('village_naming_pending')->default(false);
             $table->string('avatar')->nullable();
             $table->softDeletes();
             $table->timestamps();
@@ -64,6 +71,7 @@ class CreateCharacterTest extends TestCase
             $table->unsignedInteger('level')->default(1);
             $table->unsignedBigInteger('exp')->default(0);
             $table->string('hex_id')->unique();
+            $table->boolean('has_had_residents')->default(false);
             $table->string('name')->nullable();
             $table->string('terrain_code');
             $table->unsignedInteger('prefecture_id')->nullable();
@@ -74,10 +82,12 @@ class CreateCharacterTest extends TestCase
             $table->timestamps();
         });
         DB::table('terrains')->insert(['code' => 'plain', 'name' => '平地', 'is_developable' => true]);
+        (require database_path('migrations/2026_10_13_233548_create_notifications_table.php'))->up();
         DB::table('villages')->insert([
             ['id' => 8, 'hex_id' => '882e60eaa1fffff', 'name' => '若葉村', 'terrain_code' => 'plain', 'latitude' => 34.71, 'longitude' => 135.51],
             ['id' => 9, 'hex_id' => '882e60eaa3fffff', 'name' => null, 'terrain_code' => 'plain', 'latitude' => 34.72, 'longitude' => 135.52],
         ]);
+        (require database_path('migrations/2026_12_07_030000_track_village_name_changes.php'))->up();
         Schema::create('characters', function (Blueprint $table) {
             $table->id();
             $table->unsignedInteger('level')->default(1);
@@ -108,7 +118,6 @@ class CreateCharacterTest extends TestCase
     public function test_first_social_login_requires_profile_setup_and_can_resume_before_joining(): void
     {
         (require database_path('migrations/2026_10_13_231000_create_user_social_accounts_table.php'))->up();
-        (require database_path('migrations/2026_10_13_233548_create_notifications_table.php'))->up();
         Mail::fake();
         $provider = \Mockery::mock(Provider::class);
         $provider->shouldReceive('user')->andReturn((new SocialUser)->map([
@@ -393,6 +402,150 @@ class CreateCharacterTest extends TestCase
         $this->assertEquals($joinedAt, $user->fresh()->village_joined_at);
     }
 
+    public function test_only_the_first_resident_can_name_an_unnamed_village_once(): void
+    {
+        $village = '/api/villages/882e60eaa3fffff';
+        $first = User::create(['name' => '最初']);
+        $second = User::create(['name' => '二番目']);
+        $this->actingAs($first)->postJson($village.'/join')->assertOk()->assertJsonPath('user.village_naming_pending', true);
+        $this->actingAs($second)->postJson($village.'/join')->assertOk()->assertJsonPath('user.village_naming_pending', false);
+        $this->putJson($village.'/name', ['decision' => 'skip'])->assertConflict();
+        $this->putJson($village.'/name', ['decision' => 'name', 'name' => '先取り'])->assertForbidden();
+        $this->actingAs($first)->getJson('/api/initial-data')->assertOk()->assertJsonPath('user.village_naming_pending', true);
+        $this->putJson($village.'/name', ['decision' => 'name', 'name' => str_repeat('村', 33)])->assertUnprocessable();
+        $this->putJson($village.'/name', ['decision' => 'name', 'name' => '　'])->assertUnprocessable();
+        $this->putJson($village.'/name', ['decision' => 'name', 'name' => 'あさぎ村'])->assertOk()
+            ->assertJsonPath('user.village.display_name', 'あさぎ村')->assertJsonPath('user.village_naming_pending', false);
+        $this->putJson($village.'/name', ['decision' => 'name', 'name' => '別名'])->assertConflict();
+        $first->delete();
+        $second->delete();
+        $this->actingAs(User::create(['name' => '次の住民']))->postJson($village.'/join')->assertOk()
+            ->assertJsonPath('user.village.display_name', 'あさぎ村')->assertJsonPath('user.village_naming_pending', false);
+    }
+
+    public function test_skipping_consumes_the_invitation_even_after_the_last_resident_transfers(): void
+    {
+        (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
+        $village = '/api/villages/882e60eaa3fffff';
+        $other = '/api/villages/882e60eaa1fffff';
+        $this->actingAs(User::create(['name' => '最初']))->postJson($village.'/join')->assertOk();
+        $this->putJson($village.'/name', ['decision' => 'skip'])->assertOk()->assertJsonPath('user.village_naming_pending', false);
+        $this->postJson($village.'/join')->assertOk()->assertJsonPath('user.village_naming_pending', false);
+        $quote = $this->getJson($other.'/transfer')->assertOk()->json();
+        $this->postJson($other.'/transfer', $quote + ['reference' => (string) \Illuminate\Support\Str::uuid()])
+            ->assertOk()->assertJsonPath('user.village_naming_pending', false);
+        $this->actingAs(User::create(['name' => '新入村者']))->postJson($village.'/join')->assertOk()
+            ->assertJsonPath('user.village.display_name', '平地')->assertJsonPath('user.village_naming_pending', false);
+        $this->assertDatabaseHas('villages', ['id' => 9, 'has_had_residents' => true, 'name' => null]);
+    }
+
+    public function test_residents_can_name_after_skip_and_rename_only_after_both_deadlines(): void
+    {
+        Event::fake([\App\Events\WorldNotificationCreated::class, \App\Events\ChatMessage::class, ExperienceUpdated::class]);
+        $url = '/api/villages/882e60eaa3fffff';
+        $at = $this->freezeSecond();
+        $founder = User::create(['name' => '先住']);
+        $this->assertEqualsWithDelta($at->copy()->subDays(30)->timestamp, Village::findOrFail(8)->name_changed_at->timestamp, 5);
+        $this->assertNull(Village::findOrFail(9)->name_changed_at);
+        $editor = User::create(['name' => '村民']);
+        $outsider = User::create(['name' => '別村']);
+        $this->actingAs($outsider)->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $this->actingAs($founder)->postJson($url.'/join')->assertOk();
+        $this->putJson($url.'/name', ['decision' => 'skip'])->assertOk();
+        $this->actingAs($editor)->postJson($url.'/join')->assertOk()->assertJsonPath('user.village_naming_pending', false);
+        $this->actingAs($editor->fresh())->getJson($url)->assertJsonPath('naming_action', 'name');
+        $this->putJson($url.'/name', ['decision' => 'name', 'name' => '木の村'])->assertOk();
+        $this->actingAs($founder)->putJson($url.'/name', ['decision' => 'name', 'name' => '風の村'])->assertConflict();
+        $change = ['decision' => 'rename', 'name' => '風の村', 'version' => $at->timestamp];
+        $this->travelTo($at->copy()->addDays(30)->subSecond());
+        $this->actingAs($editor)->putJson($url.'/name', $change)->assertForbidden();
+        $this->travel(1)->second();
+        $this->actingAs($outsider)->putJson($url.'/name', $change)->assertConflict();
+        $newcomer = User::create(['name' => '新入']);
+        $this->actingAs($newcomer)->postJson($url.'/join')->assertOk();
+        $this->putJson($url.'/name', $change)->assertForbidden();
+        $this->actingAs($founder->fresh())->getJson($url)->assertJsonPath('naming_action', 'rename');
+        $this->putJson($url.'/name', $change)->assertOk()->assertJsonPath('user.village.display_name', '風の村');
+        $this->actingAs($editor)->putJson($url.'/name', $change)->assertConflict();
+        $this->putJson($url.'/name', ['decision' => 'rename', 'name' => '水の村', 'version' => now()->timestamp])->assertForbidden();
+        $this->assertDatabaseCount('notifications', 5);
+        $this->assertDatabaseMissing('notifications', ['user_id' => $outsider->id]);
+        $this->assertDatabaseHas('notifications', ['user_id' => $newcomer->id, 'value' => '先住さんが村名を「木の村」から「風の村」に変更しました。']);
+        Event::assertDispatchedTimes(\App\Events\WorldNotificationCreated::class, 5);
+        Event::assertNotDispatched(\App\Events\ChatMessage::class);
+    }
+
+    public function test_simultaneous_village_names_notify_once_and_tell_both_residents_the_winning_name(): void
+    {
+        if (!function_exists('pcntl_fork')) {
+            $this->markTestSkipped('同時命名の検証にはpcntlを使用します。');
+        }
+        $url = '/api/villages/882e60eaa3fffff';
+        $residents = [];
+        foreach (['先住', '後住'] as $name) {
+            $user = User::create(['name' => $name]);
+            $this->actingAs($user)->postJson($url.'/join')->assertOk();
+            if (!$residents) {
+                $this->putJson($url.'/name', ['decision' => 'skip'])->assertOk();
+            }
+            $residents[] = $user->id;
+        }
+        $file = null;
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $file = tempnam(sys_get_temp_dir(), 'hivee-naming-');
+            DB::statement('VACUUM INTO ?', [$file]);
+            config(['database.connections.sqlite.database' => $file, 'database.connections.sqlite.transaction_mode' => 'IMMEDIATE']);
+        }
+        DB::purge();
+        $workers = [];
+        try {
+            foreach ($residents as $id) {
+                [$parent, $child] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+                $pid = pcntl_fork();
+                if ($pid === 0) {
+                    fclose($parent);
+                    fread($child, 1);
+                    try {
+                        $response = $this->actingAs(User::findOrFail($id))->putJson($url.'/name', ['decision' => 'name', 'name' => '村'.$id]);
+                        fwrite($child, json_encode([$response->status(), $response->json('message'),
+                            $response->json('initial_data.user.village.display_name')], JSON_THROW_ON_ERROR));
+                        exit(0);
+                    } catch (\Throwable $e) {
+                        fwrite(STDERR, $e->getMessage());
+                        exit(1);
+                    }
+                }
+                $this->assertGreaterThan(0, $pid);
+                fclose($child);
+                $workers[] = [$pid, $parent];
+            }
+            foreach ($workers as [, $pipe]) {
+                fwrite($pipe, '1');
+            }
+            $results = [];
+            foreach ($workers as [$pid, $pipe]) {
+                $results[] = json_decode(stream_get_contents($pipe), true, flags: JSON_THROW_ON_ERROR);
+                fclose($pipe);
+                pcntl_waitpid($pid, $status);
+                $this->assertSame(0, pcntl_wexitstatus($status));
+            }
+            $this->assertEqualsCanonicalizing([200, 409], array_column($results, 0));
+            $winner = Village::findOrFail(9)->name;
+            [, $message, $display] = collect($results)->first(fn ($r) => $r[0] === 409);
+            $this->assertSame('村名はすでに「'.$winner.'」に決まりました。', $message);
+            $this->assertSame($winner, $display);
+            $this->assertDatabaseCount('notifications', 2);
+            foreach ($residents as $id) {
+                $this->assertDatabaseHas('notifications', ['user_id' => $id, 'notification_type' => \App\Models\Notification::TYPE_VILLAGE_NAME]);
+            }
+        } finally {
+            DB::disconnect();
+            if ($file !== null) {
+                unlink($file);
+            }
+        }
+    }
+
     public function test_transfers_require_confirmation_of_current_membership_and_respect_the_exact_deadline(): void
     {
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
@@ -413,7 +566,8 @@ class CreateCharacterTest extends TestCase
         $this->postJson($away.'/transfer', $input)->assertUnprocessable();
         DB::table('villages')->where('id', 9)->update(['is_developable' => null]);
         $this->postJson($away.'/transfer', array_replace($input, ['cooldown_hours' => 0]))->assertConflict();
-        $this->postJson($away.'/transfer', $input)->assertOk()->assertJsonPath('user.village_id', 9);
+        $this->postJson($away.'/transfer', $input)->assertOk()->assertJsonPath('user.village_id', 9)
+            ->assertJsonPath('user.village_naming_pending', true);
         $joined = $owner->fresh()->village_joined_at;
         $this->assertEquals(now(), $joined);
         $this->travel(1)->second();
@@ -426,6 +580,7 @@ class CreateCharacterTest extends TestCase
         $this->postJson($home.'/transfer', $back)->assertConflict();
         $this->travel(1)->second();
         $this->postJson($home.'/transfer', $back)->assertOk()->assertJsonPath('user.village_id', 8);
+        $this->putJson($away.'/name', ['decision' => 'name', 'name' => '移籍後'])->assertConflict();
         // 一周して同じ村に戻っても、古い確認画面は使えない。
         $this->postJson($away.'/transfer', $input)->assertConflict();
     }
@@ -573,6 +728,29 @@ class CreateCharacterTest extends TestCase
         $this->assertDatabaseCount('characters', 0);
     }
 
+    public function test_profile_edits_share_name_rules_and_fairy_names_are_saved_only_for_the_owner(): void
+    {
+        $owner = User::create(['name' => '村人']);
+        $other = User::create(['name' => '隣人']);
+        $this->actingAs($owner)->putJson('/api/world/settings/profile', ['name' => '新しい名', 'text_id' => $other->text_id])
+            ->assertUnprocessable()->assertJsonValidationErrors('text_id');
+        $this->putJson('/api/world/settings/profile', ['name' => '新しい名', 'text_id' => 'New_Id'])
+            ->assertOk()->assertJsonPath('user.text_id', 'new_id');
+        $this->putJson('/api/world/settings/profile', ['name' => '別名', 'text_id' => 'new_id'])->assertOk();
+        $owner->refresh()->forceFill(['name' => '【GM】既存名'])->save();
+        $this->putJson('/api/world/settings/profile', ['text_id' => 'another_id'])->assertOk()->assertJsonPath('user.name', '【GM】既存名');
+        $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $fairy = $this->postJson('/api/characters', ['name' => '小春', 'specialty' => 1])->assertOk()->json('characters.0.id');
+        $this->actingAs($other)->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $foreign = $this->postJson('/api/characters', ['name' => '若葉', 'specialty' => 2])->assertOk()->json('characters.0.id');
+        $change = ['id' => $fairy, 'name' => '風花'];
+        $this->actingAs($owner)->putJson('/api/world/settings/fairies', ['fairies' => [$change, ['id' => $foreign, 'name' => '青葉']]])
+            ->assertUnprocessable();
+        $this->assertDatabaseHas('characters', ['id' => $fairy, 'name' => '小春']);
+        $this->putJson('/api/world/settings/fairies', ['fairies' => [['id' => $fairy, 'name' => '123']]])->assertUnprocessable();
+        $this->putJson('/api/world/settings/fairies', ['fairies' => [$change]])->assertOk()->assertJsonPath('characters.0.name', '風花');
+    }
+
     public function test_initial_data_reflects_committed_experience_for_each_curve(): void
     {
         Event::fake([ExperienceUpdated::class]);
@@ -610,7 +788,10 @@ class CreateCharacterTest extends TestCase
         }
         Event::assertDispatchedTimes(ExperienceUpdated::class, 4);
         $this->assertSame(250, $village->refresh()->exp);
+        $this->assertDatabaseMissing('notifications', ['notification_type' => \App\Models\Notification::TYPE_VILLAGE_LEVEL]);
         $service->award($village, 350);
+        $this->assertDatabaseHas('notifications', ['notification_type' => \App\Models\Notification::TYPE_VILLAGE_LEVEL,
+            'related_id' => $village->id, 'user_id' => $character->user_id]);
         $this->getJson('/api/initial-data')->assertJsonPath('user.village.exp_progress_percent', 16.66);
         $service->award($village, 1000000);
         $this->getJson('/api/initial-data')->assertJsonPath('user.village.level', 100)

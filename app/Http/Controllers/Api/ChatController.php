@@ -98,6 +98,15 @@ class ChatController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
+    public function read(Request $request): JsonResponse
+    {
+        $ids = $request->validate(['ids' => ['required', 'array', 'max:200'], 'ids.*' => ['integer', 'min:1']])['ids'];
+        ChatMessage::where('type', ChatMessageType::Direct->value)->where('recipient_user_id', $request->user()->id)
+       ->whereKey($ids)->whereNull('recipient_read_at')->toBase()->update(['recipient_read_at' => now(), 'mail_due_at' => null]);
+
+        return response()->json(['ok' => true]);
+    }
+
     public function store(StoreChatMessageRequest $request, ShoutChat $shout): JsonResponse
     {
         $user = $request->user();
@@ -143,6 +152,9 @@ class ChatController extends Controller
             $message->recipient_user_id = $recipient?->id;
             $message->recipient_user_text_id = $recipient?->text_id;
             $message->origin_h3 = $origin;
+            if ($recipient?->acceptsWorldMail('email_direct')) {
+                $message->mail_due_at = now()->addMinutes(30);
+            }
             $message->message = $request->validated('message');
             $message->ip_address = $request->ip();
             $message->user_agent = mb_substr($request->userAgent() ?? '', 0, 512);

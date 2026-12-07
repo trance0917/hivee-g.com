@@ -3,6 +3,7 @@ use App\Events\ChatMessage;
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\UserFollowController;
 use App\Http\Controllers\Api\WorldNotificationController;
+use App\Http\Controllers\Api\WorldSettingsController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\InitialDataController;
@@ -30,6 +31,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::match(['put', 'delete'], '/world/users/{user}/follow', [UserFollowController::class, 'update'])
             ->whereNumber('user')->middleware('throttle:60,1');
         Route::get('/world/notifications', [WorldNotificationController::class, 'index']);
+        Route::get('/world/settings/notifications', [WorldSettingsController::class, 'notifications']);
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::patch('/world/settings/notifications', [WorldSettingsController::class, 'updateNotifications']);
+            Route::put('/world/settings/profile', [ProfileSetupController::class, 'update']);
+            Route::put('/world/settings/fairies', [WorldSettingsController::class, 'fairies']);
+        });
+        Route::put('/chat/messages/read', [ChatController::class, 'read']);
         Route::get('/world/notifications/unread', [WorldNotificationController::class, 'unread']);
         Route::put('/world/notifications/read', [WorldNotificationController::class, 'read']);
         Route::get('/expeditions/{id}/result', [ExpeditionController::class, 'result'])->whereNumber('id');
@@ -74,6 +82,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/villages/{village:hex_id}/fairies', [VillageRosterController::class, 'fairies']);
     Route::middleware([RequireProfileSetup::class, 'throttle:15,1'])->group(function () {
         Route::post('/villages/{village:hex_id}/join', [VillageMembershipController::class, 'join']);
+        Route::put('/villages/{village:hex_id}/name', [VillageMembershipController::class, 'name']);
         Route::post('/characters', \App\Http\Controllers\Api\CreateCharacterController::class);
         Route::get('/villages/{village:hex_id}/travel', [CharacterTravelController::class, 'candidates']);
         Route::post('/villages/{village:hex_id}/travel/{character}', [CharacterTravelController::class, 'depart'])

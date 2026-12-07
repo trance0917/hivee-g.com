@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Models\Notification;
+use App\Events\ExperienceUpdated;
 use App\Models\Village;
 use App\Services\CharacterArrivals;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +22,10 @@ class VillageMembershipController extends Controller
         $details = [
             'id' => $village->id,
             'name' => $village->display_name,
+            'has_name' => $village->name !== null,
             'can_join' => $village->allowsInitialMembership(),
+            'naming_action' => $village->namingActionFor($request->user()),
+            'name_version' => $village->name_changed_at?->timestamp ?? 0,
             'residents_count' => $village->residents_count,
             'stationed_characters_count' => $village->stationed_characters_count,
             'level' => $village->level,
@@ -54,16 +59,67 @@ class VillageMembershipController extends Controller
 
             // 確認画面を開いた後の変更も反映し、保存完了まで地形と村の対応を保つ。
             $village = Village::query()->with(['terrain' => fn ($query) => $query->sharedLock()])
-                ->sharedLock()->findOrFail($village->id);
+                ->lockForUpdate()->findOrFail($village->id);
             abort_unless($village->allowsInitialMembership(), 422, 'この村は入村できません');
 
-            $user->village()->associate($village);
-            // 初回の所属確定と同時に記録する。同じ村への再送は上で処理済み。
-            $user->village_joined_at = now();
+            $user->enterVillage($village, now());
             $user->save();
         });
 
         // 最新の所属と所有妖精をまとめて返し、画面側で次の手順を判定する。
         return $initialData($request);
+    }
+
+    public function name(Request $request, Village $village, InitialDataController $initialData): JsonResponse
+    {
+        $input = $request->validate([
+            'decision' => ['required', 'in:name,rename,skip'],
+            'version' => ['required_if:decision,rename', 'nullable', 'integer', 'min:0'],
+            'name' => ['exclude_if:decision,skip', 'required', 'string', 'max:32', 'regex:/\A[^\p{C}\p{Zl}\p{Zp}]+\z/u'],
+        ], [
+            'name.required' => '村の名前を入力してください。',
+            'name.max' => '村の名前は32文字以内で入力してください。',
+            'name.regex' => '村の名前には改行や制御文字を使用できません。',
+        ]);
+        $conflict = DB::transaction(function () use ($request, $village, $input): ?string {
+            $user = User::lockForUpdate()->findOrFail($request->user()->id);
+            if ($user->village_id !== $village->id) {
+                return '所属村が変わりました。現在の所属村を確認してください。';
+            }
+            $target = Village::lockForUpdate()->findOrFail($village->id);
+            if ($input['decision'] === 'skip') {
+                if (!$user->village_naming_pending) {
+                    return '初入村の案内は終了しました。';
+                }
+                $user->village_naming_pending = false;
+                $user->save();
+            } else {
+                $previousName = $target->name;
+                if (($input['decision'] === 'name' && $previousName !== null)
+                    || ($input['decision'] === 'rename' && (int) $input['version'] !== ($target->name_changed_at?->timestamp ?? 0))) {
+                    return '村名はすでに「'.$previousName.'」に決まりました。';
+                }
+                abort_unless($target->namingActionFor($user) === $input['decision'], 403, $previousName === null
+                    ? '最初の村人が命名を選択中です。' : '改名には在籍30日と前回の命名・改名から30日の経過が必要です。');
+                abort_if($input['name'] === $previousName, 422, '現在と異なる村名を入力してください。');
+                $target->name = $input['name'];
+                $target->name_changed_at = now();
+                $target->save();
+                if ($previousName === null) {
+                    // 退会した初入村者が後日アカウントを復元しても、命名の案内を再開しない。
+                    User::withTrashed()->where('village_id', $target->id)->where('village_naming_pending', true)
+                        ->update(['village_naming_pending' => false]);
+                }
+                Notification::recordVillageName($target, $user, $previousName);
+            }
+            event(new ExperienceUpdated('progress.village.'.$target->id));
+            return null;
+        }, 3);
+
+        $initial = $initialData($request);
+        return $conflict === null ? $initial : response()->json([
+            'message' => $conflict,
+            'initial_data' => $initial->getData(true),
+        ], 409)->header('Cache-Control', 'private, no-store');
     }
 }

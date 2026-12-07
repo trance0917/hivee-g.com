@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
 export type Notice = {
+    kind?: 'return' | 'follow' | 'village_level' | null;
     id: number; message: string; notified_at: string; read_at: string | null;
     target: { kind: 'user' | 'result'; id: number } | null;
 };

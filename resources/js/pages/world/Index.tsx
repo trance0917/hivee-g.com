@@ -4,6 +4,9 @@ import { useSceneBgm } from '@/audio/useSceneBgm';
 import CharacterCreationModal from '@/pages/world/components/panels/CharacterCreationModal';
 import { useCharacters, usePendingCharacter, useUser } from '@/stores/useInitialDataStore';
 import VillageSelectionPanel from './components/panels/VillageSelectionPanel';
+import VillageNamingDialog from './components/panels/VillageNamingDialog';
+import SocialDialog from './components/social/SocialDialog';
+import {useWorldUIStore} from './stores/useWorldUIStore';
 import WorldMap from '@/pages/world/components/WorldMap';
 import WorldMapGuide from './components/guides/WorldMapGuide';
 import ExpeditionModal from './components/expeditions/ExpeditionModal';
@@ -14,6 +17,7 @@ import CharacterTravelModal from './components/panels/CharacterTravelModal';
 import type { VillageMenuAnchor } from './map/villageMenuLayout';
 
 import WorldSocialProvider from './components/social/WorldSocialProvider';
+import WorldSettings from './components/settings/WorldSettings';
 import TopPanel from '@/pages/world/components/panels/TopPanel';
 import InventoryModal from './components/inventory/InventoryModal';
 import FairyDetailsModal from './components/inventory/FairyDetailsModal';
@@ -29,12 +33,16 @@ export default function Index() {
     useSceneBgm('bgm-2');
     const navigate = useNavigate();
     const user = useUser();
+    const nameNotice = useWorldUIStore(state => state.villageNameNotice);
+    const clearNameNotice = () => useWorldUIStore.getState().setVillageNameNotice(null);
+    useEffect(() => () => useWorldUIStore.getState().setVillageNameNotice(null), [user?.id]);
     const [params, setParams] = useSearchParams();
     const pendingFairy = usePendingCharacter();
     const characters = useCharacters();
     const shopOpen = !!user && !!user.village_id && characters.length > 0 && !pendingFairy && (params.get('shop') === '1' || params.has('shop_order'));
     const [inventoryOpen, setInventoryOpen] = useState(false);
     const [fairiesOpen, setFairiesOpen] = useState(false);
+    const [settingsOpen, setSettingsOpen] = useState(false);
     const canOpenInventory = !!user?.village_id && characters.length > 0 && !pendingFairy;
     function toggleShop(open: boolean) {
         setParams(old => {
@@ -73,7 +81,7 @@ export default function Index() {
 
     return (
         <WorldMapProvider>
-            <WorldSocialProvider key={user?.id ?? 'guest'} userId={canOpenInventory ? user?.id : undefined}
+            <WorldSocialProvider key={user?.id ?? 'guest'} userId={user?.village_id ? user.id : undefined}
                 onResult={id => openExpedition({kind: 'board', tab: 'results', resultId: id})}>
             <div className="world-screen relative h-screen w-screen overflow-hidden">
                 <WorldMap trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={target=>openExpedition({kind:'board',target})} cellSelectionLocked={!!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onVillageMenu={setMenuAnchor} />
@@ -86,8 +94,15 @@ export default function Index() {
                     <WorldMapGuide />
                 </div>
                 {/* /worldでは初回入村を優先し、続いて最初の妖精または購入済みの枠を設定する。 */}
-                {needsVillage ? (
+                {nameNotice && nameNotice.owner === user?.id ? (
+                    <SocialDialog title="村名のお知らせ" close={clearNameNotice}>
+                        <p>{nameNotice.message}</p>
+                        <div className="mt-4 text-right"><button type="button" className="world-primary-button" onClick={clearNameNotice}>確認しました</button></div>
+                    </SocialDialog>
+                ) : needsVillage ? (
                     <VillageSelectionPanel hex={candidateHex} onCancel={() => setCandidateHex(null)} />
+                ) : user?.village_naming_pending && user.village?.hex_id ? (
+                    <VillageNamingDialog key={user.village.hex_id} hex={user.village.hex_id} />
                 ) : (
                     <CharacterCreationModal />
                 )}
@@ -103,6 +118,7 @@ export default function Index() {
     `}>
                         <div className="pointer-events-auto rounded-lg border border-[#cba765] bg-gradient-to-b from-[#66563d] to-[#352b21] p-1 text-[#fff2ce] shadow-md">
                             <TopPanel profileId={canOpenInventory ? user?.id : undefined} unreadCount={expeditions.unreadCount} onJournalClick={canOpenInventory ? () => openExpedition({kind:'board'}) : undefined}
+                                onSettingsClick={canOpenInventory ? () => setSettingsOpen(true) : undefined}
                                 onFairiesClick={canOpenInventory ? () => setFairiesOpen(true) : undefined}
                                 onInventoryClick={canOpenInventory ? () => setInventoryOpen(true) : undefined} onLeaveClick={onLeaveClick('/')} onShopClick={user ? () => toggleShop(true) : undefined} />
                         </div>
@@ -112,6 +128,7 @@ export default function Index() {
                     {!needsVillage && <BottomPanel onHarvest={(hex,fairy)=>openExpedition({kind:'form',hex,fairy})} onTrip={id=>openExpedition({kind:'trip',id})} trips={expeditions.trips}/>}
                 </div>
                 {canOpenInventory && inventoryOpen && <InventoryModal key={user.id} userId={user.id} onClose={() => setInventoryOpen(false)} />}
+                {canOpenInventory && settingsOpen && <WorldSettings key={user.id} close={() => setSettingsOpen(false)}/>}
                 {canOpenInventory && fairiesOpen && <FairyDetailsModal key={user.id} fairies={characters} trips={expeditions.trips} onClose={() => setFairiesOpen(false)} />}
                 {expedition && canOpenInventory && <ExpeditionModal key={user.id} screen={expedition} open={openExpedition} close={()=>openExpedition(null)} {...expeditions}/>}
                 {shopOpen && <ShopModal key={user.id} userId={user.id} onClose={() => toggleShop(false)}/>}

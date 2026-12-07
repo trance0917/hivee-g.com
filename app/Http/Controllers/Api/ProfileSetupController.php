@@ -32,26 +32,38 @@ final class ProfileSetupController extends Controller
 
     public function store(Request $request, InitialDataController $initialData): JsonResponse
     {
+        return $this->saveProfile($request, $initialData, true);
+    }
+
+    public function update(Request $request, InitialDataController $initialData): JsonResponse
+    {
+        return $this->saveProfile($request, $initialData, false);
+    }
+
+    private function saveProfile(Request $request, InitialDataController $initialData, bool $initialOnly): JsonResponse
+    {
+        $presence = $initialOnly ? [] : ['sometimes'];
         $data = $request->validate([
-            'name' => DisplayName::rules(),
-            'text_id' => self::TEXT_ID_RULES,
+            'name' => [...$presence, ...DisplayName::rules()],
+            'text_id' => [...$presence, ...self::TEXT_ID_RULES],
         ], DisplayName::messages() + self::TEXT_ID_MESSAGES);
-        $textId = strtolower($data['text_id']);
+        abort_if($data === [], 422, '変更する項目を指定してください。');
+        $textId = isset($data['text_id']) ? strtolower($data['text_id']) : null;
 
         try {
-            DB::transaction(function () use ($request, $data, $textId): void {
+            DB::transaction(function () use ($request, $data, $textId, $initialOnly): void {
                 $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
                 // 再送や別タブからの保存では、先に確定した名前と公開IDを保持する。
-                if (! $user->requiresProfileSetup()) {
+                if ($initialOnly && ! $user->requiresProfileSetup()) {
                     return;
                 }
 
-                if ($this->textIdExists($textId)) {
+                if ($textId !== null && $this->textIdExists($textId, $user->id)) {
                     throw ValidationException::withMessages(['text_id' => self::TEXT_ID_TAKEN]);
                 }
 
-                $user->name = $data['name'];
-                $user->text_id = $textId;
+                $user->name = $data['name'] ?? $user->name;
+                $user->text_id = $textId ?? $user->text_id;
                 $user->save();
             });
         } catch (UniqueConstraintViolationException) {
@@ -62,9 +74,10 @@ final class ProfileSetupController extends Controller
         return $initialData($request);
     }
 
-    private function textIdExists(string $textId): bool
+    private function textIdExists(string $textId, ?int $except = null): bool
     {
         // ソフトデリート済みのIDもDBのユニーク制約に含まれる。
-        return User::withTrashed()->matchingTextId($textId)->exists();
+        return User::withTrashed()->matchingTextId($textId)
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except))->exists();
     }
 }

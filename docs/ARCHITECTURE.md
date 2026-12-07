@@ -75,6 +75,14 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 - 表示名は妖精と共通の `DisplayName` で検証する。公開IDは半角英数字・ハイフン・アンダースコアで3〜16文字。入力中は `GET /api/profile/setup/text-id` で空き状況を確認し、保存時は `POST /api/profile/setup` が小文字にそろえて検証する。保存先の既存ユニーク制約で同時登録の重複も防ぐ。
 - 未完了の間は初期データの `user.profile_setup_required` が真になり、ゲーム画面はプロフィール設定に誘導する。入村・妖精作成・チャット送信APIでも完了を確認する。保存成功時は初期データ形式の応答をストアに反映して村選択へ進む。
 
+#### ワールドの個人設定と通知
+
+トップパネル右端の歯車から開く。ユーザー名と公開IDは `PUT /api/world/settings/profile`、所有妖精の名前は `PUT /api/world/settings/fairies` で更新する。妖精の一括変更は、対象がすべて本人の妖精であることを確認してから一度のトランザクションで保存する。
+
+プッシュとメールの配信設定は `users.notification_preferences` に保存し、`/api/world/settings/notifications` のGETで取得、PATCHで変更する。ブラウザごとの許可とテスト送信も歯車の通知設定にある。ベルはゲーム内のお知らせを確認する入口。端末通知は、同じブラウザで本人のワールドが手前にあるかを確認してから表示する。[通知の種類と表示先](VILLAGE_PROGRESSION.md#ブラウザ通知)
+
+個人チャットの受信者が該当行を画面に表示すると、`PUT /api/chat/messages/read` が `chat_messages.recipient_read_at` を記録してメールの送信予定を取り消す。毎分の `world:send-notification-emails` は送信直前にも受信設定を確認し、30分未読の個人チャットと配信対象のお知らせを共通のHTMLメールで届ける。[メールの配信条件](VILLAGE_PROGRESSION.md#ワールド設定とメール通知)
+
 #### 精霊樹と妖精の経験値
 
 - 下部パネルは精霊樹のゲージを妖精より先に表示する。見出しの `user.village.display_name` は村選択画面と同じモデルのアクセサを使い、村名が未設定なら地形名を返す。
@@ -93,6 +101,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 |---|---|
 | ゲスト | 地図。入村と妖精作成の案内は表示しない |
 | ログイン済み・所属村なし | 妖精の所有数にかかわらず、村選択の案内 → マス選択 → 入村確認 |
+| 所属村あり・命名待ち | 村の命名を先に表示する。決定または「今は決めない」の確定後に通常の手順へ進む |
 | 所属村あり・妖精0体 | 最初の妖精を選択し、名前を入力するモーダル |
 | 所属村あり・購入済みの選択待ち枠あり | 追加した妖精の選択を再開。初期データの `pending_character` が対象のIDと枠番号を示す |
 | 所属村あり・妖精1体以上・選択待ちなし | 所属村を中心に通常のワールドを表示 |
@@ -101,6 +110,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 |---|---|
 | `GET /api/villages/{hex_id}` | [VillageMembershipController](../app/Http/Controllers/Api/VillageMembershipController.php) が候補の名前・所属する村人数・村のレベルなどを返す。`villages.name` がNULLなら `Village::terrain()`（`villages.terrain_code → terrains.code`）を経由して `terrains.name` を使う。未登録セルは404 |
 | `POST /api/villages/{hex_id}/join` | 認証ユーザーの行をロックし、所属村IDと初回入村日時（`users.village_joined_at`）を同時に保存する。同じ村への再送は日時を保持して成功扱い。別の村に所属済みなら409。導入前の入村日時はNULL |
+| `PUT /api/villages/{hex_id}/name` | 初入村者が見送ると村詳細から全住民が命名できる。改名時は確認時の更新日時と照合する。本人と村をロックし、所属・30日の条件を再検証して、変更と全住民の通知を同時に保存する |
 | `POST /api/characters` | [CreateCharacterController](../app/Http/Controllers/Api/CreateCharacterController.php) が名前と系統を検証し、ユーザー行をロックする。IDを省略すると入村済みユーザーの最初の妖精を作成する。`character_id` がある場合は本人の購入済みの枠を確定する。どちらも再送で妖精は増えない |
 
 両方のPOSTは保存後に [InitialDataController](../app/Http/Controllers/Api/InitialDataController.php) を呼ぶ。フロントが応答を `setInitialData` に渡すと、同じ `/world` 上で所属村・所有数の条件が再評価されて次の画面に切り替わる。

@@ -40,7 +40,7 @@ CREATE TABLE `character_exp_awards` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `character_exp_awards_character_id_source_source_id_unique` (`character_id`,`source`,`source_id`),
   CONSTRAINT `character_exp_awards_character_id_foreign` FOREIGN KEY (`character_id`) REFERENCES `characters` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=38 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=41 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `character_harvests` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -67,7 +67,7 @@ CREATE TABLE `character_items` (
   KEY `character_items_item_id_foreign` (`item_id`),
   CONSTRAINT `character_items_character_id_foreign` FOREIGN KEY (`character_id`) REFERENCES `characters` (`id`) ON DELETE CASCADE,
   CONSTRAINT `character_items_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=63 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='妖精のカバンの品目別所持数。重量は個数×単体重量で集計。';
+) ENGINE=InnoDB AUTO_INCREMENT=73 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='妖精のカバンの品目別所持数。重量は個数×単体重量で集計。';
 
 CREATE TABLE `characters` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT 'キャラクター内部ID（DB内の関連付け用）',
@@ -129,6 +129,8 @@ CREATE TABLE `chat_messages` (
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '送信受付日時（履歴表示・並び替えに利用）',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT 'メッセージ最終更新日時',
   `deleted_at` timestamp NULL DEFAULT NULL COMMENT '管理削除日時。NULLは通常表示',
+  `recipient_read_at` timestamp NULL DEFAULT NULL COMMENT '個人チャットを受信者が初めて表示した日時',
+  `mail_due_at` timestamp NULL DEFAULT NULL COMMENT '未読メール配信予定日時。対象外・処理済みはNULL',
   PRIMARY KEY (`id`),
   KEY `cm_scope_latest_idx` (`type`,`target_id`,`id`),
   KEY `cm_h3_latest_idx` (`type`,`origin_h3`,`id`),
@@ -136,9 +138,10 @@ CREATE TABLE `chat_messages` (
   KEY `cm_dm_outbox_idx` (`type`,`user_id`,`id`),
   KEY `chat_messages_user_id_foreign` (`user_id`),
   KEY `chat_messages_recipient_user_id_foreign` (`recipient_user_id`),
+  KEY `chat_messages_mail_due_at_index` (`mail_due_at`),
   CONSTRAINT `chat_messages_recipient_user_id_foreign` FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `chat_messages_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=80 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー主体のチャット履歴。種別によって範囲やDM宛先を持つ。';
+) ENGINE=InnoDB AUTO_INCREMENT=89 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー主体のチャット履歴。種別によって範囲やDM宛先を持つ。';
 
 CREATE TABLE `consumable_effects` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -407,7 +410,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '適用済みのマイグレーション名。拡張子は含まない。',
   `batch` int(11) NOT NULL COMMENT '同じ実行回に適用されたマイグレーションのバッチ番号。',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=91 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
+) ENGINE=InnoDB AUTO_INCREMENT=94 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -420,12 +423,14 @@ CREATE TABLE `notifications` (
   `notified_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '通知日時',
   `created_at` timestamp NULL DEFAULT NULL COMMENT 'レコード作成日時。',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT 'レコード更新日時。',
+  `mail_due_at` timestamp NULL DEFAULT NULL COMMENT 'お知らせメール配信予定日時。対象外・処理済みはNULL',
   PRIMARY KEY (`id`),
   KEY `notifications_related_type_related_id_index` (`related_type`,`related_id`),
   KEY `notifications_user_id_read_at_notified_at_index` (`user_id`,`read_at`,`notified_at`),
   KEY `notifications_notification_type_index` (`notification_type`),
+  KEY `notifications_mail_due_at_index` (`mail_due_at`),
   CONSTRAINT `notifications_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=60 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー宛てのゲーム内通知と既読状態。';
+) ENGINE=InnoDB AUTO_INCREMENT=63 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー宛てのゲーム内通知と既読状態。';
 
 CREATE TABLE `password_reset_tokens` (
   `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'パスワード再設定を要求したアカウントのメールアドレス。',
@@ -530,7 +535,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=6109275 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
+) ENGINE=InnoDB AUTO_INCREMENT=6894503 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'タグが付く監視記録のUUID（telescope_entries.uuid）。',
@@ -624,7 +629,7 @@ CREATE TABLE `user_items` (
   KEY `user_items_item_id_foreign` (`item_id`),
   CONSTRAINT `user_items_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
   CONSTRAINT `user_items_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=31 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー倉庫の品目別所持数。装備中の品を除く。';
+) ENGINE=InnoDB AUTO_INCREMENT=48 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー倉庫の品目別所持数。装備中の品を除く。';
 
 CREATE TABLE `user_social_accounts` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT 'SNS連携レコードの内部ID。',
@@ -658,6 +663,8 @@ CREATE TABLE `users` (
   `deleted_at` timestamp NULL DEFAULT NULL COMMENT '削除日時',
   `village_transfer_available_at` timestamp NULL DEFAULT NULL COMMENT '次回の村移籍が可能な日時。初回入村・制限解除後はNULL',
   `village_transfer_token` char(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '直近の村移籍操作番号。再送と古い確認画面を判別',
+  `village_naming_pending` tinyint(1) NOT NULL DEFAULT '0' COMMENT '現在の所属村で初入村時の命名を選択中',
+  `notification_preferences` json DEFAULT NULL COMMENT '端末共通のプッシュ通知とメールの配信設定',
   PRIMARY KEY (`id`),
   UNIQUE KEY `users_text_id_unique` (`text_id`),
   UNIQUE KEY `users_api_token_unique` (`api_token`),
@@ -733,6 +740,8 @@ CREATE TABLE `villages` (
   `prefecture_id` smallint(5) unsigned DEFAULT NULL COMMENT 'セルの地域分類に使う都道府県ID（prefectures.id）。',
   `created_at` timestamp NULL DEFAULT NULL COMMENT '村の登録日時。',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT '村の更新日時。',
+  `has_had_residents` tinyint(1) NOT NULL DEFAULT '0' COMMENT '過去に住民が所属した村。無人になっても保持',
+  `name_changed_at` timestamp NULL DEFAULT NULL COMMENT '最後の命名・改名日時。村全体の30日待機の起点',
   PRIMARY KEY (`id`),
   UNIQUE KEY `villages_hex_id_unique` (`hex_id`),
   KEY `villages_terrain_code_foreign` (`terrain_code`),

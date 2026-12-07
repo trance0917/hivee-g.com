@@ -2,6 +2,9 @@ import { useContext, useEffect, useRef, useReducer, useState, type FormEvent } f
 import { PanelLoadingScope } from '@/stores/useApiLoading';
 import axios from 'axios';
 import {LIVE_NOTICE, PROFILE_MESSAGE, useWorldSocial, type Notice} from '../social/worldSocial';
+import {directNotice, OPEN_DIRECT_CHAT} from '../social/browserNotices';
+import {deliverAccountNotice} from '../settings/notificationPreferences';
+import {useReadDirectMessages} from './useReadDirectMessages';
 import ChatRecipientLookup from './ChatRecipientLookup';
 import { H3_RESOLUTION } from '@/pages/world/map/config';
 import { getShoutOrigin } from './shoutLocation';
@@ -111,6 +114,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const logRef = useRef<HTMLDivElement>(null);
+    useReadDirectMessages(logRef, !!user && isVisible && visibleKinds.includes('direct'));
     const inputRef = useRef<HTMLInputElement>(null);
     const nextSystemId = useRef(0);
 
@@ -127,9 +131,12 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
             const message = (event as CustomEvent<ChatMessage>).detail;
             if (message.user_id === user?.id) setTimeline(previous => appendMessages(previous, [message]));
         };
+        const showDirect = () => setVisibleKinds(['direct']);
+        window.addEventListener(OPEN_DIRECT_CHAT, showDirect);
         window.addEventListener(LIVE_NOTICE, noticeReceived);
         window.addEventListener(PROFILE_MESSAGE, messageSent);
         return () => {
+            window.removeEventListener(OPEN_DIRECT_CHAT, showDirect);
             window.removeEventListener(LIVE_NOTICE, noticeReceived);
             window.removeEventListener(PROFILE_MESSAGE, messageSent);
         };
@@ -162,7 +169,10 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         // DM・所属村・叫びを同じ個人チャンネルで受信。配信先の住民判定はサーバーで行う。
         if (user) {
             userChannel = `chat.user.${user.id}`;
-            echo.private(userChannel).listen('.chat-message', receive);
+            echo.private(userChannel).listen('.chat-message', (message: ChatMessage) => {
+                receive(message);
+                if (active) void deliverAccountNotice(user.id, directNotice(user.id, message), controller.signal);
+            });
         }
 
         const initialize = async () => {
@@ -354,7 +364,8 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                     // 公開ID不明の旧履歴と、自分自身への返信は操作不可（サーバーも自己DMを拒否）。
                     const canReply = !!user && !isSending && !!replyTextId && replyUserId !== null && replyUserId !== user.id;
                     return (
-                        <p key={message.id} className={`break-words ${CHAT_TYPES[kind].color}`}>
+                        <p key={message.id} data-incoming-dm={kind === 'direct' && message.recipient_user_id === user?.id ? message.id : undefined}
+                            className={`break-words ${CHAT_TYPES[kind].color}`}>
                             {kind === 'nearby' && <span>［叫ぶ・{message.type === 7 ? 3 : 6}マス］</span>}
                             {canReply ? (
                                 <button

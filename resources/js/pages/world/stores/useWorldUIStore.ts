@@ -5,12 +5,16 @@ type WorldWindow = 'hexInfo';
 
 type WorldUIState = {
     windows: Record<WorldWindow, boolean>;
+    villageNameNotice: {owner: number; message: string} | null;
+    setVillageNameNotice: (notice: WorldUIState['villageNameNotice']) => void;
     openWindow: (name: WorldWindow) => void;
     closeWindow: (name: WorldWindow) => void;
 };
 
 export const useWorldUIStore = create<WorldUIState>((set) => ({
     windows: { hexInfo: false },
+    villageNameNotice: null,
+    setVillageNameNotice: villageNameNotice => set({villageNameNotice}),
     openWindow: (name) => set((state) => ({
         windows: { ...state.windows, [name]: true },
     })),

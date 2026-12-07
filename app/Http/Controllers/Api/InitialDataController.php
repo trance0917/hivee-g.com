@@ -14,10 +14,10 @@ class InitialDataController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         // 発言・所属村の主体はユーザー。操作中の単一妖精という概念はなくす。
-        $user = User::select(['id', 'text_id', 'village_id', 'name', 'avatar'])
+        $user = User::select(['id', 'text_id', 'village_id', 'village_naming_pending', 'name', 'avatar'])
             // 地図の初期位置にはユーザーの所属村の座標を使う。入村直後にも同じ形式で返す。
             // 強調するセルは座標から推測せず、所属村のH3 IDで特定する。
-            ->with(['village:id,hex_id,name,terrain_code,latitude,longitude,level,exp', 'village.terrain:code,name'])
+            ->with(['village:id,hex_id,name,name_changed_at,terrain_code,latitude,longitude,level,exp', 'village.terrain:code,name'])
             ->selectAccessor(['avatar_url'])
             ->find($request->user()?->id)
             ?->makeHidden(['avatar'])

@@ -65,20 +65,48 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'api_token',
+        'notification_preferences',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
+    public const NOTICE_DEFAULTS = [
+        'push_enabled' => true,
+        'push_direct' => true,
+        'push_return' => true,
+        'push_follow' => false,
+        'push_village_level' => false,
+        'email_enabled' => false,
+        'email_notices' => false,
+        'email_direct' => false,
+        'email_follow' => false,
+        'email_village_level' => false,
+    ];
+
+    public function noticePreferences(): array
+    {
+        return array_replace(self::NOTICE_DEFAULTS, $this->notification_preferences ?? []);
+    }
+
+    public function canReceiveWorldMail(): bool
+    {
+        return $this->email_verified_at !== null && filter_var($this->email, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    public function acceptsWorldMail(string $key): bool
+    {
+        $prefs = $this->noticePreferences();
+
+        return $prefs['email_enabled'] && $prefs[$key] && $this->canReceiveWorldMail();
+    }
+
     protected function casts(): array
     {
         return [
             'village_id' => 'integer',
+            'village_naming_pending' => 'boolean',
             'village_joined_at' => 'datetime',
             'village_transfer_available_at' => 'datetime',
             'email_verified_at' => 'datetime',
+            'notification_preferences' => 'array',
             'password' => 'hashed',
         ];
     }
@@ -95,6 +123,18 @@ class User extends Authenticatable
             } while (self::withTrashed()->matchingTextId($text_id)->exists());
             $user->text_id = $text_id;
         });
+    }
+
+    /** 呼び出し側が本人と入村先の行を排他ロックし、所属変更と一緒に保存する。 */
+    public function enterVillage(Village $village, Carbon $at): void
+    {
+        $this->village_naming_pending = !$village->has_had_residents && $village->name === null;
+        if (!$village->has_had_residents) {
+            $village->has_had_residents = true;
+            $village->save();
+        }
+        $this->village()->associate($village);
+        $this->village_joined_at = $at;
     }
 
     public function requiresProfileSetup(): bool

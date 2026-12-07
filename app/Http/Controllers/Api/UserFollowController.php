@@ -42,7 +42,7 @@ final class UserFollowController
             $follow = UserFollow::withTrashed()->where($pair)->lockForUpdate()->first();
             if ($enable && ! $follow) {
                 UserFollow::create($pair);
-                Notification::recordFollow($user->id, $sender);
+                Notification::recordFollow($user, $sender);
             } elseif ($enable && $follow->trashed()) {
                 $follow->restore();
             } elseif (! $enable && $follow && ! $follow->trashed()) {

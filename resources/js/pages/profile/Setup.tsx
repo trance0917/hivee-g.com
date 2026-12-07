@@ -2,15 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import { displayNameError } from '@/validation/displayName';
+import { toHalfWidthId } from '@/validation/publicId';
 
 const TEXT_ID_PATTERN = /^[A-Za-z0-9_-]{3,16}$/;
 const TAKEN_MESSAGE = 'この公開IDはすでに使われています。';
 const fieldClass = 'mt-1 w-full rounded-lg border border-amber-200 bg-white/90 px-3 py-2 text-stone-900 focus-visible:outline-2 focus-visible:outline-amber-700';
 type FieldErrors = { name?: string[]; text_id?: string[] };
-
-function toHalfWidthId(value: string): string {
-    return value.replace(/[Ａ-Ｚａ-ｚ０-９－＿]/g, (character) => String.fromCharCode(character.charCodeAt(0) - 0xfee0));
-}
 
 export default function ProfileSetup() {
     const [name, setName] = useState('');

@@ -12,10 +12,11 @@ type TopPanelProps = {
     unreadCount: number;
     profileId?: number;
     onShopClick?: () => void;
+    onSettingsClick?: () => void;
 };
 
 /** 左上：マップ操作＋各ウィンドウの表示切替。 */
-export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, onFairiesClick, onJournalClick, unreadCount, profileId }: TopPanelProps) {
+export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, onFairiesClick, onJournalClick, unreadCount, profileId, onSettingsClick }: TopPanelProps) {
     const {openProfile, openInbox, unread} = useWorldSocial();
 
     return (
@@ -59,6 +60,12 @@ export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, 
                     <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
                         <path d="M3 10 5 4h14l2 6v2a3 3 0 0 1-4.5 2.5 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 3 12zM5 15v6h14v-6M9 4l-1 6m7-6 1 6"/>
                     </svg><span className="max-[420px]:hidden">ショップ</span></button></li>}
+                {onSettingsClick && <li><button type="button" sound-effect="click-1" onClick={onSettingsClick}
+                    aria-label="設定" title="設定" className="flex size-8 items-center justify-center rounded hover:bg-white/10">
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+                        <path d="m9.5 4 .7-2h3.6l.7 2 1.8 1 2.2-.4 1.9 3.1-1.4 1.7v2.2l1.4 1.8-1.9 3.1-2.2-.4-1.8 1-.7 2h-3.6l-.7-2-1.8-1-2.2.4-1.9-3.1L5 11.6V9.4L3.6 7.7l1.9-3.1 2.2.4z" transform="translate(0 1.5)"/>
+                        <circle cx="12" cy="12" r="3.2"/>
+                    </svg></button></li>}
             </ul>
         </>
     );

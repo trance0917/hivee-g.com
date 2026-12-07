@@ -24,6 +24,73 @@ class ChatDisplayNameTest extends TestCase
         Event::fake([ChatMessageEvent::class]);
     }
 
+    private function prepareNotificationMail(): void
+    {
+        $this->freezeSecond();
+        \Illuminate\Support\Facades\Mail::fake();
+        DB::statement('ALTER TABLE users ADD COLUMN email TEXT');
+        DB::statement('ALTER TABLE users ADD COLUMN email_verified_at TEXT');
+        (require database_path('migrations/2026_10_13_233548_create_notifications_table.php'))->up();
+        (require database_path('migrations/2026_12_07_040000_add_world_notification_settings.php'))->up();
+    }
+
+    public function test_notice_mail_respects_each_category_and_escapes_announcement_text(): void
+    {
+        $this->prepareNotificationMail();
+        Event::fake([\App\Events\WorldNotificationCreated::class]);
+        $user = User::create(['name' => '読者', 'email' => 'reader@example.test']);
+        $user->forceFill(['email_verified_at' => now(), 'notification_preferences' => [
+            'email_enabled' => true, 'email_notices' => true, 'email_follow' => false,
+        ]])->save();
+        $follower = User::create(['name' => '新しい村人']);
+        \App\Models\Notification::recordAnnouncement($user, '運営から <b>お知らせ</b>');
+        \App\Models\Notification::recordFollow($user, $follower);
+        $this->artisan('world:send-notification-emails')->assertSuccessful();
+        \Illuminate\Support\Facades\Mail::assertSentCount(1);
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mails\WorldNotificationMail::class, function ($mail) {
+            $mail->assertSeeInHtml('&lt;b&gt;お知らせ&lt;/b&gt;', false);
+            return $mail->hasTo('reader@example.test');
+        });
+        $this->actingAs($user)->patchJson('/api/world/settings/notifications', ['email_follow' => true, 'email_notices' => false])->assertOk();
+        \App\Models\Notification::recordFollow($user->fresh(), $follower);
+        \App\Models\Notification::recordAnnouncement($user->fresh(), '次のお知らせ');
+        $this->artisan('world:send-notification-emails')->assertSuccessful();
+        \Illuminate\Support\Facades\Mail::assertSentCount(2);
+    }
+
+    public function test_unread_mail_waits_thirty_minutes_and_only_the_recipient_can_cancel_it_by_reading(): void
+    {
+        $this->prepareNotificationMail();
+        $sender = User::create(['name' => '送信者']);
+        $recipient = User::create(['name' => '受信者', 'email' => 'recipient@example.test']);
+        $settings = '/api/world/settings/notifications';
+        $this->actingAs($recipient)->patchJson($settings, ['email_enabled' => true])->assertUnprocessable();
+        $recipient->forceFill(['email_verified_at' => now()])->save();
+        $this->patchJson($settings, ['email_enabled' => true, 'email_direct' => true])->assertOk();
+        $this->patchJson($settings, ['push_enabled' => false])->assertOk()->assertJsonPath('preferences.email_direct', true);
+        $send = fn () => $this->actingAs($sender)->postJson('/api/chat/send', [
+            'type' => 'direct', 'message' => '個人チャットの本文', 'recipient_text_id' => $recipient->text_id, 'recipient_user_id' => $recipient->id,
+        ])->assertCreated()->json('message.id');
+        $unread = $send();
+        $seen = $send();
+        $this->putJson('/api/chat/messages/read', ['ids' => [$unread]])->assertOk();
+        $this->actingAs($recipient)->putJson('/api/chat/messages/read', ['ids' => [$seen]])->assertOk();
+        $this->travel(29)->minutes();
+        $this->artisan('world:send-notification-emails')->assertSuccessful();
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+        $this->travel(1)->minutes();
+        $this->artisan('world:send-notification-emails')->assertSuccessful();
+        $this->artisan('world:send-notification-emails')->assertSuccessful();
+        \Illuminate\Support\Facades\Mail::assertSentCount(1);
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mails\WorldNotificationMail::class,
+            fn ($mail) => $mail->hasTo('recipient@example.test') && ! str_contains($mail->body, '個人チャットの本文'));
+        $send();
+        $this->actingAs($recipient)->patchJson($settings, ['email_enabled' => false])->assertOk();
+        $this->travel(31)->minutes();
+        $this->artisan('world:send-notification-emails')->assertSuccessful();
+        \Illuminate\Support\Facades\Mail::assertSentCount(1);
+    }
+
     public function test_dm_uses_public_id_and_returns_names_in_history_response_and_broadcast(): void
     {
         $sender = User::create(['name' => 'こはる']);

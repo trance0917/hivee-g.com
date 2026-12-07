@@ -13,7 +13,8 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string $hex_id
- * @property string $name
+ * @property string|null $name
+ * @property Carbon|null $name_changed_at
  * @property string $terrain_code
  * @property int $level
  * @property int $exp
@@ -62,6 +63,7 @@ class Village extends Model
             'latitude' => 'float',
             'level' => 'integer',
             'exp' => 'integer',
+            'name_changed_at' => 'datetime',
             'longitude' => 'float',
         ];
     }
@@ -76,6 +78,28 @@ class Village extends Model
     public function residents(): HasMany
     {
         return $this->hasMany(User::class, 'village_id');
+    }
+
+    public function namingActionFor(User $user): ?string
+    {
+        if ($user->village_id !== $this->id) {
+            return null;
+        }
+        if ($this->name === null) {
+            if (!$user->village_naming_pending && $this->residents()->where('village_naming_pending', true)->exists()) {
+                return null;
+            }
+
+            return 'name';
+        }
+
+        $threshold = now()->subDays(30);
+        if (!$user->village_joined_at || $user->village_joined_at->gt($threshold)
+            || $this->name_changed_at?->gt($threshold)) {
+            return null;
+        }
+
+        return 'rename';
     }
 
     /** 妖精の滞在村から駐屯数を数える。 */

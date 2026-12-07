@@ -72,8 +72,45 @@ class Notification extends Model
 
     public const TYPE_FOLLOW = 200;
     public const TYPE_HARVEST_RETURN = 300;
+    public const TYPE_VILLAGE_NAME = 400;
+    public const TYPE_ANNOUNCEMENT = 500;
+    public const TYPE_VILLAGE_LEVEL = 600;
 
-    public static function recordFollow(int $recipient, User $sender): void
+    public static function recordAnnouncement(User $recipient, string $message): self
+    {
+        return self::publish($recipient, self::TYPE_ANNOUNCEMENT, null, $message);
+    }
+
+    public static function recordVillageLevel(Village $village): void
+    {
+        $message = ($village->display_name ?? '所属村').'の精霊樹がLv '.$village->level.'になりました。';
+        foreach ($village->residents()->sharedLock()->lazyById(250) as $resident) {
+            self::publish($resident, self::TYPE_VILLAGE_LEVEL, $village, $message);
+        }
+    }
+
+    public function mailPreferenceKey(): ?string
+    {
+        return match ($this->notification_type) {
+            self::TYPE_ANNOUNCEMENT => 'email_notices',
+            self::TYPE_FOLLOW => 'email_follow',
+            self::TYPE_VILLAGE_LEVEL => 'email_village_level',
+            default => null,
+        };
+    }
+
+    /** 決定時の村名と変更者名を保存し、その後の改名でも当時のお知らせを読めるようにする。 */
+    public static function recordVillageName(Village $village, User $editor, ?string $previousName): void
+    {
+        $message = $previousName === null
+            ? "{$editor->name}さんが村の名前を「{$village->name}」に決めました。"
+            : "{$editor->name}さんが村名を「{$previousName}」から「{$village->name}」に変更しました。";
+        foreach ($village->residents()->select('id')->sharedLock()->lazyById(250) as $resident) {
+            self::publish($resident->id, self::TYPE_VILLAGE_NAME, $village, $message);
+        }
+    }
+
+    public static function recordFollow(User $recipient, User $sender): void
     {
         self::publish($recipient, self::TYPE_FOLLOW, $sender, $sender->name);
     }
@@ -83,18 +120,31 @@ class Notification extends Model
         self::publish($member->user_id, self::TYPE_HARVEST_RETURN, $trip, $fairy->name, $member->settled_at);
     }
 
-    private static function publish(int $recipient, int $type, Model $subject, string $name, ?\DateTimeInterface $when = null): void
+    private static function publish(int|User $recipient, int $type, ?Model $subject, string $name, ?\DateTimeInterface $when = null): self
     {
-        $notice = self::create(['user_id' => $recipient, 'notification_type' => $type,
-            'related_type' => $subject->getMorphClass(), 'related_id' => $subject->getKey(),
+        $owner = $recipient instanceof User ? $recipient->id : $recipient;
+        $notice = new self(['user_id' => $owner, 'notification_type' => $type,
+            'related_type' => $subject?->getMorphClass(), 'related_id' => $subject?->getKey(),
             'value' => $name, 'notified_at' => $when ?? now()]);
-        event(new WorldNotificationCreated($recipient, $notice->worldPayload()));
+        $key = $notice->mailPreferenceKey();
+        if ($key && $recipient instanceof User && $recipient->acceptsWorldMail($key)) {
+            $notice->mail_due_at = now();
+        }
+        $notice->save();
+        event(new WorldNotificationCreated($owner, $notice->worldPayload()));
+        return $notice;
     }
 
     public function worldPayload(): array
     {
         return [
             'id' => $this->id, 'message' => $this->formatted_message,
+            'kind' => match ($this->notification_type) {
+                self::TYPE_FOLLOW => 'follow',
+                self::TYPE_VILLAGE_LEVEL => 'village_level',
+                self::TYPE_HARVEST_RETURN => 'return',
+                default => null,
+            },
             'notified_at' => $this->notified_at->toIso8601String(), 'read_at' => $this->read_at?->toIso8601String(),
             'target' => match ($this->notification_type) {
                 self::TYPE_FOLLOW => ['kind' => 'user', 'id' => $this->related_id],
@@ -123,6 +173,7 @@ class Notification extends Model
         }
 
         return match ($this->notification_type) {
+            self::TYPE_VILLAGE_NAME, self::TYPE_ANNOUNCEMENT, self::TYPE_VILLAGE_LEVEL => $this->value,
             self::TYPE_FOLLOW => $this->value.'さんにフォローされました。',
             self::TYPE_HARVEST_RETURN => $this->value.'が駐屯地に帰着しました。収穫結果を確認できます。',
             default => '新しい通知が届きました。',

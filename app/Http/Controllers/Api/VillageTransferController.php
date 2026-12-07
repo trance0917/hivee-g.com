@@ -42,7 +42,7 @@ class VillageTransferController extends Controller
                 409, '所属村が変わりました。村を選び直してください。');
             $hours = config('village.transfer_cooldown_hours');
             abort_if($hours !== (int) $input['cooldown_hours'], 409, '待機期間が変わりました。もう一度確認してください。');
-            $target = Village::with(['terrain' => fn ($q) => $q->sharedLock()])->sharedLock()->findOrFail($village->id);
+            $target = Village::with(['terrain' => fn ($q) => $q->sharedLock()])->lockForUpdate()->findOrFail($village->id);
             $at = now();
             $this->checkEligibility($owner, $target, $at);
 
@@ -51,8 +51,7 @@ class VillageTransferController extends Controller
                 app(\App\Services\ExpeditionClock::class)->settle();
             }
             CharacterArrivals::settleForOwner($owner, $at);
-            $owner->village_id = $target->id;
-            $owner->village_joined_at = $at;
+            $owner->enterVillage($target, $at);
             $owner->village_transfer_available_at = $hours ? $at->copy()->addHours($hours) : null;
             $owner->village_transfer_token = $input['reference'];
             $owner->save();
