@@ -8,6 +8,8 @@ use App\Models\Notification;
 use App\Events\ExperienceUpdated;
 use App\Models\Village;
 use App\Services\CharacterArrivals;
+use App\Services\HuntingMastery;
+use App\Services\HarvestCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +35,7 @@ class VillageMembershipController extends Controller
 
         // ワールドの村情報を開いたときだけ収穫枠を読む。初回入村の確認画面でもこのAPIを使う。
         if ($request->boolean('with_harvest_items')) {
-            $terrainItems = $village->terrain?->harvestItemPreviews() ?? collect();
+            $terrainItems = $village->terrain_code === null ? collect() : HarvestCollection::terrainSlots($request->user()->id, $village->terrain_code);
             $details['harvest_items'] = $terrainItems->concat($village->specialDropItemPreviews());
         }
 
@@ -42,6 +44,13 @@ class VillageMembershipController extends Controller
                 ->orderByRaw('CASE WHEN user_id = ? THEN 0 ELSE 1 END', [$request->user()->id])
                 ->orderByRaw('CASE WHEN stationed_at IS NULL THEN 1 ELSE 0 END')
                 ->orderBy('stationed_at')->orderBy('id')->limit(10)->get(['id', 'name', 'specialty']);
+        }
+
+        if ($request->boolean('with_hunting_mastery')) {
+            $viewer = $request->user();
+            $details['hunting_mastery'] = $viewer->village_id !== null && $viewer->village_id !== $village->id
+                ? HuntingMastery::forTarget($viewer->id, $viewer->village_id, $village->id)
+                : null;
         }
 
         return response()->json($details)->header('Cache-Control', 'private, no-store');

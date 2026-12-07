@@ -50,6 +50,7 @@ class Notification extends Model
 	protected $table = 'notifications';
 
 	protected $casts = [
+        'return_details' => 'array',
 		'user_id' => 'int',
 		'notification_type' => 'int',
 		'related_id' => 'int',
@@ -94,6 +95,7 @@ class Notification extends Model
         return match ($this->notification_type) {
             self::TYPE_ANNOUNCEMENT => 'email_notices',
             self::TYPE_FOLLOW => 'email_follow',
+            self::TYPE_HARVEST_RETURN => 'email_return',
             self::TYPE_VILLAGE_LEVEL => 'email_village_level',
             default => null,
         };
@@ -115,20 +117,29 @@ class Notification extends Model
         self::publish($recipient, self::TYPE_FOLLOW, $sender, $sender->name);
     }
 
-    public static function recordHarvestReturn(HarvestExpedition $trip, HarvestExpeditionMember $member, Character $fairy): void
+    public static function recordHarvestReturn(HarvestExpedition $trip, HarvestExpeditionMember $member, User $owner, Character $fairy, ?array $bag): void
     {
-        self::publish($member->user_id, self::TYPE_HARVEST_RETURN, $trip, $fairy->name, $member->settled_at);
+        $details = ['member_id' => $member->id];
+        if ($bag !== null && $bag['full']) {
+            $details['weight'] = $bag['weight'];
+            $details['capacity'] = $bag['capacity'];
+        }
+        self::publish($owner, self::TYPE_HARVEST_RETURN, $trip, $fairy->name, $member->settled_at, $details);
     }
 
-    private static function publish(int|User $recipient, int $type, ?Model $subject, string $name, ?\DateTimeInterface $when = null): self
+    private static function publish(int|User $recipient, int $type, ?Model $subject, string $name, ?\DateTimeInterface $when = null, ?array $returnDetails = null): self
     {
         $owner = $recipient instanceof User ? $recipient->id : $recipient;
         $notice = new self(['user_id' => $owner, 'notification_type' => $type,
             'related_type' => $subject?->getMorphClass(), 'related_id' => $subject?->getKey(),
             'value' => $name, 'notified_at' => $when ?? now()]);
+        if ($returnDetails !== null) {
+            $notice->return_details = $returnDetails;
+        }
         $key = $notice->mailPreferenceKey();
         if ($key && $recipient instanceof User && $recipient->acceptsWorldMail($key)) {
-            $notice->mail_due_at = now();
+            // 遅延して帰着を処理した場合も、プレイヤーに通知されてから10分待つ。
+            $notice->mail_due_at = $type === self::TYPE_HARVEST_RETURN ? now()->addMinutes(10) : now();
         }
         $notice->save();
         event(new WorldNotificationCreated($owner, $notice->worldPayload()));
@@ -154,6 +165,30 @@ class Notification extends Model
         ];
     }
 
+    /** 送信時点にベル・手帳のどちらかで確認済みなら帰着メールは送らない。 */
+    public function needsMail(): bool
+    {
+        if ($this->notification_type !== self::TYPE_HARVEST_RETURN) {
+            return true;
+        }
+        if ($this->read_at !== null || !isset($this->return_details['member_id'])) {
+            return false;
+        }
+        $member = HarvestExpeditionMember::whereKey($this->return_details['member_id'])
+            ->where('user_id', $this->user_id)->sharedLock()->first(['result_read_at']);
+        return $member !== null && $member->result_read_at === null;
+    }
+
+    private function harvestReturnMessage(): string
+    {
+        $message = $this->value.'が駐屯地に帰着しました。';
+        $details = $this->return_details;
+        if (isset($details['weight'], $details['capacity'])) {
+            return $message.'バッグがいっぱいです（'.number_format($details['weight']).' / '.number_format($details['capacity']).'）。次の収穫に出るには、所属村に戻して荷下ろししてください。';
+        }
+        return $message.'収穫結果を確認できます。';
+    }
+
     protected $appends = ['formatted_message'];
 
 	public function user()
@@ -175,7 +210,7 @@ class Notification extends Model
         return match ($this->notification_type) {
             self::TYPE_VILLAGE_NAME, self::TYPE_ANNOUNCEMENT, self::TYPE_VILLAGE_LEVEL => $this->value,
             self::TYPE_FOLLOW => $this->value.'さんにフォローされました。',
-            self::TYPE_HARVEST_RETURN => $this->value.'が駐屯地に帰着しました。収穫結果を確認できます。',
+            self::TYPE_HARVEST_RETURN => $this->harvestReturnMessage(),
             default => '新しい通知が届きました。',
         };
     }

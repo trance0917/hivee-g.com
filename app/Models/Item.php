@@ -13,7 +13,7 @@ class Item extends Model
 
     protected function casts(): array
     {
-        return ['unit_weight' => 'integer', 'shop_price_coins' => 'integer'];
+        return ['unit_weight' => 'integer', 'shop_price_coins' => 'integer', 'is_discardable' => 'boolean'];
     }
 
     public function category(): BelongsTo

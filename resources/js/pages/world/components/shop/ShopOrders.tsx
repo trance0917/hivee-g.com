@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import type { ReactNode } from 'react';
 import CoinAmount from './CoinAmount';
+import BulkPrice from './BulkPrice';
+import { ItemThumbnail } from '../ItemArtwork';
+import { BundleContents } from './BundleDetails';
 import { number, yen, jst, historyTitle, type Kind, type Order } from './shopTypes';
 
 export function History({
@@ -42,6 +45,8 @@ export function History({
                             <b>
                                 {o.product_name}
                                 {o.kind === 'item' && ' × ' + o.quantity}
+                                {o.kind === 'bulk' && '（受取' + number(o.quantity) + '個）'}
+                                {o.kind === 'gacha' && '（' + number(o.quantity) + '回）'}
                             </b>
                             <small>{jst(o.created_at)}（日本時間）</small>
                         </span>
@@ -101,7 +106,14 @@ export function Receipt({ order: o, refresh }: { order: Order; refresh: () => vo
                   ['受取合計', <CoinAmount amount={e.delta}/>],
                   ['決済方法', o.provider === 'mock' ? '模擬決済' : 'Stripe'],
               ]
-            : [
+            : o.kind === 'gacha' ? [
+                  ['ガチャ', o.product_name], ['抽選回数', number(o.quantity) + '回'],
+                  ['使用した有料コイン', <CoinAmount amount={-e.delta}/>],
+              ] : o.kind === 'bulk' ? [
+                  ['購入商品', o.product_name],
+                  ['受取数量', number(o.quantity) + '個'],
+                  ['購入金額', <BulkPrice regular={o.unit_coins * o.quantity} discounted={-e.delta}/>],
+              ] : [
                   ['購入商品', o.product_name],
                   ['単価 × 数量', <><CoinAmount amount={o.unit_coins}/> × {o.quantity}</>],
                   ['使用コイン', <CoinAmount amount={-e.delta}/>],
@@ -114,6 +126,14 @@ export function Receipt({ order: o, refresh }: { order: Order; refresh: () => vo
     return (
         <>
             <p className="shop-success">{o.kind === 'fairy' ? '妖精の追加が完了しました' : o.kind === 'topup' ? '決済が完了しました' : '商品を倉庫に届けました'}</p>
+            {o.gacha_details && <ol className="my-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="抽選結果">
+                {o.gacha_details.wins.map((id, i) => {
+                    const prize = o.gacha_details!.prizes.find(p => p.id === id)!;
+                    return <li key={i} className="flex items-center gap-2 rounded border border-amber-800/20 p-2">
+                        <ItemThumbnail item={prize} className="size-10"/>{prize.name}
+                    </li>;
+                })}
+            </ol>}
             <dl className="shop-receipt">
                 {fields.map(([k, v]) => (
                     <div key={k}>
@@ -122,6 +142,8 @@ export function Receipt({ order: o, refresh }: { order: Order; refresh: () => vo
                     </div>
                 ))}
             </dl>
+            {o.bundle_details && <><BundleContents items={o.bundle_details.contents}/>
+                {o.bundle_details.note && <small>{o.bundle_details.note}</small>}</>}
         </>
     );
 }

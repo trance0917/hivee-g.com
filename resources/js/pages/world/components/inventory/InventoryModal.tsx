@@ -4,11 +4,14 @@ import PanelFrame from '../panels/PanelFrame';
 import { orderReference } from '../shop/shopTypes';
 import { categories, ItemDetails, ItemTile, type InventoryItem } from './InventoryItems';
 import ItemUseConfirmation from './ItemUseConfirmation';
+import ItemDiscardConfirmation from './ItemDiscardConfirmation';
 import './Inventory.css';
 
 type Inventory = { items: InventoryItem[]; capacity: number; used: number };
 
-export default function InventoryModal({ userId, onClose }: { userId: number; onClose: () => void }) {
+export default function InventoryModal({ userId, onClose, bonusDate, onLoginBonus }: {
+    userId: number; onClose: () => void; bonusDate: string; onLoginBonus: () => void;
+}) {
     const dialog = useRef<HTMLDialogElement>(null);
     const sending = useRef(false);
     const loadingScope = useId();
@@ -17,6 +20,7 @@ export default function InventoryModal({ userId, onClose }: { userId: number; on
     const [category, setCategory] = useState<keyof typeof categories>('all');
     const [selected, setSelected] = useState('');
     const [itemToUse, setItemToUse] = useState<InventoryItem | null>(null);
+    const [itemToDiscard, setItemToDiscard] = useState<InventoryItem | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
@@ -31,29 +35,24 @@ export default function InventoryModal({ userId, onClose }: { userId: number; on
             .then(({ data }) => { if (!controller.signal.aborted) setStock(data); })
             .catch(() => { if (!controller.signal.aborted) setError('持ち物を読み込めませんでした。'); });
         return () => controller.abort();
-    }, [loadingScope, revision]);
+    }, [loadingScope, revision, bonusDate]);
 
-    async function confirmUse() {
-        const item = itemToUse;
-        if (sending.current || !item?.use_effect) return;
+    async function submitAction(path: string, key: string, payload: Record<string, unknown>, message: (data: Inventory) => string) {
+        if (sending.current) return;
         sending.current = true;
         setItemToUse(null);
+        setItemToDiscard(null);
         setBusy(true);
         setNotice('');
         setError('');
-        const key = 'hivee:inventory-use:' + userId + ':' + item.item_id;
         try {
-            // 応答だけが失われた場合は、次のクリックや再読込でも同じ使用番号で結果を取得する。
+            // 応答だけが失われた場合は、同じ操作を再確認しても同じ受付番号で照会する。
             const reference = sessionStorage.getItem(key) || orderReference();
             sessionStorage.setItem(key, reference);
-            const { data } = await axios.post<Inventory>('/api/inventory/uses', {
-                item_id: item.item_id, reference, expected_effect: item.use_effect,
-            }, { loadingScope });
+            const { data } = await axios.post<Inventory>(path, { ...payload, reference }, { loadingScope });
             sessionStorage.removeItem(key);
             setStock(data);
-            setNotice(item.use_effect.code === 'village_transfer_reset'
-                ? '移籍の待機期間を解除しました。'
-                : item.name + 'を1個使いました。倉庫の上限は' + data.capacity.toLocaleString() + '個です。');
+            setNotice(message(data));
         } catch (cause) {
             if (axios.isAxiosError(cause) && [409, 422].includes(cause.response?.status ?? 0)) {
                 sessionStorage.removeItem(key);
@@ -64,6 +63,21 @@ export default function InventoryModal({ userId, onClose }: { userId: number; on
             sending.current = false;
             setBusy(false);
         }
+    }
+    function confirmUse() {
+        const item = itemToUse;
+        if (!item?.use_effect) return;
+        return submitAction('/api/inventory/uses', 'hivee:inventory-use:' + userId + ':' + item.item_id,
+            { item_id: item.item_id, expected_effect: item.use_effect }, data => item.use_effect?.code === 'village_transfer_reset'
+                ? '移籍の待機期間を解除しました。'
+                : item.name + 'を1個使いました。倉庫の上限は' + data.capacity.toLocaleString() + '個です。');
+    }
+    function confirmDiscard(quantity: string) {
+        const item = itemToDiscard;
+        if (!item) return;
+        return submitAction('/api/inventory/discards', ['hivee:inventory-discard', userId, item.key, quantity].join(':'),
+            { item_id: item.item_id, instance_id: item.id, quantity },
+            () => item.name + 'を' + BigInt(quantity).toLocaleString('ja-JP') + '個捨てました。');
     }
     const visible = stock?.items.filter(item => category === 'all' || item.category === category) ?? [];
     const active = visible.find(item => item.key === selected) ?? visible[0];
@@ -77,6 +91,7 @@ export default function InventoryModal({ userId, onClose }: { userId: number; on
                 {stock && <>
                     <div className="capacity"><span>倉庫　{stock.used.toLocaleString()} / {stock.capacity.toLocaleString()} 個</span>
                         <progress aria-label="倉庫使用数" max={stock.capacity} value={Math.min(stock.used, stock.capacity)} />
+                        <button type="button" onClick={onLoginBonus} disabled={busy} className="ml-auto text-sm underline">ログインボーナス</button>
                     </div>
                     <div className="filters" role="group" aria-label="品目の分類">
                         {(Object.keys(categories) as (keyof typeof categories)[]).map(code =>
@@ -85,7 +100,7 @@ export default function InventoryModal({ userId, onClose }: { userId: number; on
                     <div className="layout"><div className="items" role="group" aria-label="所持アイテム">
                         {visible.map(item => <ItemTile key={item.key} item={item} selected={active?.key === item.key} onSelect={() => setSelected(item.key)} />)}
                     </div>
-                    {active && <ItemDetails item={active} busy={busy} onUse={() => setItemToUse(active)} />}</div>
+                    {active && <ItemDetails item={active} busy={busy} onUse={() => setItemToUse(active)} onDiscard={() => setItemToDiscard(active)} />}</div>
                     {!visible.length && <p className="py-2 text-sm">{stock.items.length ? 'この分類のアイテムはありません。' : '倉庫は空です。'}</p>}
                 </>}
                 {notice && <p role="status" className="mt-2 text-sm text-green-900">{notice}</p>}
@@ -93,5 +108,6 @@ export default function InventoryModal({ userId, onClose }: { userId: number; on
         </PanelFrame>
     </dialog>
         {itemToUse && <ItemUseConfirmation item={itemToUse} onCancel={() => setItemToUse(null)} onConfirm={confirmUse} />}
+        {itemToDiscard && <ItemDiscardConfirmation item={itemToDiscard} onCancel={() => setItemToDiscard(null)} onConfirm={confirmDiscard} />}
     </>;
 }

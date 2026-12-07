@@ -8,6 +8,7 @@ type TopPanelProps = {
     onLeaveClick: (e: MouseEvent<HTMLAnchorElement>) => void;
     onInventoryClick?: () => void;
     onFairiesClick?: () => void;
+    onCollectionClick?: () => void;
     onJournalClick?: () => void;
     unreadCount: number;
     profileId?: number;
@@ -16,7 +17,7 @@ type TopPanelProps = {
 };
 
 /** 左上：マップ操作＋各ウィンドウの表示切替。 */
-export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, onFairiesClick, onJournalClick, unreadCount, profileId, onSettingsClick }: TopPanelProps) {
+export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, onFairiesClick, onCollectionClick, onJournalClick, unreadCount, profileId, onSettingsClick }: TopPanelProps) {
     const {openProfile, openInbox, unread} = useWorldSocial();
 
     return (
@@ -43,6 +44,11 @@ export default function TopPanel({ onLeaveClick, onShopClick, onInventoryClick, 
                     <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
                         <path d="M8 7V5a4 4 0 0 1 8 0v2M5 7h14l2 13H3L5 7zM4 12h16M10 12v3h4v-3" />
                     </svg><span className="max-[420px]:hidden">インベントリ</span></button></li>}
+                {onCollectionClick && <li><button type="button" sound-effect="click-1" onClick={onCollectionClick} aria-label="アイテム図鑑" title="アイテム図鑑"
+                    className="flex items-center gap-1 rounded px-2 py-1.5 text-sm hover:bg-white/10">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M12 6C9 4 5 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1"/></svg>
+                    <span className="max-[520px]:hidden">図鑑</span></button></li>}
                 {onJournalClick && <li><button type="button" sound-effect="click-1" onClick={onJournalClick}
                     aria-label={unreadCount ? '遠征手帳、未読'+unreadCount+'件' : '遠征手帳'} title="遠征手帳"
                     className="relative flex items-center gap-1 rounded border border-[#b39767] px-2 py-1.5 text-sm hover:bg-white/10">

@@ -47,6 +47,7 @@ class CreateCharacterTest extends TestCase
         (require database_path('migrations/2026_11_26_000000_add_village_joined_at_to_users_table.php'))->up();
         // 村名のフォールバックと初期滞在村を、異なる2つのセルで検証する。
         Schema::create('terrains', function (Blueprint $table) {
+            $table->integer('sort_order')->default(0);
             $table->string('code')->primary();
             $table->string('name');
             $table->boolean('is_developable')->nullable();
@@ -238,6 +239,9 @@ class CreateCharacterTest extends TestCase
             '2026_12_01_010003_move_epic_items_into_terrain_harvest_items',
             '2026_12_02_010000_create_village_special_drop_tables',
             '2026_12_02_010001_create_village_special_drop_items',
+            '2026_12_01_010000_add_description_to_items',
+            '2026_12_08_010000_create_user_harvest_collection',
+            '2026_12_08_010000_register_village_collectibles',
         ] as $migration) {
             (require database_path("migrations/{$migration}.php"))->up();
         }
@@ -250,6 +254,7 @@ class CreateCharacterTest extends TestCase
         $this->postJson('/api/characters', ['name' => '若葉', 'specialty' => 1])->assertOk();
         $this->createHarvestPreviewTables();
         (require database_path('migrations/2026_12_05_020000_create_shop_transactions.php'))->up();
+        (require database_path('migrations/2026_12_07_090000_create_shop_gachas.php'))->up();
         (require database_path('migrations/2026_12_05_030000_allow_pending_fairy_selection.php'))->up();
         config(['shop.mock_payments' => true]);
         $this->postJson('/api/shop/orders', ['reference' => (string) \Illuminate\Support\Str::uuid(), 'kind' => 'topup', 'code' => '1000', 'quantity' => 1])->assertOk();
@@ -300,6 +305,15 @@ class CreateCharacterTest extends TestCase
         $this->actingAs(User::create(['name' => 'test']));
         $plain = '/api/villages/882e60eaa1fffff';
         $this->getJson($plain)->assertOk()->assertJsonMissingPath('harvest_items');
+        $unknown = $this->getJson($plain.'?with_harvest_items=true')->assertOk()->assertJsonCount(7, 'harvest_items');
+        foreach ($unknown->json('harvest_items') as $slot) {
+            foreach (['name', 'code', 'unit_weight', 'category_code', 'description'] as $field) {
+                $this->assertArrayNotHasKey($field, $slot);
+            }
+        }
+        foreach (DB::table('items')->pluck('id') as $itemId) {
+            DB::table('user_harvest_collection')->insert(['user_id' => auth()->id(), 'item_id' => $itemId, 'harvested_quantity' => 1]);
+        }
         $response = $this->getJson($plain.'?with_harvest_items=true')->assertOk()
             ->assertJsonPath('harvest_items.0.name', 'トノサマバッタ')->assertJsonPath('harvest_items.0.category_code', 'harvest')
             ->assertJsonPath('harvest_items.0.specialty', 1)->assertJsonPath('harvest_items.6.specialty', null)
@@ -335,7 +349,10 @@ class CreateCharacterTest extends TestCase
         }
         DB::table('terrain_harvest_items')->insert(['terrain_code' => 'plain', 'item_id' => $ring, 'specialty' => null, 'rarity' => 'epic']);
         $items = $this->getJson('/api/villages/882e60eaa1fffff?with_harvest_items=true')->assertOk()->json('harvest_items');
-        $this->assertSame(['rice', 'ring', 'rice', 'ring', 'ring'], array_column($items, 'code'));
+        $this->assertArrayNotHasKey('code', $items[0]);
+        $this->assertArrayNotHasKey('code', $items[1]);
+        $this->assertSame(['rice', 'ring', 'ring'], array_column($items, 'code'));
+        $this->assertSame(10, $items[3]['unit_weight']);
         $this->assertSame(['terrain', 'terrain', 'village', 'village', 'village'], array_column($items, 'source'));
         $this->assertSame(['normal', 'epic', 'normal', 'normal', 'rare'], array_column($items, 'rarity'));
         $this->assertSame('equipment', $items[3]['category_code']);
@@ -358,7 +375,6 @@ class CreateCharacterTest extends TestCase
     public function test_village_unique_demo_seed_can_be_repeated_without_refilling_stock(): void
     {
         $this->createHarvestPreviewTables();
-        (require database_path('migrations/2026_12_01_010000_add_description_to_items.php'))->up();
         DB::table('item_categories')->insert(['code' => 'other', 'name' => 'その他']);
         DB::table('villages')->where('id', 8)->update(['hex_id' => '882e6105e1fffff']);
         DB::table('villages')->where('id', 9)->update(['hex_id' => '882e61053bfffff']);

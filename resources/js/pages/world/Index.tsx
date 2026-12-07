@@ -20,6 +20,8 @@ import WorldSocialProvider from './components/social/WorldSocialProvider';
 import WorldSettings from './components/settings/WorldSettings';
 import TopPanel from '@/pages/world/components/panels/TopPanel';
 import InventoryModal from './components/inventory/InventoryModal';
+import LoginBonus from './components/LoginBonus';
+import HarvestCollection from './components/HarvestCollection';
 import FairyDetailsModal from './components/inventory/FairyDetailsModal';
 import ShopModal from './components/shop/ShopModal';
 
@@ -41,6 +43,9 @@ export default function Index() {
     const characters = useCharacters();
     const shopOpen = !!user && !!user.village_id && characters.length > 0 && !pendingFairy && (params.get('shop') === '1' || params.has('shop_order'));
     const [inventoryOpen, setInventoryOpen] = useState(false);
+    const [collectionOpen, setCollectionOpen] = useState(false);
+    const [bonusOpen, setBonusOpen] = useState(false);
+    const [bonusDate, setBonusDate] = useState('');
     const [fairiesOpen, setFairiesOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const canOpenInventory = !!user?.village_id && characters.length > 0 && !pendingFairy;
@@ -116,9 +121,10 @@ export default function Index() {
                                 : "-translate-y-[150px] opacity-0"
                     }
     `}>
-                        <div className="pointer-events-auto rounded-lg border border-[#cba765] bg-gradient-to-b from-[#66563d] to-[#352b21] p-1 text-[#fff2ce] shadow-md">
+                        <div className="pointer-events-auto max-w-[calc(100vw-2rem)] overflow-x-auto rounded-lg border border-[#cba765] bg-gradient-to-b from-[#66563d] to-[#352b21] p-1 text-[#fff2ce] shadow-md">
                             <TopPanel profileId={canOpenInventory ? user?.id : undefined} unreadCount={expeditions.unreadCount} onJournalClick={canOpenInventory ? () => openExpedition({kind:'board'}) : undefined}
                                 onSettingsClick={canOpenInventory ? () => setSettingsOpen(true) : undefined}
+                                onCollectionClick={canOpenInventory ? () => setCollectionOpen(true) : undefined}
                                 onFairiesClick={canOpenInventory ? () => setFairiesOpen(true) : undefined}
                                 onInventoryClick={canOpenInventory ? () => setInventoryOpen(true) : undefined} onLeaveClick={onLeaveClick('/')} onShopClick={user ? () => toggleShop(true) : undefined} />
                         </div>
@@ -127,11 +133,16 @@ export default function Index() {
                     {/* 入村中は地図を広く使い、通常のマス情報は入村後に表示する。 */}
                     {!needsVillage && <BottomPanel onHarvest={(hex,fairy)=>openExpedition({kind:'form',hex,fairy})} onTrip={id=>openExpedition({kind:'trip',id})} trips={expeditions.trips}/>}
                 </div>
-                {canOpenInventory && inventoryOpen && <InventoryModal key={user.id} userId={user.id} onClose={() => setInventoryOpen(false)} />}
+                {canOpenInventory && inventoryOpen && <InventoryModal key={user.id} userId={user.id} bonusDate={bonusDate}
+                    onLoginBonus={() => setBonusOpen(true)} onClose={() => setInventoryOpen(false)} />}
+                {canOpenInventory && collectionOpen && <HarvestCollection key={user.id} close={() => setCollectionOpen(false)}/>}
                 {canOpenInventory && settingsOpen && <WorldSettings key={user.id} close={() => setSettingsOpen(false)}/>}
                 {canOpenInventory && fairiesOpen && <FairyDetailsModal key={user.id} fairies={characters} trips={expeditions.trips} onClose={() => setFairiesOpen(false)} />}
                 {expedition && canOpenInventory && <ExpeditionModal key={user.id} screen={expedition} open={openExpedition} close={()=>openExpedition(null)} {...expeditions}/>}
                 {shopOpen && <ShopModal key={user.id} userId={user.id} onClose={() => toggleShop(false)}/>}
+                {user && !user.profile_setup_required && <LoginBonus key={user.id} owner={user.id} open={bonusOpen}
+                    canAnnounce={canOpenInventory && !user.village_naming_pending && !nameNotice && !shopOpen && !inventoryOpen && !collectionOpen && !settingsOpen && !fairiesOpen && !expedition && !travelOpen}
+                    onClose={() => setBonusOpen(false)} onReceipt={setBonusDate}/>}
             </div>
             </WorldSocialProvider>
         </WorldMapProvider>

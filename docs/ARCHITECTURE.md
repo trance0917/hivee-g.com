@@ -59,6 +59,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 - 一覧の取得は `GET /settings/chat-control`、設定・変更は `PUT /settings/chat-control/{user}`、解除は `DELETE /settings/chat-control/{user}` を使う。すべてBasic認証の対象で、書き込み時はフォームのCSRFトークンも検証する。期間を変更すると、操作時点から入力した期間で期限を設定する。
 
 - 「アイテムマスタ管理」から `/settings/items` を開く。全品目をID順に表示し、カテゴリと表示件数（既定50件、100件、500件）で絞り込める。収穫物には収穫できる地形名を併記し、全カテゴリでグレード名を色分けする。販売品のコイン単価は各行から更新できる。[価格設定と購入時の扱い](SHOP.md#販売商品)
+- 「連続ログインボーナス」から `/settings/login-bonuses` を開く。`login_bonus_rewards` は日数別の報酬を保持し、0日を既定設定に使う。認証済みの `POST /api/world/login-bonus` はユーザー行をロックし、倉庫更新と `login_bonus_claims` の受取明細を同時に確定する。ユーザーと日本時間の日付の組を一意とする。[配布条件と報酬表](VILLAGE_PROGRESSION.md#daily-login-bonus)
 - 「地形別の収穫時間」（`/settings/terrain-harvest`）で地形ごとの遠征滞在秒数を変更する。受付済みの遠征は予約時の秒数で進行する。[遠征の状態と確定タイミング](HARVEST_EXPEDITIONS.md#遠征の状態と確定タイミング)
 - 茶禁は既存の `chat_bans` を使う。設定・変更時は有効な旧記録に終了日時を入れて新しい1件を登録し、解除時は有効な全記録に終了日時を入れる。Basic認証の管理者にはゲームアカウントIDがないため `moderator_user_id` はNULLになる。
 
@@ -82,6 +83,8 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 プッシュとメールの配信設定は `users.notification_preferences` に保存し、`/api/world/settings/notifications` のGETで取得、PATCHで変更する。ブラウザごとの許可とテスト送信も歯車の通知設定にある。ベルはゲーム内のお知らせを確認する入口。端末通知は、同じブラウザで本人のワールドが手前にあるかを確認してから表示する。[通知の種類と表示先](VILLAGE_PROGRESSION.md#ブラウザ通知)
 
 個人チャットの受信者が該当行を画面に表示すると、`PUT /api/chat/messages/read` が `chat_messages.recipient_read_at` を記録してメールの送信予定を取り消す。毎分の `world:send-notification-emails` は送信直前にも受信設定を確認し、30分未読の個人チャットと配信対象のお知らせを共通のHTMLメールで届ける。[メールの配信条件](VILLAGE_PROGRESSION.md#ワールド設定とメール通知)
+
+帰着通知は `notifications.related_id` に遠征ID、`return_details.member_id` に当該妖精の遠征参加IDを保存する。満杯・超過時の重量と上限も帰着時点の値を保持する。帰着メールを希望した人は通知作成時点の10分後に配信対象となり、送信時に通知の `read_at` と参加者の `result_read_at` を確認する。手帳からの既読要求には、開いた明細に含まれる本人の妖精IDを渡す。
 
 #### 精霊樹と妖精の経験値
 
@@ -124,7 +127,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 ### シーンのBGMとクリック効果音
 
 - ワールド画面は `useSceneBgm('bgm-2')` でBGMをループ再生する。シーンを管理するコンポーネントでこのフックに渡す曲名を変えると切り替わり、`null` または画面離脱で停止する。自動再生が制限されたときは次のクリック・キー操作で開始する。[BGMの登録・再生処理](../resources/js/audio/useSceneBgm.ts)
-- BGMは `public/assets/sound/bgm/{曲名}.mp3` に置く。`bgm-1` から `bgm-5` を指定でき、再生する曲だけを取得する。現在音源があるのは `bgm-1` と `bgm-2`。
+- BGMは `public/assets/sound/bgm/{曲名}.mp3` に置く。`bgm-1` から `bgm-5` を指定でき、再生する曲だけを取得する。音源は `bgm-1`、`bgm-2`、`bgm-3` の3曲。`bgm-3` は探索用に作曲した「星露の精霊樹」（60秒ループ）。
 - 効果音は `public/assets/sound/effect/` にMP3を置き、ファイル名から拡張子を除いた名前を `effectNames` に追加する。ゲーム起動時に登録音を読み込み・デコードし、例えば `<button sound-effect="click-1">` のクリックで再生する。同じ音の再生中は連打を無視する。[効果音の登録・再生処理](../resources/js/audio/soundEffects.ts)
 - BottomPanelの開閉・拡大縮小は `click-1`。地図のH3セルは個別のHTML要素を持たないため、MapLibreがマスのクリックを判定したときに `playSoundEffect('click-2')` を呼ぶ。
 
@@ -192,6 +195,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 地図の妖精モデルは4つのアニメーションを内蔵する。駐屯中は `idle`、移動中は `walk` を再生する。遠征の出発待ちの `hand-up` は、弓・杖を掲げたまま膝を曲げ、両足で跳んで着地する1.65秒のループ。収穫中の `pick-up` は、立った姿勢からしゃがんで手を伸ばし、採ったものを引き寄せて立ち上がる2.6秒のループ。GLBビューアでも各動作を個別に選べる。[狩猟系モデル](../public/assets/images/characters/map-hunter-elf.glb)・[採集系モデル](../public/assets/images/characters/map-gatherer-elf.glb)
 - 歩行中は足元を経路上に保って、その妖精を駐屯時の1.8倍で表示する。到着予定時刻に達した時点で通常サイズに戻り、待機動作に切り替わる。倍率を調整する箇所は `WALKING_SCALE`。[地図の妖精モデル描画](../resources/js/pages/world/map/worldModelLayer.ts)
 - 村詳細は `with_stationed_preview` を指定し、駐屯数と同じ条件で系統・名前を最大10体まで表示する。所有妖精を優先し、同じ優先度では駐屯日時順。駐屯数を押すと全員の一覧を開ける。
+- 村詳細は同じリクエストに `with_hunting_mastery=1` を付け、選択した狩場に対する本人と現在の所属村の理解度を取得する。遠征出発時と同じ `HuntingMastery::forTarget` で読み、100 bps を1%として表示する。所属村や初回入村前は応答の `hunting_mastery` がNULLになる。[理解度の表示・蓄積・抽選](VILLAGE_PROGRESSION.md)
 - 駐屯移動・遠征の往復・収穫中は、地図上の妖精をタップすると名前と次の段階までの残り時間が出る。モデルの頭部と足元を画面に投影してタップ範囲を決め、同じ位置に重なる対象はまとめて表示する。
 - 操作ボタンの表示直径は24〜44 CSS px。タッチ端末は小さい表示でも44 CSS pxのタップ範囲を確保する。地図右上のガイドは直径28 CSS pxの丸に18 CSS pxの「？」を表示し、44 CSS pxの範囲で開ける。
 
@@ -222,6 +226,12 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 | GET /api/expeditions | 期限を処理して参加中・募集中・本人の直近20遠征を取得 |
 
 [受付](../app/Services/ExpeditionBooking.php)と[進行](../app/Services/ExpeditionClock.php)は同じ遠征行をロックする。毎秒のスケジューラと画面からの照会は共通の進行処理を使う。各段階は予定時刻を起点に進み、終了時に予約・収穫明細・EXP付与元を照合できる。従来の即時収穫履歴は旧テーブルに残る。
+
+### アイテム図鑑と村詳細の収穫枠
+
+`GET /api/world/harvest-collection` はログイン中のユーザーの図鑑を返す。`terrain` は地形別の全枠、`village` は入手済みの村独自品。村詳細の `GET /api/villages/{hex_id}?with_harvest_items=true` も地形枠の判定を共有する。未発見の地形枠には系統とレア度を返し、品目コード・品名・説明・重量は送らない。村独自枠のプレビューは入手前から品名と重量を返す。[図鑑の取得処理](../app/Services/HarvestCollection.php)・[村詳細の取得処理](../app/Http/Controllers/Api/VillageMembershipController.php)
+
+図鑑を読むときは品目マスタと `user_harvest_collection` を照合する。たとえば、村独自枠にもある弓をショップで買うと、そのユーザーの弓に累計収穫0個の行ができる。同じ弓を遠征で1個持ち帰ると1個になる。後日に別の村でもう1個収穫すると、同じ行が2個になる。[入手実績の更新](../app/Services/WarehouseStock.php)・[図鑑の掲載条件と過去分の移行](VILLAGE_PROGRESSION.md#アイテム図鑑とサイドクエスト)
 
 ### DBとの関係
 

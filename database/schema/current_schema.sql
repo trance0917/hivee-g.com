@@ -329,6 +329,21 @@ CREATE TABLE `harvest_expeditions` (
   CONSTRAINT `harvest_expeditions_target_id_foreign` FOREIGN KEY (`target_id`) REFERENCES `villages` (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=34 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE `inventory_discards` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint(20) unsigned NOT NULL COMMENT '廃棄した所有者',
+  `reference` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '確認した廃棄操作の受付番号',
+  `item_id` bigint(20) unsigned NOT NULL COMMENT '廃棄した品目',
+  `instance_id` bigint(20) unsigned DEFAULT NULL COMMENT '廃棄済み装備の個体ID。スタック品はNULL',
+  `quantity` bigint(20) unsigned NOT NULL COMMENT '廃棄した数量',
+  `discarded_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '廃棄を確定した日時',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `inventory_discards_user_id_reference_unique` (`user_id`,`reference`),
+  KEY `inventory_discards_item_id_foreign` (`item_id`),
+  CONSTRAINT `inventory_discards_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
+  CONSTRAINT `inventory_discards_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='倉庫からの廃棄履歴。受付番号で同じ操作の二重減算を防ぐ';
+
 CREATE TABLE `inventory_grants` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint(20) unsigned NOT NULL,
@@ -354,7 +369,7 @@ CREATE TABLE `inventory_uses` (
   KEY `inventory_uses_user_id_effect_code_expires_at_index` (`user_id`,`effect_code`,`expires_at`),
   CONSTRAINT `inventory_uses_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
   CONSTRAINT `inventory_uses_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='倉庫からの使用履歴。使用時の効果と期限を保存し、期間効果の付与記録を兼ねる。';
+) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='倉庫からの使用履歴。使用時の効果と期限を保存し、期間効果の付与記録を兼ねる。';
 
 CREATE TABLE `item_categories` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -373,6 +388,8 @@ CREATE TABLE `items` (
   `description` text COLLATE utf8mb4_unicode_ci COMMENT '持ち物画面などに表示する品目説明',
   `rarity` enum('normal','rare','super_rare','epic') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'normal' COMMENT '持ち物画面に表示する品目のグレード',
   `shop_price_coins` int(10) unsigned DEFAULT NULL COMMENT 'ショップの販売単価（コイン）。NULLは価格未設定で販売停止',
+  `is_discardable` tinyint(1) NOT NULL DEFAULT '1' COMMENT 'ユーザー倉庫から廃棄できる品目',
+  `is_village_collectible` tinyint(1) NOT NULL DEFAULT '0' COMMENT '村独自枠に登録された品目。配置終了後も図鑑の対象になる',
   PRIMARY KEY (`id`),
   UNIQUE KEY `items_code_unique` (`code`),
   KEY `items_category_id_foreign` (`category_id`),
@@ -405,12 +422,33 @@ CREATE TABLE `jobs` (
   KEY `jobs_queue_index` (`queue`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='LaravelのDBキューに登録されたジョブ。';
 
+CREATE TABLE `login_bonus_claims` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint(20) unsigned NOT NULL COMMENT '受け取ったユーザー',
+  `login_date` date NOT NULL COMMENT '日本時間でのログイン日',
+  `streak_day` int(10) unsigned NOT NULL COMMENT '受取時点の連続日数',
+  `rewards` json NOT NULL COMMENT '実際に付与した品目、表示名、数量の控え',
+  `granted_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '倉庫に付与した時刻',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `login_bonus_claims_user_id_login_date_unique` (`user_id`,`login_date`),
+  CONSTRAINT `login_bonus_claims_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='アカウントごとの連続ログイン報酬の受取記録';
+
+CREATE TABLE `login_bonus_rewards` (
+  `streak_day` int(10) unsigned NOT NULL COMMENT '連続日数。0は既定報酬',
+  `item_id` bigint(20) unsigned NOT NULL COMMENT '付与する品目',
+  `quantity` smallint(5) unsigned NOT NULL COMMENT '1回の付与個数',
+  PRIMARY KEY (`streak_day`,`item_id`),
+  KEY `login_bonus_rewards_item_id_foreign` (`item_id`),
+  CONSTRAINT `login_bonus_rewards_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='連続ログイン日数ごとの倉庫報酬。0は未設定日に使う既定報酬';
+
 CREATE TABLE `migrations` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'マイグレーション履歴の内部ID。',
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '適用済みのマイグレーション名。拡張子は含まない。',
   `batch` int(11) NOT NULL COMMENT '同じ実行回に適用されたマイグレーションのバッチ番号。',
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=94 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
+) ENGINE=InnoDB AUTO_INCREMENT=105 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravelが適用したマイグレーションの履歴。';
 
 CREATE TABLE `notifications` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '通知のユニークID',
@@ -424,6 +462,7 @@ CREATE TABLE `notifications` (
   `created_at` timestamp NULL DEFAULT NULL COMMENT 'レコード作成日時。',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT 'レコード更新日時。',
   `mail_due_at` timestamp NULL DEFAULT NULL COMMENT 'お知らせメール配信予定日時。対象外・処理済みはNULL',
+  `return_details` json DEFAULT NULL COMMENT '帰着した遠征参加IDと、満杯のときの帰着時重量・上限',
   PRIMARY KEY (`id`),
   KEY `notifications_related_type_related_id_index` (`related_type`,`related_id`),
   KEY `notifications_user_id_read_at_notified_at_index` (`user_id`,`read_at`,`notified_at`),
@@ -481,6 +520,31 @@ CREATE TABLE `sessions` (
   KEY `sessions_last_activity_index` (`last_activity`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='LaravelのDBセッション。認証や一時的な画面状態を保持する。';
 
+CREATE TABLE `shop_bundle_items` (
+  `bundle_id` bigint(20) unsigned NOT NULL,
+  `item_id` bigint(20) unsigned NOT NULL,
+  `quantity` int(10) unsigned NOT NULL COMMENT '1セットに含める個数',
+  `position` int(10) unsigned NOT NULL COMMENT '内訳の表示順',
+  PRIMARY KEY (`bundle_id`,`item_id`),
+  KEY `shop_bundle_items_item_id_foreign` (`item_id`),
+  CONSTRAINT `shop_bundle_items_bundle_id_foreign` FOREIGN KEY (`bundle_id`) REFERENCES `shop_bundles` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `shop_bundle_items_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='セット1個に含まれる品目・個数';
+
+CREATE TABLE `shop_bundles` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '変更しない販売コード。画像名と注文履歴に使用',
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'セット名',
+  `price` int(10) unsigned NOT NULL COMMENT '1セットのショップコイン価格',
+  `note` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '商品備考。{savings} は単品合計との差額',
+  `starts_on` date DEFAULT NULL COMMENT '販売開始日。当日を含む。NULLは開始日の指定なし',
+  `ends_on` date DEFAULT NULL COMMENT '販売終了日。当日を含む。NULLは期限なし',
+  `purchase_limit` int(10) unsigned DEFAULT NULL COMMENT '期間内のアカウント別購入上限。NULLは無制限',
+  `is_active` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'ショップで販売するか',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `shop_bundles_code_unique` (`code`)
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップのセット商品と販売条件。日付は日本時間';
+
 CREATE TABLE `shop_coin_entries` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `order_id` bigint(20) unsigned NOT NULL COMMENT '対応する注文',
@@ -488,12 +552,35 @@ CREATE TABLE `shop_coin_entries` (
   `delta` bigint(20) NOT NULL COMMENT 'コイン増減。使用時は負',
   `balance_after` bigint(20) unsigned NOT NULL COMMENT 'この取引が確定した直後の残高',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '記帳日時',
+  `paid_balance_after` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '購入特典を含む有料コインの取引後残高',
   PRIMARY KEY (`id`),
   UNIQUE KEY `shop_coin_entries_order_id_unique` (`order_id`),
   KEY `shop_coin_entries_user_id_id_index` (`user_id`,`id`),
   CONSTRAINT `shop_coin_entries_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `shop_orders` (`id`),
   CONSTRAINT `shop_coin_entries_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップ専用コインの確定済み増減。1注文に1仕訳。';
+) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップ専用コインの確定済み増減。1注文に1仕訳。';
+
+CREATE TABLE `shop_gacha_prizes` (
+  `gacha_id` bigint(20) unsigned NOT NULL COMMENT 'ガチャ枠',
+  `item_id` bigint(20) unsigned NOT NULL COMMENT '当選時に1個付与する品目',
+  `chance_bp` smallint(5) unsigned NOT NULL COMMENT '当選確率。1は0.01%、合計10000で公開',
+  `position` int(10) unsigned NOT NULL COMMENT '抽選内訳の表示順',
+  PRIMARY KEY (`gacha_id`,`item_id`),
+  KEY `shop_gacha_prizes_item_id_foreign` (`item_id`),
+  CONSTRAINT `shop_gacha_prizes_gacha_id_foreign` FOREIGN KEY (`gacha_id`) REFERENCES `shop_gachas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `shop_gacha_prizes_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='有料ガチャの景品と1枠あたりの絶対確率';
+
+CREATE TABLE `shop_gachas` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'ショップ表示名',
+  `price` int(10) unsigned DEFAULT NULL COMMENT '1回のコイン価格。未設定は下書き',
+  `position` int(10) unsigned NOT NULL DEFAULT '0' COMMENT 'ショップ表示順',
+  `is_active` tinyint(1) NOT NULL DEFAULT '0' COMMENT '公開するか',
+  `starts_on` date DEFAULT NULL COMMENT '販売開始日（日本時間）',
+  `ends_on` date DEFAULT NULL COMMENT '販売最終日（日本時間、NULLは期限なし）',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップで公開する有料ガチャの枠と販売条件';
 
 CREATE TABLE `shop_orders` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -513,12 +600,15 @@ CREATE TABLE `shop_orders` (
   `bonus_coins` int(10) unsigned NOT NULL DEFAULT '0' COMMENT 'ボーナス付与コイン',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '注文受付日時',
   `completed_at` timestamp NULL DEFAULT NULL COMMENT '取引確定日時',
+  `bundle_details` json DEFAULT NULL COMMENT '購入時のセット構成、数量、備考と確認内容の署名',
+  `gacha_details` json DEFAULT NULL COMMENT '抽選当時の確率表、確認内容の署名、当選順の景品ID',
   PRIMARY KEY (`id`),
   UNIQUE KEY `shop_orders_user_id_reference_unique` (`user_id`,`reference`),
   UNIQUE KEY `shop_orders_provider_provider_reference_unique` (`provider`,`provider_reference`),
   KEY `shop_orders_user_id_kind_id_index` (`user_id`,`kind`,`id`),
+  KEY `shop_orders_bundle_limit` (`user_id`,`kind`,`product_code`,`completed_at`),
   CONSTRAINT `shop_orders_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップの購入依頼と注文時点の明細。退会後も取引記録を保持する。';
+) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ショップの購入依頼と注文時点の明細。退会後も取引記録を保持する。';
 
 CREATE TABLE `telescope_entries` (
   `sequence` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT '監視記録の連番。',
@@ -535,7 +625,7 @@ CREATE TABLE `telescope_entries` (
   KEY `telescope_entries_family_hash_index` (`family_hash`),
   KEY `telescope_entries_created_at_index` (`created_at`),
   KEY `telescope_entries_type_should_display_on_index_index` (`type`,`should_display_on_index`)
-) ENGINE=InnoDB AUTO_INCREMENT=6894503 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
+) ENGINE=InnoDB AUTO_INCREMENT=7348477 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Laravel Telescopeのリクエスト・ジョブ等の監視記録。';
 
 CREATE TABLE `telescope_entries_tags` (
   `entry_uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'タグが付く監視記録のUUID（telescope_entries.uuid）。',
@@ -594,6 +684,16 @@ CREATE TABLE `user_follows` (
   CONSTRAINT `user_follows_follower_id_foreign` FOREIGN KEY (`follower_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー間の片方向フォロー。解除後も初回通知の履歴を保持する。';
 
+CREATE TABLE `user_harvest_collection` (
+  `user_id` bigint(20) unsigned NOT NULL COMMENT '妖精の所有者',
+  `item_id` bigint(20) unsigned NOT NULL COMMENT '収穫した品目',
+  `harvested_quantity` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '全妖精が収穫で持ち帰った累計個数。購入等のみなら0',
+  PRIMARY KEY (`user_id`,`item_id`),
+  KEY `user_harvest_collection_item_id_foreign` (`item_id`),
+  CONSTRAINT `user_harvest_collection_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
+  CONSTRAINT `user_harvest_collection_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='図鑑の品目別入手実績。各ユーザー・品目に1行。所在地を保持しない';
+
 CREATE TABLE `user_hunting_masteries` (
   `user_id` bigint(20) unsigned NOT NULL,
   `target_id` bigint(20) unsigned NOT NULL,
@@ -616,7 +716,7 @@ CREATE TABLE `user_inventory_expansions` (
   UNIQUE KEY `user_inventory_expansions_grant_key_unique` (`grant_key`),
   KEY `user_inventory_expansions_user_id_foreign` (`user_id`),
   CONSTRAINT `user_inventory_expansions_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー倉庫の増枠履歴。初期200個に増枠分を加算。';
+) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー倉庫の増枠履歴。初期200個に増枠分を加算。';
 
 CREATE TABLE `user_items` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -629,7 +729,7 @@ CREATE TABLE `user_items` (
   KEY `user_items_item_id_foreign` (`item_id`),
   CONSTRAINT `user_items_item_id_foreign` FOREIGN KEY (`item_id`) REFERENCES `items` (`id`),
   CONSTRAINT `user_items_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=48 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー倉庫の品目別所持数。装備中の品を除く。';
+) ENGINE=InnoDB AUTO_INCREMENT=54 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ユーザー倉庫の品目別所持数。装備中の品を除く。';
 
 CREATE TABLE `user_social_accounts` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT COMMENT 'SNS連携レコードの内部ID。',

@@ -3,8 +3,14 @@ import type { WeaponInfo } from '../WeaponDetails';
 import type { ItemRarity } from '../itemRarity';
 
 export type Kind = 'topup' | 'item';
-type OrderKind = Kind | 'fairy';
+type OrderKind = Kind | 'fairy' | 'bundle' | 'bulk' | 'gacha';
+export type BundleItem = {id:number; name:string; code:string; category:string; rarity:ItemRarity; quantity:number};
+export type GachaPrize = Omit<BundleItem, 'quantity'> & { chance_bp:number };
+export type Gacha = {code:string; name:string; price:number; quote:string; days_left:number|null; prizes:GachaPrize[]};
+export type Bundle = {code:string; name:string; image:string; price:number; quote:string; note:string|null;
+    purchase_limit:number|null; remaining:number|null; days_left:number|null; ends_on:string|null; contents:BundleItem[]};
 export type FairyOffer = { slot: number; code: string; price: number | null; reason: string | null };
+export type BulkOffer = { size: number; regular_price: number; price: number };
 export type Product = {
     id: number;
     code: string;
@@ -15,6 +21,7 @@ export type Product = {
     filter: string;
     price: number;
     owned_quantity: number;
+    bulk_offer: BulkOffer | null;
     image: string;
     rarity: ItemRarity;
 };
@@ -25,11 +32,13 @@ export type Pack = {
     bonus_coins: number;
     bonus_percent: number;
 };
-export type Catalog = { balance: number; products: Product[]; packs: Pack[]; mock_payments: boolean; fairy_offer: FairyOffer };
-export type Intent = { reference: string; kind: OrderKind; code: string; quantity: number; unit_coins?: number };
+export type Catalog = { balance: number; paid_balance: number; gachas: Gacha[]; products: Product[]; bundles: Bundle[]; packs: Pack[]; mock_payments: boolean; fairy_offer: FairyOffer };
+export type Intent = { reference: string; kind: OrderKind; code: string; quantity: number; unit_coins?: number; quote?: string };
 export type Order = {
     reference: string;
     kind: OrderKind;
+    bundle_details?: {contents:BundleItem[]; note:string|null} | null;
+    gacha_details?: {prizes:GachaPrize[]; wins:number[]} | null;
     pending_character?: PendingCharacter | null;
     status: 'pending' | 'completed' | 'failed' | 'cancelled';
     provider: string;

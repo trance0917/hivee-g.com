@@ -6,7 +6,8 @@ const grades = { normal: ['ノーマル', 1], rare: ['レア', 2], super_rare: [
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 });
 export type InventoryItem = {
     key: string; item_id: number; category: Exclude<keyof typeof categories, 'all'>; code: string; name: string;
-    rarity: keyof typeof grades; quantity: string; description: string | null; wearer?: string | null; weapon?: WeaponInfo;
+    rarity: keyof typeof grades; quantity: string; discardable_quantity: string; id?: number;
+    description: string | null; wearer?: string | null; weapon?: WeaponInfo;
     use_effect?: { amount: number; seconds: number | null; code?: string; transfer?: string } | null;
 };
 
@@ -29,7 +30,9 @@ export function ItemTile({ item, selected, onSelect }: { item: InventoryItem; se
     </button>;
 }
 
-export function ItemDetails({ item, busy, onUse }: { item: InventoryItem; busy: boolean; onUse: () => void }) {
+export function ItemDetails({ item, busy, onUse, onDiscard }: {
+    item: InventoryItem; busy: boolean; onUse: () => void; onDiscard: () => void;
+}) {
     const currency = item.code === 'arca';
     return <section className="detail" aria-label="アイテム詳細">
         <div className={'art' + (currency ? ' currency' : '')} data-rarity={currency ? undefined : item.rarity}>
@@ -42,7 +45,11 @@ export function ItemDetails({ item, busy, onUse }: { item: InventoryItem; busy: 
         {item.wearer && <p className="owner"><span>装備者</span>{item.wearer}</p>}
         {item.description && <p className="description">{item.description}</p>}
         {item.weapon && <div className="description"><WeaponDetails weapon={item.weapon} /></div>}
-        {item.use_effect && <button type="button" className="mt-3 rounded border border-amber-800/40 bg-amber-100 px-4 py-1.5 text-sm hover:bg-amber-200"
+        <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+        {item.use_effect && <button type="button" className="rounded border border-amber-800/40 bg-amber-100 px-4 py-1.5 text-sm hover:bg-amber-200"
             disabled={busy} onClick={onUse}>1個使う</button>}
+        {item.discardable_quantity !== '0' && <button type="button" disabled={busy} onClick={onDiscard}
+            className="rounded border border-red-900/35 px-4 py-1.5 text-sm text-red-900 hover:bg-red-50">捨てる</button>}
+        </div>
     </section>;
 }

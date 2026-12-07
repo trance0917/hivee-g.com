@@ -41,6 +41,16 @@ class ShopCatalog
         return $this->acceptsProduct($item) ? $item->shop_price_coins : null;
     }
 
+    /** 通常販売中の品目について、10個を単品9個分で販売する。 */
+    public function bulkOffer(string $code, int $singlePrice): ?array
+    {
+        if (! config("shop.products.{$code}.bulk", false)) {
+            return null;
+        }
+
+        return ['size' => 10, 'regular_price' => 10 * $singlePrice, 'price' => 9 * $singlePrice];
+    }
+
     public function products(): Collection
     {
         $list = config('shop.products');
@@ -57,6 +67,7 @@ class ShopCatalog
 
                 return [$item->code => ['id' => $item->id, 'code' => $item->code, 'name' => $item->name,
                     'description' => $item->description, 'category' => $category, 'rarity' => $item->rarity, 'price' => $price,
+                    'bulk_offer' => $this->bulkOffer($item->code, $price),
                     'filter' => $category === 'equipment' ? $item->equipmentDefinition?->slot_code : $terms['filter'],
                     'weapon' => $item->equipmentDefinition?->weapon_type_code ? WeaponEffects::describe($item->equipmentDefinition) : null,
                     'image' => "/assets/images/items/{$category}/{$item->code}.webp"]];

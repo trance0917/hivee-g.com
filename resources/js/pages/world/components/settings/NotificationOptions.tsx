@@ -53,6 +53,7 @@ export default function NotificationOptions({owner}: {owner:number}) {
                 {option('email_notices', '運営からのお知らせ')}
                 {option('email_follow', '初めてフォローされたとき')}
                 {option('email_direct', '個人チャットが届いてから30分間未読のとき')}
+                {option('email_return', '妖精の帰着を10分間確認していないとき')}
                 {option('email_village_level', '所属村の精霊樹がレベルアップしたとき')}
             </div>}
             {!settings.email_available && <p className="mt-1 text-xs text-stone-600">メール通知の受け取りには確認済みのメールアドレスが必要です。</p>}

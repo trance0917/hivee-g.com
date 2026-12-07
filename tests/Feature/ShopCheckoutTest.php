@@ -54,6 +54,10 @@ class ShopCheckoutTest extends TestCase
         (require database_path('migrations/2026_12_05_020000_create_shop_transactions.php'))->up();
         (require database_path('migrations/2026_12_06_230000_add_shop_price_coins_to_items.php'))->up();
         (require database_path('migrations/2026_12_06_235000_initialize_shop_item_prices.php'))->up();
+        (require database_path('migrations/2026_12_07_060000_create_shop_bundles.php'))->up();
+        (require database_path('migrations/2026_12_07_070000_add_inventory_discards.php'))->up();
+        (require database_path('migrations/2026_12_07_090000_create_shop_gachas.php'))->up();
+        (require database_path('migrations/2026_12_08_010000_create_user_harvest_collection.php'))->up();
         DB::table('users')->insert([['id' => 1, 'name' => '春'], ['id' => 2, 'name' => '秋']]);
         $this->actingAs(User::findOrFail(1));
     }
@@ -61,6 +65,205 @@ class ShopCheckoutTest extends TestCase
     private function topup(string $code = '2000'): array
     {
         return ['reference' => (string) Str::uuid(), 'kind' => 'topup', 'code' => $code, 'quantity' => 1];
+    }
+
+    private function starterBundles(): array
+    {
+        $category = DB::table('item_categories')->where('code', 'consumable')->value('id');
+        foreach (['leafdew_nectar' => 30, 'moonlight_nectar' => 50, 'starcrown_nectar' => 80, 'warehouse_expansion_ticket' => 100] as $code => $price) {
+            DB::table('items')->insert(['category_id' => $category, 'code' => $code, 'name' => $code, 'shop_price_coins' => $price]);
+        }
+        (require database_path('migrations/2026_12_07_060001_register_starter_bundles.php'))->up();
+        return $this->getJson('/api/shop')->assertOk()->json('bundles');
+    }
+
+    private function gachaSettings(int $price = 100): array
+    {
+        $bell = DB::table('items')->where('code', 'twin_harvest_bell')->value('id');
+        return ['name' => '鈴ガチャ', 'price' => $price, 'is_active' => 1, 'position' => 1,
+            'prizes' => [['item_id' => $bell, 'percent' => '100.00', 'position' => 1]]];
+    }
+
+    private function drawIntent(array $offer, int $count): array
+    {
+        return ['reference' => (string) Str::uuid(), 'kind' => 'gacha', 'code' => $offer['code'],
+            'quantity' => $count, 'unit_coins' => $offer['price'], 'quote' => $offer['quote']];
+    }
+
+    public function test_gacha_admin_drafts_probability_display_order_and_sale_window(): void
+    {
+        $url = '/settings/shop-gachas';
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $this->get($url)->assertUnauthorized();
+        $this->withBasicAuth('admin', 'test')->withoutVite();
+        $this->get($url)->assertOk()->assertSee('狩猟用装備ガチャ')->assertSee('防具ガチャ');
+        $this->get($url.'/create')->assertOk()->assertSee('抽選内訳');
+        $this->assertDatabaseCount('shop_gachas', 5);
+        $this->getJson('/api/shop')->assertOk()->assertJsonCount(0, 'gachas');
+        $data = $this->gachaSettings();
+        $this->post($url, $data)->assertRedirect($url);
+        $data['name'] = '期間限定';
+        $data['starts_on'] = $data['ends_on'] = '2026-12-09';
+        $data['position'] = 0;
+        $data['prizes'][0]['percent'] = '99.99';
+        $this->putJson($url.'/1', $data)->assertUnprocessable()->assertJsonValidationErrors('prizes');
+        $rare = DB::table('items')->where('code', 'golden_harvest_bells')->value('id');
+        $data['prizes'][] = ['item_id' => $rare, 'percent' => '0.01', 'position' => 0];
+        $this->put($url.'/1', $data)->assertRedirect($url);
+        $this->get($url.'/1')->assertOk()->assertSee('期間限定');
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-08T14:59:59Z'));
+        $this->getJson('/api/shop')->assertJsonCount(1, 'gachas')->assertJsonPath('gachas.0.days_left', null);
+        $this->travel(1)->second();
+        $offer = $this->getJson('/api/shop')->assertJsonCount(2, 'gachas')->assertJsonPath('gachas.0.name', '期間限定')
+            ->assertJsonPath('gachas.0.days_left', 1)->assertJsonPath('gachas.0.prizes.0.chance_bp', 1)->json('gachas.0');
+        $draw = app(\App\Services\ShopGachas::class);
+        $this->assertSame($rare, $draw->prizeAt($offer['prizes'], 1));
+        foreach ([2, 10000] as $ticket) {
+            $this->assertSame($data['prizes'][0]['item_id'], $draw->prizeAt($offer['prizes'], $ticket));
+        }
+        $intent = $this->drawIntent($offer, 1);
+        $data['prizes'][0]['percent'] = '99.98';
+        $data['prizes'][1]['percent'] = '0.02';
+        $this->put($url.'/1', $data)->assertRedirect();
+        $this->postJson(self::URL, $intent)->assertUnprocessable()->assertJsonValidationErrors('code');
+        $intent = $this->drawIntent($this->getJson('/api/shop')->json('gachas.0'), 1);
+        $this->travel(1)->day();
+        $this->postJson(self::URL, $intent)->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->assertDatabaseCount('shop_orders', 0);
+    }
+
+    public function test_paid_gacha_charges_once_for_ten_independent_equipment_draws_and_keeps_receipt(): void
+    {
+        $category = DB::table('item_categories')->insertGetId(['code' => 'equipment', 'name' => '装備品']);
+        $item = DB::table('items')->insertGetId(['category_id' => $category, 'code' => 'test_hat', 'name' => '森の帽子']);
+        $data = $this->gachaSettings(210);
+        $data['prizes'][0]['item_id'] = $item;
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $this->withBasicAuth('admin', 'test')->put('/settings/shop-gachas/1', $data)->assertRedirect();
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        $offer = $this->getJson('/api/shop')->assertJsonPath('paid_balance', 2100)->json('gachas.0');
+        $ten = $this->drawIntent($offer, 10);
+        $one = $this->drawIntent($offer, 1);
+        foreach ([0, 2, 9, 11] as $invalid) {
+            $this->postJson(self::URL, array_replace($ten, ['quantity' => $invalid]))->assertUnprocessable();
+        }
+        $receipt = $this->postJson(self::URL, $ten)->assertOk()->assertJsonPath('entry.delta', -1890)
+            ->assertJsonPath('gacha_details.wins', array_fill(0, 10, $item))->json();
+        $this->postJson(self::URL, $ten)->assertOk()->assertJsonPath('gacha_details', $receipt['gacha_details']);
+        $this->postJson(self::URL, array_replace($ten, ['quantity' => 1]))->assertConflict();
+        $this->postJson(self::URL, $one)->assertOk()->assertJsonPath('entry.balance_after', 0);
+        $this->postJson(self::URL, $this->drawIntent($offer, 1))->assertUnprocessable()->assertJsonValidationErrors('balance');
+        $this->assertDatabaseCount('equipment_instances', 11);
+        DB::table('shop_gachas')->where('id', 1)->update(['is_active' => false]);
+        $this->postJson(self::URL, $ten)->assertOk()->assertJsonPath('gacha_details', $receipt['gacha_details']);
+        $this->getJson(self::URL.'?kind=item')->assertJsonCount(2, 'data');
+        $this->actingAs(User::findOrFail(2))->getJson(self::URL.'/'.$ten['reference'])->assertNotFound();
+    }
+
+    public function test_gacha_rejects_unpaid_balance_and_rolls_back_failed_ledger_write(): void
+    {
+        $data = $this->gachaSettings();
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $this->withBasicAuth('admin', 'test')->put('/settings/shop-gachas/1', $data)->assertRedirect();
+        $this->postJson(self::URL, $this->topup('100'))->assertOk();
+        $offer = $this->getJson('/api/shop')->json('gachas.0');
+        $intent = $this->drawIntent($offer, 1);
+        DB::table('shop_coin_entries')->update(['paid_balance_after' => 0]);
+        $this->postJson(self::URL, $intent)->assertUnprocessable()->assertJsonValidationErrors('balance');
+        $this->postJson(self::URL, $this->topup('100'))->assertOk();
+        ShopCoinEntry::creating(static fn () => throw new \RuntimeException('test write failure'));
+        $this->postJson(self::URL, $intent)->assertServerError();
+        $this->assertDatabaseCount('user_items', 0);
+        $this->assertDatabaseMissing('shop_orders', ['kind' => 'gacha']);
+        $this->assertSame(['balance' => 200, 'paid_balance' => 100], app(ShopCheckout::class)->balances(1));
+    }
+
+    private function bundleIntent(array $offer): array
+    {
+        return ['reference' => (string) Str::uuid(), 'kind' => 'bundle', 'code' => $offer['code'],
+            'quantity' => 1, 'unit_coins' => $offer['price'], 'quote' => $offer['quote']];
+    }
+
+    public function test_starter_bundles_deliver_all_items_once_and_keep_the_original_receipt(): void
+    {
+        $offers = $this->starterBundles();
+        $this->assertSame([300, 400, 700], array_column($offers, 'price'));
+        $expected = [[3,1,1,3,1,1,1], [3,2,1,3,2,1,2], [5,3,2,5,3,2,5]];
+        foreach ($offers as $i => $offer) {
+            $this->assertSame($expected[$i], array_column($offer['contents'], 'quantity'));
+            $this->assertSame(1, $offer['remaining']);
+            $this->assertNull($offer['ends_on']);
+        }
+        $offer = $offers[0];
+        $this->assertSame('単品購入より390コインお得', $offer['note']);
+        $intent = $this->bundleIntent($offer);
+        $this->postJson(self::URL, $intent)->assertUnprocessable()->assertJsonValidationErrors('balance');
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        $this->postJson(self::URL, $intent)->assertOk()->assertJsonPath('entry.delta', -300);
+        $this->postJson(self::URL, $intent)->assertOk();
+        $this->postJson(self::URL, $this->bundleIntent($offer))->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        foreach ($offer['contents'] as $item) {
+            $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $item['id'], 'quantity' => $item['quantity']]);
+        }
+        $this->getJson('/api/shop')->assertJsonPath('bundles.0.remaining', 0)->assertJsonPath('bundles.1.remaining', 1);
+        DB::table('shop_bundles')->where('code', $offer['code'])->update(['name' => '変更後', 'price' => 900]);
+        $this->getJson(self::URL.'/'.$intent['reference'])->assertJsonPath('product_name', '初心者パック')
+            ->assertJsonPath('unit_coins', 300)->assertJsonPath('bundle_details.contents', $offer['contents']);
+        $this->getJson(self::URL.'?kind=item')->assertJsonCount(1, 'data')->assertJsonPath('data.0.kind', 'bundle');
+        $this->actingAs(User::findOrFail(2))->getJson('/api/shop')->assertJsonPath('bundles.0.remaining', 1);
+    }
+
+    public function test_bundle_period_quota_capacity_and_changed_contents_are_checked_on_purchase(): void
+    {
+        $this->starterBundles();
+        $id = DB::table('shop_bundles')->where('code', 'starter_pack')->value('id');
+        DB::table('shop_bundles')->where('id', $id)->update(['starts_on' => '2026-12-01', 'ends_on' => '2026-12-07', 'purchase_limit' => 3]);
+        $at = fn ($time) => $this->travelTo(\Carbon\CarbonImmutable::parse($time, 'Asia/Tokyo')->setTimezone(config('app.timezone')));
+        $at('2026-11-30 23:59:59');
+        $this->getJson('/api/shop')->assertJsonMissing(['code' => 'starter_pack']);
+        $at('2026-12-01 00:00:00');
+        $offer = $this->getJson('/api/shop')->assertJsonPath('bundles.0.days_left', 7)->json('bundles.0');
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        $bell = $offer['contents'][0]['id'];
+        DB::table('shop_bundle_items')->where(['bundle_id' => $id, 'item_id' => $bell])->update(['quantity' => 2]);
+        $this->postJson(self::URL, $this->bundleIntent($offer))->assertUnprocessable()->assertJsonValidationErrors('code');
+        $offer = $this->getJson('/api/shop')->json('bundles.0');
+        DB::table('user_items')->insert(['user_id' => 1, 'item_id' => $bell, 'quantity' => 199]);
+        $this->postJson(self::URL, $this->bundleIntent($offer))->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->assertDatabaseCount('shop_orders', 1);
+        $this->assertDatabaseCount('user_items', 1);
+        DB::table('user_items')->where('user_id', 1)->delete();
+        $at('2026-12-07 23:59:59');
+        for ($i = 0; $i < 3; ++$i) {
+            $this->postJson(self::URL, $this->bundleIntent($offer))->assertOk();
+        }
+        $this->getJson('/api/shop')->assertJsonPath('bundles.0.days_left', 1)->assertJsonPath('bundles.0.remaining', 0);
+        $this->postJson(self::URL, $this->bundleIntent($offer))->assertUnprocessable();
+        $this->actingAs(User::findOrFail(2))->getJson('/api/shop')->assertJsonPath('bundles.0.remaining', 3);
+        $at('2026-12-08 00:00:00');
+        $this->postJson(self::URL, $this->bundleIntent($offer))->assertUnprocessable()->assertJsonValidationErrors('code');
+        DB::table('shop_bundles')->where('id', $id)->update(['starts_on' => '2026-12-08', 'ends_on' => '2026-12-10']);
+        $this->actingAs(User::findOrFail(1))->getJson('/api/shop')->assertJsonPath('bundles.0.remaining', 3);
+    }
+
+    public function test_admin_can_create_and_edit_named_bundles_and_disable_sales(): void
+    {
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $url = '/settings/shop-bundles';
+        $this->get($url)->assertUnauthorized();
+        $this->withBasicAuth('admin', 'test')->withoutVite();
+        $this->get($url.'/create')->assertOk()->assertSee('販売開始日');
+        $bell = DB::table('items')->where('code', 'twin_harvest_bell')->value('id');
+        $data = ['code' => 'trial', 'name' => '遠征セット', 'price' => 80, 'note' => '遠征用',
+            'purchase_limit' => 3, 'is_active' => true, 'items' => [['item_id' => $bell, 'quantity' => 2]]];
+        $this->post($url, $data)->assertRedirect($url);
+        $id = DB::table('shop_bundles')->where('code', 'trial')->value('id');
+        $this->get($url.'/'.$id)->assertOk()->assertSee('遠征セット');
+        $this->getJson('/api/shop')->assertJsonPath('bundles.0.note', '遠征用');
+        $this->putJson($url.'/'.$id, $data + ['starts_on' => '2026-12-07', 'ends_on' => '2026-12-01'])
+            ->assertUnprocessable()->assertJsonValidationErrors('ends_on');
+        $this->put($url.'/'.$id, array_replace($data, ['is_active' => false]))->assertRedirect($url);
+        $this->getJson('/api/shop')->assertJsonCount(0, 'bundles');
     }
 
     private function bell(int $qty = 1): array
@@ -73,12 +276,66 @@ class ShopCheckoutTest extends TestCase
         return ['reference' => (string) Str::uuid(), 'kind' => 'fairy', 'code' => "fairy-slot-{$slot}", 'unit_coins' => $price, 'quantity' => 1];
     }
 
+    public function test_bulk_offers_follow_single_prices_and_deliver_ten_items_per_pack(): void
+    {
+        $this->starterBundles(); // 花蜜と鍵も登録して単品・10個販売・セット品を同じカタログで確認する。
+        $products = collect($this->getJson('/api/shop')->assertOk()->json('products'))->keyBy('code');
+        $expected = ['leafdew_nectar' => 30, 'moonlight_nectar' => 50, 'starcrown_nectar' => 80,
+            'twin_harvest_bell' => 50, 'golden_harvest_bells' => 90, 'midnight_harvest_bells' => 130];
+        foreach ($expected as $code => $unit) {
+            $this->assertSame(['size' => 10, 'regular_price' => 10 * $unit, 'price' => 9 * $unit], $products[$code]['bulk_offer']);
+        }
+        $this->assertNull($products['warehouse_expansion_ticket']['bulk_offer']);
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        $intent = ['kind' => 'bulk', 'reference' => (string) Str::uuid(), 'code' => 'leafdew_nectar', 'unit_coins' => 30, 'quantity' => 20];
+        $this->postJson(self::URL, $intent)->assertOk()->assertJsonPath('quantity', 20)
+            ->assertJsonPath('entry.delta', -540)->assertJsonPath('entry.balance_after', 1560);
+        $itemId = $products['leafdew_nectar']['id'];
+        DB::table('items')->where('id', $itemId)->update(['shop_price_coins' => 31, 'name' => '改名後の花蜜']);
+        $this->postJson(self::URL, $intent)->assertOk()->assertJsonPath('entry.delta', -540);
+        $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $itemId, 'quantity' => 20]);
+        $this->postJson(self::URL, array_replace($intent, ['kind' => 'item']))->assertConflict();
+        $this->postJson(self::URL, array_replace($intent, ['reference' => (string) Str::uuid()]))->assertUnprocessable();
+        $catalog = $this->getJson('/api/shop')->assertOk()->json('products');
+        $offer = collect($catalog)->firstWhere('code', 'leafdew_nectar');
+        $this->assertSame(['size' => 10, 'regular_price' => 310, 'price' => 279], $offer['bulk_offer']);
+        $this->assertSame(20, $offer['owned_quantity']);
+        $this->getJson(self::URL.'?kind=item')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.kind', 'bulk')->assertJsonPath('data.0.product_name', $products['leafdew_nectar']['name'].'×10')
+            ->assertJsonPath('data.0.unit_coins', 30)->assertJsonPath('data.0.entry.delta', -540);
+    }
+
+    public function test_bulk_checkout_rejects_invalid_quantities_ineligible_items_and_insufficient_capacity_or_coins(): void
+    {
+        $this->starterBundles();
+        $buy = array_replace($this->bell(10), ['kind' => 'bulk']);
+        $this->postJson(self::URL, $buy)->assertUnprocessable()->assertJsonValidationErrors('balance');
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        foreach ([0, 1, 9, 11, -10, 10.5] as $quantity) {
+            $this->postJson(self::URL, array_replace($buy, ['quantity' => $quantity]))->assertUnprocessable();
+        }
+        $this->postJson(self::URL, array_replace($buy, ['code' => 'warehouse_expansion_ticket', 'unit_coins' => 100]))->assertUnprocessable();
+        $this->postJson(self::URL, array_replace($buy, ['unit_coins' => 45]))->assertUnprocessable();
+        $stock = ['user_id' => 1, 'item_id' => DB::table('items')->where('code', 'twin_harvest_bell')->value('id')];
+        DB::table('user_items')->insert($stock + ['quantity' => 191]);
+        $this->postJson(self::URL, $buy)->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->assertDatabaseHas('user_items', $stock + ['quantity' => 191]);
+        $this->assertDatabaseCount('shop_coin_entries', 1);
+        DB::table('user_items')->where($stock)->update(['quantity' => 190]);
+        $this->postJson(self::URL, $buy)->assertOk()->assertJsonPath('entry.delta', -450);
+        $this->assertDatabaseHas('user_items', $stock + ['quantity' => 200]);
+    }
+
     public function test_gatherer_owner_can_buy_a_hunting_weapon_once_and_view_its_effects(): void
     {
         (require database_path('migrations/2026_11_30_010010_create_equipment_effects_table.php'))->up();
         (require database_path('migrations/2026_12_05_050000_create_weapon_and_crafting_tables.php'))->up();
         $category = DB::table('item_categories')->insertGetId(['code' => 'equipment', 'name' => '装備品']);
         $id = DB::table('items')->insertGetId(['code' => 'twig_bow', 'name' => '若枝の弓', 'category_id' => $category, 'shop_price_coins' => 100]);
+        Schema::create('village_special_drop_items', fn (Blueprint $t) => $t->unsignedBigInteger('item_id'));
+        (require database_path('migrations/2026_12_08_010000_register_village_collectibles.php'))->up();
+        DB::table('village_special_drop_items')->insert(['item_id' => $id]);
+        $this->assertCount(0, \App\Services\HarvestCollection::villageItems(1));
         DB::table('weapon_types')->insert(['code' => 'bow', 'name' => '弓', 'bonus_specialty' => 1]);
         DB::table('equipment_definitions')->insert(['item_id' => $id, 'slot_code' => 'weapon', 'weapon_type_code' => 'bow']);
         DB::table('weapon_type_effects')->insert(['weapon_type_code' => 'bow', 'stat_code' => 'hunting_normal_quantity',
@@ -93,6 +350,10 @@ class ShopCheckoutTest extends TestCase
         $this->postJson(self::URL, $buy)->assertOk();
         $this->getJson('/api/shop')->assertOk()->assertJsonPath('products.0.owned_quantity', 1);
         $this->assertDatabaseHas('equipment_instances', ['user_id' => 1, 'item_id' => $id, 'carrier_id' => null, 'equipment_id' => null]);
+        $entry = \App\Services\HarvestCollection::villageItems(1)->sole();
+        $this->assertSame('twig_bow', $entry->code);
+        $this->assertEquals(0, $entry->quantity);
+        $this->assertCount(0, \App\Services\HarvestCollection::villageItems(2));
         $this->getJson(self::URL.'?kind=item')->assertJsonCount(1, 'data')->assertJsonPath('data.0.product_name', '若枝の弓');
     }
 
@@ -416,6 +677,20 @@ class ShopCheckoutTest extends TestCase
         $this->assertDatabaseCount('characters', 4);
         $this->assertSame(2010, app(ShopCheckout::class)->balance(1));
         $this->assertSame(1, DB::table('shop_coin_entries')->where('delta', -1200)->count());
+        // 残高に余裕があっても、期間内で残り1回のセットを同時に購入できるのは1件だけ。
+        $offer = $this->starterBundles()[0];
+        $this->race([$this->bundleIntent($offer), $this->bundleIntent($offer)], 1);
+        $this->assertSame(1710, app(ShopCheckout::class)->balance(1));
+        $this->assertSame(1, DB::table('shop_orders')->where('kind', 'bundle')->count());
+        $this->assertEquals(13, DB::table('user_items')->where('user_id', 1)->sum('quantity'));
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $this->withBasicAuth('admin', 'test')->put('/settings/shop-gachas/1', $this->gachaSettings(190))->assertRedirect();
+        $gacha = $this->getJson('/api/shop')->json('gachas.0');
+        $ten = $this->drawIntent($gacha, 10);
+        $this->race([$ten, $ten], 2);
+        $this->assertSame(0, app(ShopCheckout::class)->balance(1));
+        $this->assertSame(1, DB::table('shop_orders')->where('kind', 'gacha')->count());
+        $this->assertEquals(23, DB::table('user_items')->where('user_id', 1)->sum('quantity'));
     }
 
     private function race(array $intents, int $successes): void

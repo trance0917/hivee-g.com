@@ -18,6 +18,12 @@
         <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
            href="{{ route('settings.items.index') }}">アイテムマスタ管理</a>
         <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
+           href="{{ route('settings.bundles.index') }}">ショップのセット商品</a>
+        <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
+           href="{{ route('settings.gachas.index') }}">有料ガチャ管理</a>
+        <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
+           href="{{ route('settings.login-bonuses.index') }}">連続ログインボーナス</a>
+        <a class="mt-3 block rounded-md border border-slate-200 bg-white px-5 py-4 font-semibold hover:bg-slate-100"
            href="{{ route('settings.terrain-harvest.index') }}">地形別の収穫時間</a>
     </main>
 </body>

@@ -3,6 +3,7 @@ import {Link, useNavigate} from 'react-router-dom';
 import Header from "@/components/Header";
 import { useLoginModalStore } from "@/stores/useLoginModalStore";
 import { useUser } from "@/stores/useInitialDataStore";
+import LoginBonus from './world/components/LoginBonus';
 
 export default function Index() {
     const openLoginModal = useLoginModalStore((state) => state.openLoginModal);
@@ -25,6 +26,7 @@ export default function Index() {
 
     return (
         <>
+            {user && !user.profile_setup_required && <LoginBonus key={user.id} owner={user.id}/>}
             <style>{`
             :root {
               --ink: #56483b;

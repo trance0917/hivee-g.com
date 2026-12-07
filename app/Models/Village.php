@@ -134,7 +134,7 @@ class Village extends Model
             ->join('item_categories', 'item_categories.id', '=', 'items.category_id')
             ->orderBy('village_special_drop_items.rarity')
             ->orderBy('village_special_drop_items.id')
-            ->select(['items.code', 'items.name', 'item_categories.code as category_code', 'village_special_drop_items.rarity'])
+            ->select(['items.code', 'items.name', 'items.unit_weight', 'item_categories.code as category_code', 'village_special_drop_items.rarity'])
             ->selectRaw("'village' as source, NULL as specialty")
             ->get();
     }

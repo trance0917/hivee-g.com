@@ -10,6 +10,10 @@ final class WarehouseStock
     /** 呼び出し元は取得・返却・製作を通して同じユーザー行を先にロックする。 */
     public static function change(int $userId, int $itemId, int $delta): void
     {
+        if ($delta > 0) {
+            // 入手の事実だけを記録。村独自品の購入や製作は図鑑を解禁するが収穫数を増やさない。
+            DB::table('user_harvest_collection')->insertOrIgnore(['user_id' => $userId, 'item_id' => $itemId]);
+        }
         if (self::isEquipment($itemId)) {
             if ($delta > 0) {
                 EquipmentInstance::grant($userId, $itemId, $delta);

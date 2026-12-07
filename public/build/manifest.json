@@ -33,7 +33,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-BWgCrEL-.css",
+    "file": "assets/app-COPaCaKA.css",
     "name": "app",
     "names": [
       "app.css"
@@ -42,7 +42,7 @@
     "isEntry": true
   },
   "resources/js/main.tsx": {
-    "file": "assets/main-CHW2bNvw.js",
+    "file": "assets/main-CTWEtUF7.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,
@@ -55,7 +55,7 @@
       "_worldModelLayer-BETEZNc9.js"
     ],
     "css": [
-      "assets/main-BeXVnm_j.css"
+      "assets/main-C6VMEQgc.css"
     ]
   },
   "resources/js/settings/spirit-tree-sizes.ts": {

@@ -13,6 +13,20 @@ class InventoryController extends Controller
         return response()->json($inventory->contents($request->user()->id));
     }
 
+    public function discard(Request $request, UserInventory $inventory)
+    {
+        $input = $request->validate([
+            'item_id' => ['required', 'integer', 'min:1'],
+            'instance_id' => ['nullable', 'integer', 'min:1'],
+            'quantity' => ['required', 'integer', 'min:1'],
+            'reference' => ['required', 'uuid'],
+        ]);
+        $owner = $request->user()->id;
+        $inventory->discard($owner, $input['item_id'], $input['instance_id'] ?? null, $input['quantity'], $input['reference']);
+
+        return response()->json($inventory->contents($owner));
+    }
+
     public function useItem(Request $request, UserInventory $inventory)
     {
         $input = $request->validate([

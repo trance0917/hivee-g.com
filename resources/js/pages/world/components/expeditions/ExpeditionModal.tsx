@@ -7,7 +7,7 @@ import ExpeditionForm,{Contributions,SharedEffects} from './ExpeditionForm';
 import {duration,phase,type ExpeditionScreen,type Trip} from './types';
 import './expeditions.css';
 
-type Props = {screen:ExpeditionScreen; trips:Trip[]; offset:number; error:string; open:(s:ExpeditionScreen)=>void; close:()=>void; refresh:()=>Promise<void>; markRead:(id:number)=>Promise<void>; unreadCount:number; hasOlderResults:boolean};
+type Props = {screen:ExpeditionScreen; trips:Trip[]; offset:number; error:string; open:(s:ExpeditionScreen)=>void; close:()=>void; refresh:()=>Promise<void>; markRead:(id:number, characterIds:number[])=>Promise<void>; unreadCount:number; hasOlderResults:boolean};
 export default function ExpeditionModal({screen,trips,offset,error,open,close,refresh,markRead,unreadCount,hasOlderResults}:Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const scope=useId();

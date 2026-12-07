@@ -32,10 +32,11 @@ final class SendWorldNotificationEmails extends Command
                             $recipient = User::find($direct ? $source->recipient_user_id : $source->user_id);
                             $key = $direct ? 'email_direct' : $source->mailPreferenceKey();
                             if ($key && $recipient?->acceptsWorldMail($key)
-                                && (! $direct || $source->recipient_read_at === null)) {
+                                && ($direct ? $source->recipient_read_at === null : $source->needsMail())) {
                                 $mail = $direct
                                     ? new WorldNotificationMail('未読の個人チャットがあります', '個人チャットが届いています。ワールドのチャット欄でご確認ください。')
-                                    : new WorldNotificationMail('お知らせが届きました', $source->formatted_message);
+                                    : new WorldNotificationMail($source->notification_type === Notification::TYPE_HARVEST_RETURN
+                                        ? '妖精が収穫から帰着しました' : 'お知らせが届きました', $source->formatted_message);
                                 Mail::to($recipient->email)->send($mail);
                             }
                             $source->newQuery()->whereKey($row->id)->toBase()->update(['mail_due_at' => null]);

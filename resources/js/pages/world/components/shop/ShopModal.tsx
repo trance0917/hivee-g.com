@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PanelFrame from '../panels/PanelFrame';
 import { ShopProducts } from './ShopProducts';
+import { availability, BundleContents } from './BundleDetails';
 import { WeaponDetails } from '../WeaponDetails';
 import { History, Receipt } from './ShopOrders';
 import {
@@ -13,6 +14,7 @@ import {
     orderReference,
     pendingIntent,
     type Catalog,
+    type Bundle,
     type Kind,
     type Order,
     type Pack,
@@ -20,10 +22,13 @@ import {
     type Intent,
 } from './shopTypes';
 import CoinAmount from './CoinAmount';
+import BulkPrice from './BulkPrice';
+import GachaDetails from './GachaDetails';
+import type { Gacha } from './shopTypes';
 import { ItemThumbnail } from '../ItemArtwork';
 import './shop.css';
 
-type Page = 'shop' | 'packs' | 'product' | 'history' | 'fairy';
+type Page = 'shop' | 'packs' | 'product' | 'bulk' | 'history' | 'fairy' | 'bundle' | 'gacha';
 
 // POSTの応答と取引番号からの復帰で同じ選択画面を開く。初期ロード時はAPIから同じ枠が届く。
 function resumeFairy(order: Order, userId: number) {
@@ -43,6 +48,8 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
     const [catalog, setCatalog] = useState<Catalog | null>(null);
     const [pack, setPack] = useState<Pack | null>(null);
     const [product, setProduct] = useState<Product | null>(null);
+    const [bundle, setBundle] = useState<Bundle | null>(null);
+    const [gacha, setGacha] = useState<Gacha | null>(null);
     const [qty, setQty] = useState(1);
     const [kind, setKind] = useState<Kind>('topup');
     const [order, setOrder] = useState<Order | null>(null);
@@ -56,6 +63,10 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
     const [restored, setRestored] = useState(() => pendingIntent(storageKey)?.reference);
     const reference = ref || restored;
     const fairyPrice = catalog?.fairy_offer.price ?? null;
+    const bulk = page === 'bulk' ? product?.bulk_offer : null;
+    const itemCount = qty * (bulk?.size ?? 1);
+    const maxQty = Math.floor(2147483647 / (bulk?.size ?? 1));
+    const totalPrice = qty * (bulk?.price ?? product?.price ?? 0);
 
     useEffect(() => {
         const d = dialog.current;
@@ -177,10 +188,11 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
         }
     }
     const title = reference
-        ? '購入明細'
+        ? (order?.kind === 'gacha' ? 'ガチャ結果' : '購入明細')
+        : page === 'gacha' ? '有料ガチャ'
         : page === 'packs'
           ? 'コイン購入'
-          : page === 'product'
+          : page === 'product' || page === 'bulk' || page === 'bundle'
             ? '商品購入'
             : page === 'history'
               ? historyTitle(kind)
@@ -250,12 +262,16 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                 <div hidden={page !== 'shop'}>
                                     <ShopProducts
                                         products={catalog.products}
+                                        bundles={catalog.bundles}
+                                        gachas={catalog.gachas}
+                                        onGacha={g => {setGacha(g); setPage('gacha');}}
+                                        onBundle={b => {setBundle(b); setPage('bundle');}}
                                         fairyOffer={catalog.fairy_offer}
                                         onAddFairy={() => setPage('fairy')}
-                                        onPick={(p) => {
+                                        onPick={(p, isBulk) => {
                                             setProduct(p);
                                             setQty(1);
-                                            setPage('product');
+                                            setPage(isBulk ? 'bulk' : 'product');
                                         }}
                                         onHistory={(k) => {
                                             setKind(k);
@@ -263,6 +279,9 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                         }}
                                     />
                                 </div>
+                                {page === 'gacha' && gacha && <GachaDetails key={gacha.code} offer={gacha} balance={catalog.paid_balance} busy={busy}
+                                    draw={quantity => purchase({ reference: orderReference(), kind: 'gacha', code: gacha.code,
+                                        quantity, unit_coins: gacha.price, quote: gacha.quote })}/>}
                                 {page === 'fairy' && fairyPrice !== null && (
                                     <>
                                         <p className="my-4"><CoinAmount amount={fairyPrice}/>で妖精を追加します。よろしいですか？</p>
@@ -333,50 +352,66 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                         </div>
                                     </>
                                 )}
-                                {page === 'product' && product && (
+                                {page === 'bundle' && bundle && <>
+                                    <div className="shop-row"><img className="size-16 object-contain" src={bundle.image} alt=""/>
+                                        <span><b>{bundle.name}</b><small>{availability(bundle)}</small></span></div>
+                                    {bundle.note && <p>{bundle.note}</p>}
+                                    {bundle.ends_on && <small>販売終了　{bundle.ends_on}（日本時間）</small>}
+                                    <BundleContents items={bundle.contents}/>
+                                    <div className="shop-actions">
+                                        <span>合計 <CoinAmount amount={bundle.price}/></span>
+                                        <button className="world-primary-button" disabled={busy || bundle.remaining === 0 || catalog.balance < bundle.price}
+                                            onClick={() => purchase({reference:orderReference(), kind:'bundle', code:bundle.code,
+                                                unit_coins:bundle.price, quantity:1, quote:bundle.quote})}>
+                                            {bundle.remaining === 0 ? '購入上限に達しました' : catalog.balance < bundle.price ? 'コインが足りません' : 'セットを購入する'}
+                                        </button>
+                                    </div>
+                                </>}
+                                {(page === 'product' || page === 'bulk') && product && (
                                     <>
                                         <div className="shop-row">
                                             <ItemThumbnail item={product} className="size-[52px]" />
-                                            <div><b>{product.name}</b><small>所有：{number(product.owned_quantity)}個</small></div>
+                                            <div><b>{product.name}{bulk && '×' + bulk.size}</b><small>所有：{number(product.owned_quantity)}個</small></div>
                                         </div>
                                         {product.description && <p>{product.description}</p>}
                                         {product.weapon && <WeaponDetails weapon={product.weapon} />}
                                         <div className="shop-actions">
-                                            <label htmlFor={scope+'-quantity'}>数量</label>
+                                            <label htmlFor={scope+'-quantity'}>{bulk ? 'セット数' : '数量'}</label>
                                             <div className="shop-quantity">
                                                 <button type="button" aria-label="購入数を減らす" disabled={busy || qty <= 1}
                                                     onClick={() => setQty(q => q - 1)}>−</button>
                                                 <input id={scope+'-quantity'} type="text" inputMode="numeric" pattern="[0-9]*"
                                                     disabled={busy} value={qty || ''} onChange={e => {
                                                         const value = e.target.value.normalize('NFKC');
-                                                        if (/^\d*$/.test(value) && Number(value) <= 2147483647) setQty(Number(value));
+                                                        if (/^\d*$/.test(value) && Number(value) <= maxQty) setQty(Number(value));
                                                     }} onBlur={() => setQty(q => Math.max(1, q))}/>
-                                                <button type="button" aria-label="購入数を増やす" disabled={busy || qty >= 2147483647}
+                                                <button type="button" aria-label="購入数を増やす" disabled={busy || qty >= maxQty}
                                                     onClick={() => setQty(q => q + 1)}>＋</button>
                                             </div>
+                                            {bulk && <span>受取 {number(itemCount)}個</span>}
                                         </div>
                                         <div className="shop-actions">
-                                            合計 <CoinAmount amount={qty * product.price}/>
+                                            合計 {bulk ? <BulkPrice regular={bulk.regular_price} discounted={bulk.price} count={qty}/> : <CoinAmount amount={totalPrice}/>}
                                             <button
                                                 className="world-primary-button"
                                                 disabled={
                                                     busy ||
                                                     !Number.isInteger(qty) ||
                                                     qty < 1 ||
-                                                    qty > 2147483647 ||
-                                                    qty * product.price > catalog.balance
+                                                    qty > maxQty ||
+                                                    totalPrice > catalog.balance
                                                 }
                                                 onClick={() =>
                                                     purchase({
                                                         reference: orderReference(),
-                                                        kind: 'item',
+                                                        kind: bulk ? 'bulk' : 'item',
                                                         code: product.code,
-                                                        quantity: qty,
+                                                        quantity: itemCount,
                                                         unit_coins: product.price,
                                                     })
                                                 }
                                             >
-                                                {qty * product.price > catalog.balance
+                                                {totalPrice > catalog.balance
                                                     ? 'コインが足りません'
                                                     : 'コインで購入する'}
                                             </button>

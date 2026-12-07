@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import axios from 'axios';
 import { ItemImage } from '../panels/VillageHarvestItems';
 import { rarities } from '../itemRarity';
@@ -8,7 +8,7 @@ import JournalIcon from './JournalIcon';
 type Tab = 'active' | 'results';
 type Props = {
     trips: Trip[]; now: number; unreadCount: number; hasOlder: boolean; initialTab?: Tab; initialResult?: number;
-    markRead: (id: number) => Promise<void>; onTrip: (id: number) => void;
+    markRead: (id: number, characterIds: number[]) => Promise<void>; onTrip: (id: number) => void;
 };
 const arrivalDate = new Intl.DateTimeFormat('ja-JP', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', timeZone:'Asia/Tokyo'});
 
@@ -43,7 +43,7 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
     const [readError, setReadError] = useState<number>();
     const [loading, setLoading] = useState(false);
     const pageRequest = useRef<AbortController | null>(null);
-    const inFlight = useRef(new Set<number>());
+    const inFlight = useRef(new Set<string>());
     const initialOpened = useRef(false);
     const [linked, setLinked] = useState<Trip>();
     const [linkError, setLinkError] = useState(false);
@@ -66,28 +66,42 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
     }, [initialResult, found, attempt]);
 
     async function acknowledge(t: Trip) {
-        if (!t.unread || inFlight.current.has(t.id)) return;
-        inFlight.current.add(t.id);
+        const ids = t.members.filter(m => m.mine && m.rewards !== undefined).map(m => m.id);
+        const key = [t.id, ...ids].join(':');
+        if (!t.unread || !ids.length || inFlight.current.has(key)) return;
+        inFlight.current.add(key);
         setReadError(undefined);
         try {
-            await markRead(t.id);
+            await markRead(t.id, ids);
             setLinked(row => row?.id === t.id ? {...row, unread:false} : row);
             setOlder(rows => rows.map(row => row.id === t.id ? {...row, unread:false} : row));
         } catch {
             setReadError(t.id);
         } finally {
-            inFlight.current.delete(t.id);
+            inFlight.current.delete(key);
         }
     }
-    // 遠征詳細から「収穫結果を見る」を押した場合だけ、該当行を開いて既読にする。
+    // 開いた明細に後続の妖精の結果が加わった場合も、実際に表示した分を既読にする。
+    const openReport = tab === 'results' ? displayed.find(t => t.id === expanded && t.unread) : undefined;
+    const visibleResults = openReport && [openReport.id, ...openReport.members
+        .filter(m => m.mine && m.rewards !== undefined).map(m => m.id)].join(':');
+    const readOpenReport = useEffectEvent(() => {
+        if (openReport && !document.hidden) void acknowledge(openReport);
+    });
+    useEffect(() => {
+        if (!visibleResults) return;
+        const readVisible = () => readOpenReport();
+        readVisible();
+        document.addEventListener('visibilitychange', readVisible);
+        return () => document.removeEventListener('visibilitychange', readVisible);
+    }, [visibleResults]);
     useEffect(() => {
         const report = initialResult && (trips.find(t => t.id === initialResult && t.members.some(m => m.mine && m.rewards !== undefined)) ?? linked);
         if (report && !initialOpened.current) {
             initialOpened.current = true;
             document.getElementById('journal-result-'+report.id)?.scrollIntoView({block:'nearest'});
-            void acknowledge(report);
         }
-    }, [initialResult, trips, linked, markRead]);
+    }, [initialResult, trips, linked]);
     useEffect(() => () => pageRequest.current?.abort(), []);
 
     async function loadOlder() {
@@ -140,7 +154,7 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
                     const isOpen = expanded === t.id;
                     return <article className="journal-entry" data-read={!t.unread} key={t.id}>
                         <button type="button" className="journal-row w-full" aria-expanded={isOpen}
-                            onClick={()=>{setTab('results'); setExpanded(isOpen ? undefined : t.id); if (!isOpen) void acknowledge(t);}}>
+                            onClick={()=>{setTab('results'); setExpanded(isOpen ? undefined : t.id);}}>
                             <span className="journal-art">{first ? <RewardImage reward={first}/> : <JournalIcon/>}</span>
                             <span className="grow min-w-0"><small><span className="journal-state">{t.unread ? '未読' : '既読'}</span>
                                 {t.mode==='solo' ? '単独収穫' : '合同収穫'}</small>

@@ -2,7 +2,7 @@
 
 ワールドでは、村民手帳から狩場の熟練度や収穫実績を確認し、ほかの村民をフォローできる。初回フォローと妖精の帰着は本人のベルに届く。[村民手帳](VILLAGE_PROGRESSION.md#user-profile)・[お知らせ](VILLAGE_PROGRESSION.md#follow-notifications)
 
-今後の報酬と村の成長については、[30日間のデイリーボーナス報酬表](VILLAGE_PROGRESSION.md#daily-login-bonus)、[デイリークエスト候補](VILLAGE_PROGRESSION.md#デイリークエスト案)、[アイテム図鑑・在籍称号の構想](VILLAGE_PROGRESSION.md)を参照。
+[連続ログインボーナスの報酬表](VILLAGE_PROGRESSION.md#daily-login-bonus)に配布条件と管理方法を掲載する。ワールドから開ける[アイテム図鑑](VILLAGE_PROGRESSION.md#アイテム図鑑とサイドクエスト)は収穫と村独自品の入手実績を記録する。[デイリークエスト候補と在籍称号](VILLAGE_PROGRESSION.md)は今後のゲーム仕様を扱う。
 
 > 更新日: 2026-11-24（初回プレイの流れを現行ソースで確認）  
 > 情報源: 開発者がチャットで提示したゲーム構想。**ソースコードに実装されていることを保証する文書ではない。**  

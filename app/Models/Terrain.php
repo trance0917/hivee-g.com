@@ -79,16 +79,4 @@ class Terrain extends Model
         return $this->hasMany(TerrainHarvestItem::class, 'terrain_code', 'code');
     }
 
-    /** 村情報のアイコン列。レア度ごとに狩猟→採集と並べ、最後に系統共通のエピックを置く。 */
-    public function harvestItemPreviews(): \Illuminate\Support\Collection
-    {
-        return $this->harvestSlots()->toBase()
-            ->join('items', 'items.id', '=', 'terrain_harvest_items.item_id')
-            ->join('item_categories', 'item_categories.id', '=', 'items.category_id')
-            ->orderByRaw("CASE terrain_harvest_items.rarity WHEN 'normal' THEN 1 WHEN 'rare' THEN 2 WHEN 'super_rare' THEN 3 ELSE 4 END")
-            ->orderBy('specialty')
-            ->select(['items.code', 'items.name', 'item_categories.code as category_code', 'specialty', 'terrain_harvest_items.rarity'])
-            ->selectRaw("'terrain' as source")
-            ->get();
-    }
 }

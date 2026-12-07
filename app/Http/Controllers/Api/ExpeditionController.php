@@ -80,9 +80,14 @@ final class ExpeditionController extends Controller
     public function readResult(Request $request, int $id)
     {
         $owner = $request->user()->id;
+        $data = $request->validate([
+            'character_ids' => ['sometimes', 'array', 'list', 'min:1', 'max:'.HarvestExpedition::MAX_MEMBERS],
+            'character_ids.*' => ['integer', 'min:1', 'distinct'],
+        ]);
         $trip = $this->resultsFor($owner)->findOrFail($id);
         // 同じ所有者が複数体出しても手帳には一件。再送しても最初の既読日時を保持する。
         $trip->members()->where('user_id', $owner)->whereNull('result_read_at')
+            ->when(isset($data['character_ids']), fn ($query) => $query->whereIntegerInRaw('character_id', $data['character_ids']))
             ->when($trip->state !== 'done', fn ($q) => $q->whereNotNull('settled_at'))->update(['result_read_at' => now()]);
 
         return ['unread_count' => $this->unreadCount($owner)];

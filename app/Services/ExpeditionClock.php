@@ -60,9 +60,10 @@ final class ExpeditionClock
         $fairy = Character::lockForUpdate()->findOrFail($member->character_id);
         $fairy->stationed_at = null;
         $fairy->save();
+        $mastery = HuntingMastery::forTarget($owner->id, $owner->village_id, $member->expedition->target_id);
         $member->update(['level' => $fairy->level, 'specialty' => $fairy->specialty->value,
-            'home_id' => $owner->village_id, 'departed_at' => $when]
-            + HuntingMastery::atDeparture($owner->id, $owner->village_id, $member->expedition->target_id));
+            'home_id' => $owner->village_id, 'departed_at' => $when,
+            'personal_start_bps' => $mastery['personal_bps'], 'tree_start_bps' => $mastery['village_bps']]);
         ExpeditionSupplies::release($member, consume: true);
     }
 
@@ -119,12 +120,18 @@ final class ExpeditionClock
                     DB::table('character_items')->insert($key + ['quantity' => $reward['quantity']]);
                 }
             }
+            HarvestCollection::record($owner->id, $member->rewards);
             app(ExperienceService::class)->awardOnce($fairy, 'harvest_expedition', $member->id, $member->exp);
+            $bag = null;
             if ($owner->village_id === $fairy->village_id) {
                 WarehouseStock::unload($owner->id, $fairy->id);
+            } else {
+                // EXPは別のモデルで付与されるため、レベルアップ後の上限で出発時と同じ判定を行う。
+                $fairy->refresh();
+                $bag = app(CharacterBag::class)->bagLoad($fairy, WeaponEffects::active($fairy));
             }
             $member->update(['settled_at' => $member->returns_at ?? $when]);
-            Notification::recordHarvestReturn($trip, $member, $fairy);
+            Notification::recordHarvestReturn($trip, $member, $owner, $fairy, $bag);
             $fairy->stationed_at = $member->settled_at;
             $fairy->harvest_expedition_id = null;
             $fairy->save();

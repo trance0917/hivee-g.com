@@ -14,7 +14,7 @@ class ShopOrder extends Model
 
     protected function casts(): array
     {
-        return ['created_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
+        return ['created_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime', 'bundle_details' => 'array', 'gacha_details' => 'array'];
     }
 
     public function entry(): HasOne

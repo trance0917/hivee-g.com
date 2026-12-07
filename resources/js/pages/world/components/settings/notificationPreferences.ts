@@ -10,6 +10,7 @@ export type Preferences = {
     email_enabled: boolean;
     email_notices: boolean;
     email_direct: boolean;
+    email_return: boolean;
     email_follow: boolean;
     email_village_level: boolean;
 };

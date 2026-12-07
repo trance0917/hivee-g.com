@@ -42,6 +42,17 @@ class ItemMasterController extends Controller
         ]);
     }
 
+    public function updateDiscardable(Request $request, Item $item): RedirectResponse
+    {
+        $input = $request->validate(['is_discardable' => ['required', 'boolean']]);
+        abort_if($item->code === 'arca', 422, 'アルカは常に廃棄不可です。');
+        $item->is_discardable = (bool) $input['is_discardable'];
+        $item->save();
+
+        return redirect()->route('settings.items.index', Arr::only($request->query(), ['category', 'per_page', 'page']))
+            ->with('status', $item->name.'の廃棄設定を保存しました。');
+    }
+
     public function updatePrice(Request $request, int $item, ShopCatalog $catalog): RedirectResponse
     {
         $range = 'between:1,'.self::MAX_PRICE;

@@ -3,9 +3,10 @@ import { rarities } from '../itemRarity';
 import '../itemRarity.css';
 
 export type HarvestItem = {
-    code: string;
-    name: string;
-    category_code: string;
+    code?: string;
+    name?: string;
+    category_code?: string;
+    unit_weight?: number;
     source: 'terrain' | 'village';
     specialty: 1 | 2 | null;
     rarity: keyof typeof rarities;
@@ -16,19 +17,21 @@ function slotKey(item: HarvestItem) {
     return [item.source, item.rarity, item.specialty, item.code].join(':');
 }
 
-function slotLabel(item: HarvestItem) {
+export function slotLabel(item: HarvestItem) {
     const group = item.source === 'village' ? '村独自アイテム' : item.specialty === null ? '共通' : item.specialty === 1 ? '狩猟' : '採集';
     return group + '・' + rarities[item.rarity].label;
 }
 
 export function ItemImage({ item }: { item: HarvestItem }) {
-    const [missing, setMissing] = useState(false);
-    // 未制作の画像でも枠と操作を残す。実画像は品目コードのファイルを配置すれば表示される。
-    if (missing) return item.source === 'village'
-        ? <img src="/assets/images/items/shared/village-unique.svg" alt="" className="size-full object-contain" />
-        : <span aria-hidden="true" className="text-base text-stone-500">?</span>;
+    const [missing, setMissing] = useState('');
+    if (!item.code || !item.category_code) return <svg viewBox="0 0 40 40" aria-hidden="true" className="size-full text-stone-500">
+        <text x="20" y="29" textAnchor="middle" fontSize="26" fill="currentColor">?</text></svg>;
     const src = '/assets/images/items/' + encodeURIComponent(item.category_code) + '/' + encodeURIComponent(item.code) + '.webp';
-    return <img src={src} alt="" onError={() => setMissing(true)} className="size-full object-contain" />;
+    // 未制作の画像でも枠と操作を残す。実画像は品目コードのファイルを配置すれば表示される。
+    if (missing === src) return item.source === 'village'
+        ? <img src="/assets/images/items/shared/village-unique.svg" alt="" className="size-full object-contain" />
+        : <span aria-hidden="true" className="text-base text-stone-500">◇</span>;
+    return <img src={src} alt="" onError={() => setMissing(src)} className="size-full object-contain" />;
 }
 
 export default function VillageHarvestItems({ items }: { items: HarvestItem[] }) {
@@ -86,7 +89,7 @@ export default function VillageHarvestItems({ items }: { items: HarvestItem[] })
                         return (
                             <li key={slot}>
                                 <button type="button" ref={open ? activeButton : undefined} data-rarity={item.rarity}
-                                    aria-label={item.name + '、' + slotLabel(item)}
+                                    aria-label={(item.name ?? '？？？') + '、' + slotLabel(item)}
                                     aria-expanded={open} aria-controls={open ? bubbleId : undefined}
                                     onClick={() => setOpenSlot(open ? null : slot)} onBlur={() => setOpenSlot(null)}
                                     onKeyDown={event => { if (event.key === 'Escape') setOpenSlot(null); }}
@@ -99,7 +102,8 @@ export default function VillageHarvestItems({ items }: { items: HarvestItem[] })
                     })}
                 </ul>}
                 {selected && <div ref={bubble} id={bubbleId} className="pointer-events-none absolute z-10 w-max max-w-full -translate-y-full rounded bg-stone-800 px-2 py-1 text-center text-xs leading-snug text-white shadow-md">
-                    <strong className="block">{selected.name}</strong>
+                    <strong className="block">{selected.name ?? '？？？'}</strong>
+                    {selected.unit_weight !== undefined && <span className="block">重さ {selected.unit_weight.toLocaleString('ja-JP')}</span>}
                     <span className="text-amber-100">{slotLabel(selected)}</span>
                     <span aria-hidden="true" className="absolute top-full left-[var(--arrow-x)] size-2 -translate-1/2 rotate-45 bg-stone-800" />
                 </div>}

@@ -7,11 +7,12 @@ use Illuminate\Support\Facades\DB;
 
 final class HuntingMastery
 {
-    public static function atDeparture(int $user, ?int $home, int $target): array
+    /** 選んだ狩場での現在値。100 bps が1パーセントポイント。 */
+    public static function forTarget(int $user, ?int $home, int $target): array
     {
         return [
-            'personal_start_bps' => (int) DB::table('user_hunting_masteries')->where(['user_id' => $user, 'target_id' => $target])->value('mastery_bps'),
-            'tree_start_bps' => (int) DB::table('village_hunting_masteries')->where(['home_id' => $home, 'target_id' => $target])->value('mastery_bps'),
+            'personal_bps' => (int) DB::table('user_hunting_masteries')->where(['user_id' => $user, 'target_id' => $target])->value('mastery_bps'),
+            'village_bps' => $home === null ? 0 : (int) DB::table('village_hunting_masteries')->where(['home_id' => $home, 'target_id' => $target])->value('mastery_bps'),
         ];
     }
 

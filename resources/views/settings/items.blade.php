@@ -43,7 +43,7 @@
             <thead class="whitespace-nowrap bg-slate-100 text-slate-700">
                 <tr><th scope="col" class="p-3">アイテム</th><th scope="col" class="p-3">カテゴリ</th>
                     <th scope="col" class="p-3">レアリティ</th><th scope="col" class="p-3 text-right">単位重量</th>
-                    <th scope="col" class="p-3">販売価格（コイン）</th></tr>
+                    <th scope="col" class="p-3">販売価格（コイン）</th><th scope="col" class="p-3">倉庫からの廃棄</th></tr>
             </thead>
             <tbody>
             @forelse ($items as $item)
@@ -95,9 +95,24 @@
                             <span class="text-slate-500">非売品</span>
                         @endif
                     </td>
+                    <td class="p-3">
+                        @if ($item->code === 'arca')
+                            不可（通貨）
+                        @else
+                            <form method="post" action="{{ route('settings.items.discardable', ['item' => $item->id, 'category' => $category, 'per_page' => $items->perPage(), 'page' => $items->currentPage()]) }}" class="flex items-center gap-2">
+                                @csrf
+                                @method('PUT')
+                                <select name="is_discardable" aria-label="{{ $item->name }}の廃棄可否" class="rounded border border-slate-300 p-1">
+                                    <option value="1" @selected($item->is_discardable)>可</option>
+                                    <option value="0" @selected(!$item->is_discardable)>不可</option>
+                                </select>
+                                <button class="whitespace-nowrap rounded border border-slate-300 px-3 py-1 hover:bg-slate-100" aria-label="{{ $item->name }}の廃棄設定を保存">保存</button>
+                            </form>
+                        @endif
+                    </td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="p-4 text-center">該当するアイテムはありません。</td></tr>
+                <tr><td colspan="6" class="p-4 text-center">該当するアイテムはありません。</td></tr>
             @endforelse
             </tbody>
         </table>

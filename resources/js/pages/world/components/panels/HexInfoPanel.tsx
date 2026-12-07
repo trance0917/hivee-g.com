@@ -6,6 +6,7 @@ import { useWorldUIStore } from '../../stores/useWorldUIStore';
 import PanelFrame from './PanelFrame';
 import VillageHarvestItems, { type HarvestItem } from './VillageHarvestItems';
 import VillageStats from './VillageStats';
+import HuntingMasteryInfo, { type HuntingMastery } from './HuntingMasteryInfo';
 import type { Trip } from '../expeditions/types';
 import VillageTransferDialog from './VillageTransferDialog';
 import VillageNamingDialog from './VillageNamingDialog';
@@ -24,9 +25,10 @@ type VillageDetails = {
     level: number;
     can_join: boolean;
     harvest_items: HarvestItem[];
+    hunting_mastery: HuntingMastery | null;
 };
 
-type Result = { hex: string; village: VillageDetails } | { hex: string; error: string };
+type Result = { key: string; village: VillageDetails } | { key: string; error: string };
 
 /** 選択した村の情報を取得し、BottomPanel上部の枠に表示する。 */
 export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; trips: Trip[] }) {
@@ -45,6 +47,7 @@ export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; t
     const characters = useCharacters();
     const user = useUser();
     const home = user?.village_id;
+    const detailKey = [user?.id, home, activeHex].join(':');
     const homeNameChangedAt = activeHex === user?.village?.hex_id ? user?.village?.name_changed_at : null;
     const [transferHex, setTransferHex] = useState<string | null>(null);
     const [editing, setEditing] = useState<{hex: string; previousName: string | null; version: number} | null>(null);
@@ -78,22 +81,22 @@ export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; t
         const controller = new AbortController();
         // 連続してセルをクリックしたときは、古い村の応答で上書きしない。
         axios.get<VillageDetails>('/api/villages/' + encodeURIComponent(activeHex), {
-            params: { with_harvest_items: true, with_stationed_preview: true }, signal: controller.signal, loadingScope,
+            params: { with_harvest_items: true, with_stationed_preview: true, with_hunting_mastery: true }, signal: controller.signal, loadingScope,
         }).then(({ data }) => {
-            if (!controller.signal.aborted) setResult({ hex: activeHex, village: data });
+            if (!controller.signal.aborted) setResult({ key: detailKey, village: data });
         }).catch((error) => {
             if (controller.signal.aborted) return;
             const status = axios.isAxiosError(error) ? error.response?.status : undefined;
             const message = status === 404 ? 'このマスに村は登録されていません。'
                 : status === 401 ? '村の情報を見るにはログインしてください。'
                     : '村の情報を取得できませんでした。';
-            setResult({ hex: activeHex, error: message });
+            setResult({ key: detailKey, error: message });
         });
         return () => controller.abort();
-    }, [isOpen, activeHex, loadingScope, ownStationed, stockRevision, home, homeNameChangedAt]);
+    }, [isOpen, activeHex, detailKey, loadingScope, ownStationed, stockRevision, homeNameChangedAt]);
 
     if (!isOpen) return null;
-    const current = result?.hex === activeHex ? result : null;
+    const current = result?.key === detailKey ? result : null;
     const village = current && 'village' in current ? current.village : null;
     const tree = village?.can_join ? treeAtLevel(readSpiritTreeGrowth(), village.level) : undefined;
     const title = village?.name || '村の情報';
@@ -122,6 +125,7 @@ export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; t
                         <VillageStats key={activeHex + ':' + home} hex={activeHex} residents={village.residents_count} stationed={village.stationed_characters_count}
                             ownStationed={ownStationed} preview={village.stationed_preview} />
                         <VillageHarvestItems key={village.id} items={village.harvest_items} />
+                        {village.hunting_mastery && <HuntingMasteryInfo key={detailKey} mastery={village.hunting_mastery}/>}
                     </div>
                 ) : (
                     <p className="px-2 py-1 text-sm text-slate-500" role="status">

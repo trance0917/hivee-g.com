@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\EquipmentDefinition;
 use App\Models\EquipmentInstance;
+use App\Models\Item;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -17,7 +18,8 @@ final class UserInventory
                 ->join('item_categories as c', 'c.id', '=', 'i.category_id')
                 ->where('s.user_id', $owner)->where('s.quantity', '>', 0)
                 ->orderByRaw("CASE WHEN i.code = 'arca' THEN 0 ELSE 1 END")->orderBy('s.id')
-                ->get(['i.id as item_id', 'i.code', 'i.name', 'i.description', 'i.rarity', 'c.code as category', 's.quantity']);
+                ->get(['i.id as item_id', 'i.code', 'i.name', 'i.description', 'i.rarity', 'c.code as category', 's.quantity',
+                    DB::raw("CASE WHEN i.is_discardable AND i.code <> 'arca' AND s.quantity > s.reserved_quantity THEN s.quantity - s.reserved_quantity ELSE 0 END AS discardable_quantity")]);
             $effects = DB::table('consumable_effects')->whereIn('item_id', $stacks->pluck('item_id'))
                 ->whereIn('effect_code', ['warehouse_capacity', 'village_transfer_reset'])->where('value', '>', 0)->get()->keyBy('item_id');
             $user = User::findOrFail($owner);
@@ -25,6 +27,7 @@ final class UserInventory
                 $effect = $effects->get($row->item_id);
                 $row->key = 'stack-'.$row->item_id;
                 $row->quantity = (string) $row->quantity; // BIGINTのアルカをJavaScriptで丸めない。
+                $row->discardable_quantity = (string) $row->discardable_quantity;
                 $row->use_effect = $effect && in_array($row->category, ['consumable', 'other'], true)
                     ? ['amount' => (int) $effect->value, 'seconds' => $effect->duration_seconds] : null;
                 if ($row->use_effect && $effect->effect_code === 'village_transfer_reset') {
@@ -38,12 +41,14 @@ final class UserInventory
                 ->leftJoin('character_equipment as e', 'e.id', '=', 's.equipment_id')
                 ->leftJoin('characters as f', 'f.id', '=', 'e.character_id')
                 ->where('s.user_id', $owner)->whereNull('s.carrier_id')->orderBy('s.item_id')->orderBy('s.id')
-                ->get(['s.id', 's.item_id', 'i.code', 'i.name', 'i.rarity', 'i.description', 'f.name as wearer']);
+                ->get(['s.id', 's.item_id', 'i.code', 'i.name', 'i.rarity', 'i.description', 'f.name as wearer',
+                    DB::raw("CASE WHEN i.is_discardable AND i.code <> 'arca' AND s.equipment_id IS NULL THEN 1 ELSE 0 END AS discardable_quantity")]);
             $weapons = EquipmentDefinition::query()->whereIn('item_id', $gear->pluck('item_id'))
                 ->whereNotNull('weapon_type_code')->with(['effects', 'weaponType.effects'])->get()->keyBy('item_id');
             foreach ($gear as $copy) {
                 $copy->key = 'gear-'.$copy->id;
                 $copy->quantity = '1';
+                $copy->discardable_quantity = (string) $copy->discardable_quantity;
                 $copy->category = 'equipment';
                 $weapon = $weapons->get($copy->item_id);
                 $copy->weapon = $weapon ? WeaponEffects::describe($weapon) : null;
@@ -51,6 +56,32 @@ final class UserInventory
             }
             return ['items' => $rows->values(), 'used' => WarehouseStock::used($owner), 'capacity' => WarehouseStock::capacity($owner)];
         });
+    }
+
+    public function discard(int $owner, int $itemId, ?int $instanceId, int $quantity, string $reference): void
+    {
+        DB::transaction(function () use ($owner, $itemId, $instanceId, $quantity, $reference) {
+            User::query()->lockForUpdate()->findOrFail($owner);
+            $receipt = DB::table('inventory_discards')->where(['user_id' => $owner, 'reference' => $reference])->first();
+            if ($receipt) {
+                abort_unless((int) $receipt->item_id === $itemId && (int) $receipt->quantity === $quantity
+                    && (string) $receipt->instance_id === (string) $instanceId, 409, '別の廃棄操作の受付番号です。');
+                return;
+            }
+
+            $item = Item::sharedLock()->findOrFail($itemId);
+            abort_unless($item->is_discardable && $item->code !== 'arca', 422, 'このアイテムは捨てられません。');
+            if (WarehouseStock::isEquipment($itemId)) {
+                abort_unless($instanceId !== null && $quantity === 1, 422, '捨てる装備を1点選んでください。');
+                $removed = EquipmentInstance::stored($owner)->whereKey($instanceId)->where('item_id', $itemId)->delete();
+                abort_unless($removed === 1, 409, '選択した装備は倉庫にありません。');
+            } else {
+                abort_if($instanceId !== null, 422, 'この品目に装備の個体は指定できません。');
+                WarehouseStock::change($owner, $itemId, -$quantity);
+            }
+            DB::table('inventory_discards')->insert(['user_id' => $owner, 'reference' => $reference, 'item_id' => $itemId,
+                'instance_id' => $instanceId, 'quantity' => $quantity, 'discarded_at' => now()]);
+        }, 3);
     }
 
     public function useItem(int $owner, int $item, string $reference, ?array $expectedEffect = null): void

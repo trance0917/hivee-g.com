@@ -77,6 +77,7 @@ class User extends Authenticatable
         'email_enabled' => false,
         'email_notices' => false,
         'email_direct' => false,
+        'email_return' => false,
         'email_follow' => false,
         'email_village_level' => false,
     ];

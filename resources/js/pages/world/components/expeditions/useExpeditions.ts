@@ -57,12 +57,10 @@ export function useExpeditions(userId?: number) {
         document.addEventListener('visibilitychange', visible);
         return () => { active.current?.abort(); window.clearTimeout(timer.current); document.removeEventListener('visibilitychange', visible); };
     }, [refresh]);
-    const markRead = async (id: number) => {
-        const {data} = await axios.put('/api/expeditions/'+id+'/result/read', {}, {loadingScope:false});
+    const markRead = async (id: number, characterIds: number[]) => {
+        const {data} = await axios.put('/api/expeditions/'+id+'/result/read', {character_ids:characterIds}, {loadingScope:false});
         if (useInitialDataStore.getState().user?.id !== userId) return;
         setUnreadCount(data.unread_count);
-        previous.current = previous.current.map(t => t.id === id ? {...t, unread:false} : t);
-        setTrips(previous.current);
         await refresh();
     };
     return {trips, refresh, markRead, unreadCount, hasOlderResults, error, offset: offset.current};

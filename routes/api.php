@@ -1,6 +1,7 @@
 <?php
 use App\Events\ChatMessage;
 use App\Http\Controllers\Api\InventoryController;
+use App\Http\Controllers\Api\HarvestCollectionController;
 use App\Http\Controllers\Api\UserFollowController;
 use App\Http\Controllers\Api\WorldNotificationController;
 use App\Http\Controllers\Api\WorldSettingsController;
@@ -26,6 +27,10 @@ Route::get('/chat/messages', [ChatController::class, 'index']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::middleware([RequireProfileSetup::class, 'cache.headers:private;no_store'])->group(function () {
+        Route::get('/world/harvest-collection', HarvestCollectionController::class);
+        Route::post('/world/login-bonus', function (Request $request, \App\Services\LoginBonus $bonus) {
+            return response()->json($bonus->claim($request->user()->id));
+        })->middleware('throttle:30,1');
         Route::get('/world/users/{user}', [UserFollowController::class, 'show'])->whereNumber('user');
         Route::get('/world/users/{user}/connections', [UserFollowController::class, 'connections'])->whereNumber('user');
         Route::match(['put', 'delete'], '/world/users/{user}/follow', [UserFollowController::class, 'update'])
@@ -56,6 +61,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/expeditions/{id}/members/{fairy}', [ExpeditionController::class, 'leave'])->whereNumber(['id','fairy']);
         });
         Route::get('/inventory', [InventoryController::class, 'show']);
+        Route::post('/inventory/discards', [InventoryController::class, 'discard'])->middleware('throttle:30,1');
         Route::post('/inventory/uses', [InventoryController::class, 'useItem'])->middleware('throttle:30,1');
         Route::get('/characters/{character}/weapons', [CharacterWeaponController::class, 'show'])->whereNumber('character');
         Route::middleware('throttle:30,1')->group(function () {
