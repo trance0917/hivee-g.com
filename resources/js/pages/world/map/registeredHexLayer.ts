@@ -20,6 +20,7 @@ export type RegisteredHex = {
 const SOURCE_ID = 'registered-hex';
 const FILL_ID = 'registered-hex-fill';
 const BORDER_ID = 'registered-hex-border';
+export const DESTINATION_LAYER = 'fairy-destinations';
 const API_URL = '/api/world/villages';
 const CELL_MARGIN_DEGREES = 0.012;
 const PREFETCH_MARGIN_RATIO = 0.2;
@@ -110,6 +111,11 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
         }, beforeId);
     }
     if (!map.getLayer(BORDER_ID)) {
+        map.addLayer({
+            id: DESTINATION_LAYER, type: 'fill', source: SOURCE_ID,
+            filter: ['==', ['get', 'hex_id'], ''],
+            paint: { 'fill-color': '#ef767c', 'fill-opacity': 0.32 },
+        }, beforeId);
         map.addLayer({
             id: BORDER_ID,
             type: 'line',

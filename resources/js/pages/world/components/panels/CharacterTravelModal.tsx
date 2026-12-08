@@ -10,7 +10,7 @@ import './CharacterTravelModal.css';
 type Candidate = { id: number; name: string; level: number; specialty: 1 | 2; origin_id: number; steps: number | null; seconds: number | null; path: string[] | null; unavailable: string | null };
 type Options = { village_name: string; characters: Candidate[] };
 
-export default function CharacterTravelModal({ hex, onClose }: { hex: string; onClose: () => void }) {
+export default function CharacterTravelModal({ hex, initialFairy, onClose }: { hex: string; initialFairy?: number; onClose: () => void }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const sending = useRef(false);
     const loadingScope = useId();
@@ -38,14 +38,20 @@ export default function CharacterTravelModal({ hex, onClose }: { hex: string; on
         if (!user) return;
         const controller = new AbortController();
         axios.get<Options>(url, { signal: controller.signal, loadingScope })
-            .then(({ data }) => { if (!controller.signal.aborted) setOptions(data); })
+            .then(({ data }) => { if (controller.signal.aborted) return;
+                setOptions(data);
+                if (initialFairy !== undefined) {
+                    const fairy = data.characters.find(candidate => candidate.id === initialFairy);
+                    if (fairy && fairy.unavailable === null) setSelected(fairy);
+                    else setError(fairy?.unavailable ?? 'この妖精は現在移動できません。');
+                } })
             .catch(cause => {
                 if (controller.signal.aborted) return;
                 const reason = axios.isAxiosError(cause) && cause.response?.status === 422 ? cause.response.data?.message : null;
                 setError(reason || '候補を取得できませんでした。');
             });
         return () => controller.abort();
-    }, [user?.id, url, loadingScope, revision]);
+    }, [user?.id, url, loadingScope, revision, initialFairy]);
 
     async function depart() {
         if (!selected || sending.current) return;

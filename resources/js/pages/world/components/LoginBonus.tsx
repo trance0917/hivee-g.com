@@ -8,9 +8,9 @@ type Reward = { id: number; code: string; name: string; category: string; rarity
 type Receipt = { date: string; day: number; rewards: Reward[]; tomorrow: Reward[]; server_now: string; next_reset_at: string };
 
 function Rewards({ items }: { items: Reward[] }) {
-    return <ul className="grid gap-2 sm:grid-cols-2">
-        {items.map(item => <li key={item.id} className="flex items-center gap-2 rounded border border-amber-800/20 bg-white/60 p-2">
-            <ItemThumbnail item={item} className="size-10"/>
+    return <ul className="grid gap-1">
+        {items.map(item => <li key={item.id} className="flex items-center gap-2 rounded border border-amber-800/20 bg-white/60 px-2 py-1">
+            <ItemThumbnail item={item} className="size-8"/>
             <span className="grow">{item.name}</span><span className="tabular-nums">×{item.quantity.toLocaleString('ja-JP')}</span>
         </li>)}
     </ul>;
@@ -73,7 +73,7 @@ export default function LoginBonus({ owner, open = false, canAnnounce = true, on
         onClose?.();
     }
     if (!open && !(canAnnounce && receipt && receipt.date !== seen)) return null;
-    return <SocialDialog title="連続ログインボーナス" close={close}>
+    return <SocialDialog title="連続ログインボーナス" close={close} compact>
         {error ? <p role="alert">受取状況を確認できませんでした。 <button className="underline" onClick={() => setRetry(n => n + 1)}>再確認</button></p>
             : !receipt ? <p role="status">受取状況を確認しています。</p> : <>
                 <section className="rounded border border-amber-600/40 bg-amber-50/80 p-3">

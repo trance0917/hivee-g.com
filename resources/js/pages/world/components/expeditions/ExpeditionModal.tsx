@@ -7,8 +7,8 @@ import ExpeditionForm,{Contributions,SharedEffects} from './ExpeditionForm';
 import {duration,phase,type ExpeditionScreen,type Trip} from './types';
 import './expeditions.css';
 
-type Props = {screen:ExpeditionScreen; trips:Trip[]; offset:number; error:string; open:(s:ExpeditionScreen)=>void; close:()=>void; refresh:()=>Promise<void>; markRead:(id:number, characterIds:number[])=>Promise<void>; unreadCount:number; hasOlderResults:boolean};
-export default function ExpeditionModal({screen,trips,offset,error,open,close,refresh,markRead,unreadCount,hasOlderResults}:Props) {
+type Props = {onShowFairy:(id:number)=>void; screen:ExpeditionScreen; trips:Trip[]; offset:number; error:string; open:(s:ExpeditionScreen)=>void; close:()=>void; refresh:()=>Promise<void>; markRead:(id:number, characterIds:number[])=>Promise<void>; unreadCount:number; hasOlderResults:boolean};
+export default function ExpeditionModal({onShowFairy,screen,trips,offset,error,open,close,refresh,markRead,unreadCount,hasOlderResults}:Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const scope=useId();
     const [busy,setBusy]=useState(false);
@@ -53,7 +53,7 @@ export default function ExpeditionModal({screen,trips,offset,error,open,close,re
         <PanelFrame title={title} heading={journal ? <span className="journal-heading"><JournalIcon/>遠征手帳</span> : undefined} loadingScope={scope} onClose={busy?undefined:close}><div className="space-y-3 px-3 py-4 text-sm">
         {screen.kind==='form' && ((screen.join && !group?.recruiting || screen.edit && !group?.can_cancel) ? <p role="status">{closedMessage}</p> :
             <ExpeditionForm editing={!!screen.edit} key={[screen.hex,screen.join,screen.edit,screen.fairy].join(':')} hex={screen.hex} group={group} initialFairy={screen.fairy} scope={scope} setBusy={setBusy} refresh={refresh}
-                onBooked={async id=>{await refresh();open({kind:'trip',id});}}/>)}
+                onBooked={async (id,fairy)=>{await refresh();if (fairy !== undefined && !screen.edit) onShowFairy(fairy); else open({kind:'trip',id});}}/>)}
         {screen.kind==='board' && journal && <ExpeditionJournal key={screen.resultId ?? 'journal'} trips={trips} now={now+offset} unreadCount={unreadCount} hasOlder={hasOlderResults}
             initialTab={screen.tab} initialResult={screen.resultId} markRead={markRead} onTrip={id=>open({kind:'trip',id})}/>}
         {screen.kind==='board' && screen.target && <>{list.map(t=><button className="exp-choice block w-full text-left" key={t.id} onClick={()=>open({kind:'trip',id:t.id,fromTarget:screen.target})}>
@@ -64,7 +64,7 @@ export default function ExpeditionModal({screen,trips,offset,error,open,close,re
             <p>収穫先　{trip.destination}</p>
             {trip.mode==='group' && trip.harvest_at && <p>{trip.members.length === 3 ? '全員集合・収穫開始' : '主催到着予定'}　{new Date(trip.harvest_at).toLocaleTimeString('ja-JP')}　{trip.members.length}/3体</p>}
             <div className="flex justify-between rounded bg-emerald-50 p-2"><strong>{phase[trip.state]}</strong>
-            {trip.next_at && <span>残り {duration(Math.max(0,Math.ceil((Date.parse(trip.next_at)-now-offset)/1000)))}</span>}</div>
+            {trip.next_at && <span>残り {duration(Math.max(0, Math.ceil((Date.parse(trip.next_at)-now-offset)/1000)))}</span>}</div>
             <Contributions trip={trip}/><SharedEffects companions={trip.members.length-1} group={trip.mode === 'group'} items={trip.members.flatMap(m=>m.supplies)}/>
             {trip.recruiting && <button className="world-primary-button w-full" onClick={()=>open({kind:'form',hex:trip.target,join:trip.id})}>参加する妖精を選ぶ</button>}
             {trip.can_cancel && !cancelling && <div className="flex flex-wrap gap-2">{trip.members.filter(m=>m.mine).map(m=><button className="exp-choice" key={'edit'+m.id} onClick={()=>open({kind:'form',hex:trip.target,edit:trip.id,fairy:m.id})}>{m.name}の持ち込み品を変更</button>)}
@@ -73,8 +73,10 @@ export default function ExpeditionModal({screen,trips,offset,error,open,close,re
             {cancelling && <div className="rounded border border-red-500 bg-red-50 p-3" role="group" aria-labelledby="expedition-cancel-question">
                 <strong id="expedition-cancel-question" className="text-red-900">{cancelling.host ? '遠征を取り消しますか？' : cancelling.name+'の参加を取り消しますか？'}</strong>
                 <p className="my-2">{cancelling.host ? '遠征を取り消し、取り置いた持ち込み品をすべて戻します。' : cancelling.name+'の参加を取り消し、この妖精の持ち込み品を戻します。'}</p>
-                <div className="flex gap-2"><button autoFocus type="button" disabled={busy} className="exp-choice" onClick={()=>setCancelMember(null)}>戻る</button>
-                <button type="button" disabled={busy} className="exp-choice" onClick={()=>leave(trip,cancelling.id)}>中止する</button></div>
+                <div className="flex gap-2">
+                    <button type="button" disabled={busy} className="rounded border border-red-800 bg-red-700 px-3 py-1.5 text-white hover:bg-red-800 disabled:opacity-45" onClick={()=>leave(trip,cancelling.id)}>中止する</button>
+                    <button autoFocus type="button" disabled={busy} className="exp-choice" onClick={()=>setCancelMember(null)}>戻る</button>
+                </div>
             </div>}
             {trip.members.some(m => m.mine && m.rewards !== undefined) && <button className="exp-choice" onClick={()=>open({kind:'board',tab:'results',resultId:trip.id})}>収穫結果を見る</button>}</>}
         {screen.kind==='trip' && !trip && <p>遠征の情報を更新しました。一覧から確認してください。</p>}

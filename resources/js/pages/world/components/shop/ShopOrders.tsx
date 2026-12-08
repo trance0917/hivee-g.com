@@ -119,7 +119,7 @@ export function Receipt({ order: o, refresh }: { order: Order; refresh: () => vo
                   ['使用コイン', <CoinAmount amount={-e.delta}/>],
               ];
     fields.push(
-        ['取引前 → 取引後の残高', <>{number(e.balance_after - e.delta)} → <CoinAmount amount={e.balance_after}/></>],
+        ['取引前 → 取引後の残高', <>{number(e.balance_after - e.delta)} → <span className={e.delta > 0 ? 'text-[calc(1em+2px)] text-red-700' : undefined}><CoinAmount amount={e.balance_after}/></span></>],
         ['確定日時（日本時間）', jst(o.completed_at ?? o.created_at)],
         ['取引番号', o.reference],
     );

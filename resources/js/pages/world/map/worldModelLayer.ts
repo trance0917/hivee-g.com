@@ -116,6 +116,8 @@ export function createWorldModelLayer(map: MapLibreMap, {
     setTrees: (trees: SpiritTree[]) => void;
     setCrystalHexes: (hexes: string[]) => void;
     pulseTree: (hexId: string) => void;
+    showFairyInfo: (id: number) => void;
+    expeditionFairyAt: (point: { x: number; y: number }) => number | undefined;
     inspectFairies: (point: { x: number; y: number }) => boolean;
     closeFairyInfo: () => void;
 } {
@@ -226,6 +228,10 @@ export function createWorldModelLayer(map: MapLibreMap, {
             // 精霊樹が見える倍率だけ、クリックした村の金脈または若葉を動かす。
             if (map.getZoom() >= treeMinZoom) trees.pulseTree(hexId);
         },
+        showFairyInfo: id => { popup.show([id]); map.triggerRepaint(); },
+        expeditionFairyAt: point => hits.filter(h => h.fairy.activity?.phase !== 'relocating' &&
+            Math.abs(point.x - h.x) <= h.radius && point.y >= h.top && point.y <= h.bottom)
+            .sort((a,b) => Math.hypot(point.x-a.x, point.y-(a.top+a.bottom)/2) - Math.hypot(point.x-b.x, point.y-(b.top+b.bottom)/2))[0]?.fairy.id,
         inspectFairies: point => popup.inspect(point.x, point.y, hits, clock()),
         closeFairyInfo: popup.close,
         setCharacters(next) {
@@ -300,7 +306,7 @@ export function createWorldModelLayer(map: MapLibreMap, {
                 model.rotation.y = heading;
                 model.visible = true;
                 renderer.render(scene, camera);
-                if (head && fairy.activity && stage !== 'waiting') {
+                if (head && fairy.activity) {
                     // 頭と足元を描画と同じ行列で投影する。ピッチ、ズーム、ひざをついた高さにも追従する。
                     projectedHead.set(0,0.24,0).applyMatrix4(head.matrixWorld).applyMatrix4(camera.projectionMatrix);
                     projectedFeet.set(0,0,0).applyMatrix4(camera.projectionMatrix);

@@ -3,11 +3,26 @@
 namespace App\Services;
 
 use App\Models\Item;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ShopCatalog
 {
+    private const ITEM_CATEGORIES = ['equipment', 'consumable', 'other'];
+
+    /** セット・ガチャの候補には、単品価格が未設定の品目も含む。 */
+    public static function rewardItems(): Builder
+    {
+        return Item::where('code', '<>', 'arca')
+            ->whereHas('category', fn ($query) => $query->whereIn('code', self::ITEM_CATEGORIES));
+    }
+
+    public static function acceptsReward(Item $item): bool
+    {
+        return $item->code !== 'arca' && in_array($item->category->code, self::ITEM_CATEGORIES, true);
+    }
+
     public function packs(): Collection
     {
         return collect(config('shop.packs'))->map(function (array $terms, int $base) {
@@ -33,7 +48,7 @@ class ShopCatalog
     public function acceptsProduct(Item $item): bool
     {
         return isset(config('shop.products')[$item->code])
-            && in_array($item->category->code, ['equipment', 'consumable', 'other'], true);
+            && in_array($item->category->code, self::ITEM_CATEGORIES, true);
     }
 
     public function priceFor(Item $item): ?int

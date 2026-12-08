@@ -106,6 +106,12 @@ class CreateCharacterTest extends TestCase
         (require database_path('migrations/2026_12_02_020000_add_travel_to_characters.php'))->up();
         (require database_path('migrations/2026_12_02_030000_add_travel_path_to_characters.php'))->up();
         (require database_path('migrations/2026_12_05_040000_add_stationed_at_to_characters.php'))->up();
+        Schema::create('character_items', function (Blueprint $t) {
+            $t->id(); $t->unsignedInteger('character_id'); $t->unsignedInteger('item_id'); $t->unsignedInteger('quantity');
+        });
+        Schema::create('equipment_instances', function (Blueprint $t) {
+            $t->id(); $t->unsignedInteger('user_id'); $t->unsignedInteger('carrier_id')->nullable();
+        });
     }
 
     private function createTravelEquipmentTables(): void
@@ -604,12 +610,6 @@ class CreateCharacterTest extends TestCase
     public function test_arrivals_at_or_before_transfer_unload_at_the_old_home_and_later_arrivals_keep_their_bag(): void
     {
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
-        Schema::create('character_items', function (Blueprint $t) {
-            $t->id(); $t->unsignedInteger('character_id'); $t->unsignedInteger('item_id'); $t->unsignedInteger('quantity');
-        });
-        Schema::create('equipment_instances', function (Blueprint $t) {
-            $t->id(); $t->unsignedInteger('user_id'); $t->unsignedInteger('carrier_id')->nullable();
-        });
         $at = $this->freezeSecond();
         $owner = User::create(['name' => '移籍者']);
         $owner->forceFill(['village_id' => 8])->save();

@@ -315,12 +315,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                                         <b><CoinAmount amount={p.base_coins + p.bonus_coins}/></b>
                                                         <small>
                                                             基本 {number(p.base_coins)}
-                                                            {p.bonus_coins > 0 &&
-                                                                ' ＋ ' +
-                                                                    number(p.bonus_coins) +
-                                                                    '（' +
-                                                                    p.bonus_percent +
-                                                                    '%）'}
+                                                            {p.bonus_coins > 0 && <span className="font-bold text-green-700"> ＋ {number(p.bonus_coins)}（{p.bonus_percent}%）</span>}
                                                         </small>
                                                     </span>
                                                     <strong>{yen(p.amount_jpy)}</strong>
@@ -373,7 +368,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                             <ItemThumbnail item={product} className="size-[52px]" />
                                             <div><b>{product.name}{bulk && '×' + bulk.size}</b><small>所有：{number(product.owned_quantity)}個</small></div>
                                         </div>
-                                        {product.description && <p>{product.description}</p>}
+                                        {product.description && <p className="mt-3">{product.description}</p>}
                                         {product.weapon && <WeaponDetails weapon={product.weapon} />}
                                         <div className="shop-actions">
                                             <label htmlFor={scope+'-quantity'}>{bulk ? 'セット数' : '数量'}</label>

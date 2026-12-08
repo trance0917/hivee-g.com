@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Models\HarvestExpeditionMember;
+use App\Services\CharacterArrivals;
+use App\Services\CharacterBag;
+use App\Services\ExpeditionClock;
+use App\Services\VillageTravelRoutes;
+use App\Services\WeaponEffects;
+use Illuminate\Http\Request;
+
+final class FairyDestinationsController
+{
+    public function __invoke(Request $request, int $character, ExpeditionClock $clock, CharacterBag $bags, VillageTravelRoutes $routes): array
+    {
+        $mode = $request->validate(['mode' => 'required|in:harvest,station'])['mode'];
+        $clock->settle();
+        CharacterArrivals::settle($request->user()->id);
+        $fairy = $request->user()->characters()->with('stayVillage:id,hex_id')->findOrFail($character);
+        abort_unless($fairy->specialty && $fairy->stayVillage && !$fairy->destination_village_id && !$fairy->harvest_expedition_id, 409, 'この妖精は現在出発できません。');
+        $harvest = $mode === 'harvest';
+        $local = false;
+        if ($harvest) {
+            abort_if($bags->bagLoad($fairy, WeaponEffects::active($fairy))['full'], 409, 'バッグがいっぱいです。');
+            $local = HarvestExpeditionMember::where('character_id', $fairy->id)
+                ->where('local_day', now('Asia/Tokyo')->toDateString())->where('cancelled', false)->count() < 3;
+        }
+        return ['hexes' => $routes->destinations($fairy->stayVillage->hex_id, $harvest, $local)];
+    }
+}

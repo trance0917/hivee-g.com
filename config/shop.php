@@ -24,6 +24,7 @@ return [
         'golden_harvest_bells' => ['filter' => 'character', 'bulk' => true],
         'midnight_harvest_bells' => ['filter' => 'character', 'bulk' => true],
         'warehouse_expansion_ticket' => ['filter' => 'user'],
+        'basket_eagle' => ['filter' => 'user', 'bulk' => true],
         'village_transfer_reset_ticket' => ['filter' => 'user'],
     ],
 ];

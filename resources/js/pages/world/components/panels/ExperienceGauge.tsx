@@ -15,18 +15,16 @@ export default function ExperienceGauge({ name, level, percent, kind, specialty,
     const percentage = `${percent.toFixed(2)}%`;
 
     return (
-        <div>
-            <div className="mb-[3px] flex items-center justify-between gap-1">
-                <p className="min-w-0 break-words font-semibold">
-                    {kind === 'character' ? <CharacterName name={name} specialty={specialty} compact /> : name}
-                </p>
-                {action}
-            </div>
-            <div className="relative overflow-hidden rounded border border-stone-300 bg-slate-500/25 ">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 gap-y-[3px]">
+            <p className={'min-w-0 break-words font-semibold ' + (kind === 'character' ? 'col-span-full' : '')}>
+                {kind === 'character' ? <CharacterName name={name} specialty={specialty} compact /> : name}
+            </p>
+            {kind === 'spiritTree' && action}
+            <div className={'relative h-[20px] overflow-hidden rounded border border-stone-300 bg-slate-500/25 ' + (kind === 'spiritTree' ? 'col-span-full' : '')}>
                 {/* ブラウザーごとの塗り部分に同じ縦グラデーションを適用する。 */}
                 <progress
                     style={{ '--experience-fill': fillColors[kind] } as CSSProperties}
-                    className="block h-5 w-full appearance-none border-0 bg-transparent
+                    className="block h-full w-full appearance-none border-0 bg-transparent
                         [&::-webkit-progress-bar]:bg-transparent
                         [&::-webkit-progress-value]:[background-image:var(--experience-fill)]
                         [&::-moz-progress-bar]:[background-image:var(--experience-fill)]"
@@ -40,6 +38,7 @@ export default function ExperienceGauge({ name, level, percent, kind, specialty,
                     <span>{percentage}</span>
                 </span>
             </div>
+            {kind === 'character' && action}
         </div>
     );
 }

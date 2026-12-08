@@ -92,7 +92,8 @@ function renderFairy() {
   const f = fairies[person.fairies[fairyIndex]];
   el('portrait').src = images + 'characters/select-' + f.kind + '-' + f.grade + '.png';
   el('portrait').alt = f.name + 'の立ち絵';
-  el('emblem').src = images + 'characters/emblem-' + f.kind + '.png';
+  // 系統を示す基本紋章はグレード1の画像を使う。
+  el('emblem').src = images + 'characters/emblem-' + f.kind + '-1.png';
   el('emblem').alt = f.kind === 'hunter' ? '狩猟系' : '採集系';
   el('fairy-name').textContent = f.name;
   el('fairy-level').textContent = 'Lv. ' + f.level;

@@ -22,7 +22,7 @@ export type Options = {
     inventory: Stock[];
     destination: string;
 };
-export type ExpeditionScreen = { kind: 'form'; hex: string; fairy?: number; join?: number; edit?: number } | { kind: 'board'; target?: string; tab?: 'active'|'results'; resultId?: number } | { kind: 'trip'; id: number; fromTarget?: string };
+export type ExpeditionScreen = { kind: 'form'; hex: string; fairy?: number; join?: number; edit?: number } | { kind: 'board'; target?: string; tab?: 'active'|'results'; resultId?: number } | { kind: 'trip'; id: number; fairy?: number; fromTarget?: string };
 export const phase = { waiting: '出発待ち', outbound: '収穫地へ移動中', harvesting: '収穫中', returning: '帰路', done: '帰着' };
 export const nextPhaseLabel = { waiting: '出発まで', outbound: '到着まで', harvesting: '収穫完了まで', returning: '帰着まで', done: '' };
 export function duration(seconds: number) {

@@ -37,8 +37,8 @@ export default function PanelFrame({ title, heading, headerAction, titleTooltip,
             <PanelLoadingScope.Provider value={scope}>
                 <div inert={loading} aria-busy={loading} className={loading ? 'opacity-80' : undefined}>
                     {title && (
-                        <header className="mb-[10px] flex items-center justify-between gap-[10px] border-b border-amber-200/70 pb-[8px]">
-                            <h2 className="text-sm font-semibold" title={titleTooltip}>{heading ?? title}</h2>
+                        <header className="mb-[10px] flex items-center justify-between gap-[10px] border-b border-amber-200/70 pt-[5px] pb-[8px] pl-[10px]">
+                            <h2 className="min-w-0 break-words text-sm font-semibold" title={titleTooltip}>{heading ?? title}</h2>
                             {headerAction}
                         </header>
                     )}

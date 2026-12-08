@@ -68,12 +68,14 @@ export function useExperienceSync() {
             window.Echo.private(channel).listen('.experience.updated', refresh).subscribed(refresh);
         }
         document.addEventListener('visibilitychange', refresh);
+        window.addEventListener('hivee:eagle-collected', refresh);
         return () => {
             controller.abort();
             unsubscribe();
             window.clearTimeout(arrivalTimer);
             window.clearTimeout(retry);
             document.removeEventListener('visibilitychange', refresh);
+            window.removeEventListener('hivee:eagle-collected', refresh);
             for (const channel of channels) window.Echo.leave(channel);
         };
     }, [userId, villageId]);

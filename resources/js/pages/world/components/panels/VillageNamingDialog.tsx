@@ -66,9 +66,9 @@ export default function VillageNamingDialog({hex, edit}: {hex: string; edit?: Ed
                         className="mt-1 block w-full rounded border border-amber-800/40 bg-white px-3 py-2"/>
                 </label>
                 {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-                <div className="flex flex-wrap items-center justify-end gap-4">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                     {edit ? <button type="button" disabled={busy} onClick={edit.close} className="underline">キャンセル</button>
-                        : <button type="button" disabled={busy} onClick={() => void finish('skip')} className="underline">今は決めない</button>}
+                        : <button type="button" disabled={busy} onClick={() => void finish('skip')} className="text-[14px] underline">今は決めない</button>}
                     <button disabled={busy || !name.trim() || name.trim() === edit?.previousName} className="world-primary-button">
                         {rename ? 'この名前に変更する' : 'この名前に決める'}
                     </button>

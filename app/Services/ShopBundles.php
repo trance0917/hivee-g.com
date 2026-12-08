@@ -10,8 +10,6 @@ use Illuminate\Validation\ValidationException;
 
 final class ShopBundles
 {
-    public const CATEGORIES = ['equipment', 'consumable', 'other'];
-
     public function __construct(private ShopCatalog $catalog) {}
 
     /** 親行を共有ロックしてから内訳を読む。管理画面は同じ親行を排他ロックして内訳を更新する。 */
@@ -48,7 +46,7 @@ final class ShopBundles
             $contents = [];
             $retail = 0;
             foreach ($bundle->items as $item) {
-                if (!in_array($item->category->code, self::CATEGORIES, true) || $item->code === 'arca' || $item->pivot->quantity < 1) {
+                if (!ShopCatalog::acceptsReward($item) || $item->pivot->quantity < 1) {
                     return null;
                 }
                 $quantity = (int) $item->pivot->quantity;

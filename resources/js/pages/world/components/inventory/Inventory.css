@@ -46,4 +46,13 @@
     .capacity { gap: 8px; flex-wrap: wrap; font-size: 13px; }
   }
   .item-art-fallback { height: 58px; }
+  &.harvest-bag {
+    padding: 0 2px 3px;
+    .items { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; max-height: inherit; }
+    .item { padding: 5px 3px; text-align: center; }
+    .icon img { width: min(74%,61px); height: clamp(45px,54cqi,62px); }
+    .item-art-fallback { height: 52px; }
+    .name { font-size: calc(clamp(11px,12cqi,15px) - 1px); }
+    .quantity { font-size: calc(clamp(10px,10.8cqi,12px) - 1px); }
+  }
 }

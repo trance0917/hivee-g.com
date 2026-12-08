@@ -196,7 +196,8 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 歩行中は足元を経路上に保って、その妖精を駐屯時の1.8倍で表示する。到着予定時刻に達した時点で通常サイズに戻り、待機動作に切り替わる。倍率を調整する箇所は `WALKING_SCALE`。[地図の妖精モデル描画](../resources/js/pages/world/map/worldModelLayer.ts)
 - 村詳細は `with_stationed_preview` を指定し、駐屯数と同じ条件で系統・名前を最大10体まで表示する。所有妖精を優先し、同じ優先度では駐屯日時順。駐屯数を押すと全員の一覧を開ける。
 - 村詳細は同じリクエストに `with_hunting_mastery=1` を付け、選択した狩場に対する本人と現在の所属村の理解度を取得する。遠征出発時と同じ `HuntingMastery::forTarget` で読み、100 bps を1%として表示する。所属村や初回入村前は応答の `hunting_mastery` がNULLになる。[理解度の表示・蓄積・抽選](VILLAGE_PROGRESSION.md)
-- 駐屯移動・遠征の往復・収穫中は、地図上の妖精をタップすると名前と次の段階までの残り時間が出る。モデルの頭部と足元を画面に投影してタップ範囲を決め、同じ位置に重なる対象はまとめて表示する。
+- 下部パネルの妖精から行き先を選ぶと、`GET /api/characters/{character}/destinations?mode=harvest|station` が本人の妖精の状態と経路を確認し、候補のH3セルを返す。地図は表示範囲の候補に色を重ねる。タップ後は既存の遠征設定または駐屯移動の確認画面に妖精IDを渡し、出発時にサーバーが経路と出発条件を再確認する。[行き先選択の操作](HARVEST_EXPEDITIONS.md)
+- 地図の妖精はモデルの頭部と足元を画面に投影してタップ範囲を決める。収穫遠征では選んだ妖精の名前と残り時間を吹き出しに表示し、その妖精の保存済み経路を重ねる。往路は赤、各自の駐屯地への復路は青。詳細や中止操作は遠征手帳から開ける。
 - 操作ボタンの表示直径は24〜44 CSS px。タッチ端末は小さい表示でも44 CSS pxのタップ範囲を確保する。地図右上のガイドは直径28 CSS pxの丸に18 CSS pxの「？」を表示し、44 CSS pxの範囲で開ける。
 
 - 現在のH3解像度設定は `8`（`config.ts`）。
@@ -373,7 +374,7 @@ vite.config.js                          # Vite / alias @ / TLS等
 
 トップパネルの「妖精」は選択時に `GET /api/characters/{character}/details` で本人所有の妖精1体を取得する。`CharacterBag` がスタック品と運搬中の装備個体を集計し、収穫遠征の受付と同じ重量・上限を返す。移動・遠征の状態が変わると開いている詳細も再取得する。[妖精の詳細とバッグ](INVENTORY.md#妖精の詳細とバッグ)
 
-妖精ごとの武器画面は `GET /api/characters/{character}/weapons` で倉庫の武器、現在の装備、レシピ、帰還状態を取得する。同じURLへのPUTは画面で確認した変更前と次の品目ID・装備個体IDを送る。変更中に他の操作が先に確定したら現在の装備を取り直す。`POST /api/characters/{character}/unload` は所属村での一括回収、`POST /api/workshop/crafts` は倉庫材料によるユーザー単位の製作を担当する。[武器と効果](INVENTORY.md#武器)
+装備・製作・手動荷下ろしの旧画面は撤去済み。妖精手帳に装備変更を追加するときは、既存の `GET /api/characters/{character}/weapons` で倉庫の武器、現在の装備、レシピ、帰還状態を取得できる。同じURLへのPUTには変更前と次の品目ID・装備個体IDを送る。`POST /api/characters/{character}/unload` は所属村での一括回収、`POST /api/workshop/crafts` は倉庫材料によるユーザー単位の製作を担当する。[武器と効果](INVENTORY.md#武器)
 
 ## 7. 現時点で未確認の重要機能
 

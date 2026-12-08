@@ -47,6 +47,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/world/notifications/read', [WorldNotificationController::class, 'read']);
         Route::get('/expeditions/{id}/result', [ExpeditionController::class, 'result'])->whereNumber('id');
         Route::get('/characters/{character}/details', CharacterDetailsController::class)->whereNumber('character');
+        Route::get('/characters/{character}/destinations', \App\Http\Controllers\Api\FairyDestinationsController::class)
+            ->whereNumber('character')->middleware('throttle:30,1');
+        Route::post('/characters/{character}/eagle-collection', [CharacterDetailsController::class, 'collect'])->whereNumber('character');
         Route::get('/villages/{village:hex_id}/transfer', [VillageTransferController::class, 'preview']);
         Route::post('/villages/{village:hex_id}/transfer', [VillageTransferController::class, 'store'])->middleware('throttle:15,1');
         Route::get('/expeditions/{id}/state', [ExpeditionController::class, 'state'])->whereNumber('id');

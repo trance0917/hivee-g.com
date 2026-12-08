@@ -24,7 +24,7 @@ final class ShopGachas
                 $prizes = [];
                 foreach ($gacha->prizes as $item) {
                     $chance = (int) $item->pivot->chance_bp;
-                    if ($chance < 1 || !in_array($item->category->code, ShopBundles::CATEGORIES, true) || $item->code === 'arca') {
+                    if ($chance < 1 || !ShopCatalog::acceptsReward($item)) {
                         return null;
                     }
                     $prizes[] = ['id' => $item->id, 'code' => $item->code, 'name' => $item->name,

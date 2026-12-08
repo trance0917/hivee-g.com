@@ -1,6 +1,7 @@
+// 名前の横には各系統のグレード1の紋章を表示する。
 const emblems = {
-    1: { src: '/assets/images/characters/emblem-hunter.png', label: '狩猟系' },
-    2: { src: '/assets/images/characters/emblem-gatherer.png', label: '採集系' },
+    1: { src: '/assets/images/characters/emblem-hunter-1.png', label: '狩猟系' },
+    2: { src: '/assets/images/characters/emblem-gatherer-1.png', label: '採集系' },
 };
 
 type Props = { name: string; specialty: keyof typeof emblems; level?: number; compact?: boolean };

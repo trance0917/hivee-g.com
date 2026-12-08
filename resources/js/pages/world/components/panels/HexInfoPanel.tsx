@@ -108,7 +108,7 @@ export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; t
                 heading={village && <span className="flex items-center gap-2 px-1 pr-7">
                     {/* 精霊樹の透過図版は、成長段階が替わっても同じ正方形に表示する。 */}
                     {tree?.modelStage && <img src={`/assets/images/trees/stage-${tree.modelStage}.webp`}
-                        alt={tree.modelName} width={80} height={80} className="size-20 shrink-0 object-contain" />}
+                        alt={tree.modelName} width={64} height={64} className="size-16 shrink-0 object-contain" />}
                     <span className="break-all">{title}{village.can_join && <span className="block text-xs text-green-800">Lv. {village.level}</span>}</span>
                 </span>}
                 headerAction={village && village.id === home && activeHex ? <button type="button"

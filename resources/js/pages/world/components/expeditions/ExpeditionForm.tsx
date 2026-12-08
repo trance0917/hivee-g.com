@@ -3,7 +3,7 @@ import axios from 'axios';
 import { ItemThumbnail } from '../ItemArtwork';
 import { duration, effects, type FairyChoice, type Options, type Trip, type Supply } from './types';
 
-type Props = { editing: boolean; hex: string; scope: string; group?: Trip; initialFairy?: number; onBooked: (id: number) => void; setBusy: (value: boolean) => void; refresh: () => Promise<void> };
+type Props = { editing: boolean; hex: string; scope: string; group?: Trip; initialFairy?: number; onBooked: (id: number, fairy?: number) => void; setBusy: (value: boolean) => void; refresh: () => Promise<void> };
 export function SharedEffects({items, group, companions = 0}: { items: Supply[]; group: boolean; companions?: number }) {
     const { bells, nectar } = effects(items);
     if (!bells && !companions && nectar <= 100) return null;
@@ -17,9 +17,9 @@ export function Contributions({trip}: {trip: Trip}) {
         {trip.mode === 'group' && <small className="ml-2">{m.settled_at ? '帰着済み' : m.awaiting_host ? '合流待ち'
             : m.returns_at && trip.state === 'returning' ? '帰着予定 '+new Date(m.returns_at).toLocaleTimeString('ja-JP')
             : m.arrives_at && (trip.state === 'waiting' || trip.state === 'outbound') ? '到着予定 '+new Date(m.arrives_at).toLocaleTimeString('ja-JP') : ''}</small>}
-        {m.supplies.map(s => <div className="flex items-center gap-2 text-xs" key={s.item_id}>
+        {m.supplies.length > 0 && <ul className="mt-1.5 grid gap-[6px]">{m.supplies.map(s => <li className="flex items-center gap-2 text-xs" key={s.item_id}>
             <ItemThumbnail className="size-6" item={{ ...s, category: 'consumable' }} />{s.name} ×{s.quantity}
-        </div>)}</li>)}</ul>;
+        </li>)}</ul>}</li>)}</ul>;
 }
 export default function ExpeditionForm({editing,hex, scope, group, initialFairy, onBooked, setBusy, refresh}: Props) {
     const [options,setOptions] = useState<Options|null>(null);
@@ -50,7 +50,7 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
         ...[...fairies, ...fullFairies].sort((a, b) => a.steps - b.steps || a.id - b.id),
         ...(options?.busy_fairies ?? []),
     ];
-    const fairy = fairies.find(f=>f.id===selected) ?? fairies[0];
+    const fairy = fairies.find(f=>f.id===selected) ?? (initialFairy === undefined ? fairies[0] : undefined);
     const stock = [...(options?.inventory ?? [])].map(s=>({...s,available:Number(s.available)}));
     for (const item of own?.supplies ?? []) {
         const existing=stock.find(s=>s.id===item.item_id);
@@ -62,6 +62,7 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
     const party = [...already,...offered];
     const personal = effects(offered);
     const nectarTaken = personal.nectar > 100;
+    const departureWait = group ? 0 : mode === 'group' ? minutes * 60 : options?.solo_preparation_seconds ?? 0;
     async function submit() {
         if ((!fairy && !own) || pending.current) return;
         pending.current = true; setSending(true); setBusy(true); setError('');
@@ -72,11 +73,11 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
         try {
             if (own && group) {
                 await axios.put('/api/expeditions/'+group.id+'/members/'+own.id,{supplies:body.supplies},{loadingScope:scope});
-                onBooked(group.id);
+                onBooked(group.id, own.id);
                 return;
             }
             const {data} = await axios.post(group ? '/api/expeditions/'+group.id+'/members' : url,{...body,reference:intent.current.reference},{loadingScope:scope});
-            onBooked(data.id);
+            onBooked(data.id, body.character_id);
         } catch(e) {
             setError(axios.isAxiosError(e) ? e.response?.data?.message ?? '通信に失敗しました。もう一度お試しください。' : '受付できませんでした。');
             if (axios.isAxiosError(e) && (e.response?.status === 409 || e.response?.status === 404)) await refresh();
@@ -86,6 +87,13 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
     return <div className="space-y-4">
         {group && <><p>{group.title || (group.mode === 'solo' ? '単独収穫' : '合同収穫')}{group.mode === 'group' && ' · '+group.members.length+' / 3体'}</p><Contributions trip={group}/></>}
         {options && <><p>収穫先　<strong>{options.destination}</strong></p>
+        {!editing && fairy && <p className="rounded border-l-2 border-amber-700/60 bg-amber-50/70 px-3 py-2 text-[14px]">
+            <strong>所要時間　{mode === 'group' && '約'}{duration(departureWait + fairy.out + options.harvest_seconds + fairy.back)}{group && ' ＋ 合流待ち'}</strong>
+            <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-stone-700">
+                {!group && <span>出発待ち {mode === 'group' && '最長'}{duration(departureWait)}</span>}
+                <span>往路 {duration(fairy.out)}</span><span>収穫 {duration(options.harvest_seconds)}</span><span>復路 {duration(fairy.back)}</span>
+            </span>
+        </p>}
         {!group && <label className="flex items-center gap-2">
             <input type="checkbox" role="switch" checked={mode === 'group'}
                 disabled={mode === 'solo' && !options.fairies.some(f => f.origin !== hex)}
@@ -96,11 +104,13 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
             <input className="exp-input" maxLength={30} value={title} onChange={e=>setTitle(e.target.value)} placeholder="30文字まで・任意"/></label>
             <fieldset><legend>出発までの待ち時間</legend><div className="exp-recruit-minutes">{[1,3,5,10,15,30].map(n=><button type="button" key={n} aria-pressed={minutes===n} className="exp-choice" onClick={()=>setMinutes(n)}>{n}分</button>)}</div></fieldset></div>}
         {!editing && <fieldset className="exp-section"><legend>向かわせる妖精</legend>
+            {initialFairy !== undefined && !fairy && <p role="status">選択した妖精はこの条件では出発できません。</p>}
             <div className="exp-fairies">{choices.map(f => {
                 const available = f.steps !== undefined && !f.bag;
                 return <button key={f.id} type="button" className="exp-choice exp-fairy"
-                    aria-pressed={available && fairy?.id === f.id} disabled={!available || fairies.length === 1} onClick={()=>setSelected(f.id)}>
-                    <img className="size-5" alt={f.specialty===1?'狩猟系':'採集系'} src={'/assets/images/characters/emblem-'+(f.specialty===1?'hunter':'gatherer')+'.png'}/>
+                    aria-pressed={available && fairy?.id === f.id} disabled={!available || (fairies.length === 1 && fairy?.id === f.id)} onClick={()=>setSelected(f.id)}>
+                    {/* 遠征候補の系統表示にはグレード1の紋章を使う。 */}
+                    <img className="size-5" alt={f.specialty===1?'狩猟系':'採集系'} src={'/assets/images/characters/emblem-'+(f.specialty===1?'hunter':'gatherer')+'-1.png'}/>
                     <span className="exp-fairy-name">{f.name} <small>Lv {f.level}</small>
                         {f.bag && <span className="block text-xs">{f.bag.weight > f.bag.capacity ? '重量オーバー' : 'カバン満杯'}
                             {'（'+f.bag.weight.toLocaleString('ja-JP')+' / '+f.bag.capacity.toLocaleString('ja-JP')+'）'}</span>}
@@ -115,12 +125,15 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
         <fieldset className="exp-section"><legend>インベントリの持ち込み品</legend><small>鈴の収穫増加は合計3個まで。花蜜は妖精1体につき1個</small>
             <div className="exp-stock">{stock.map(s=>{const n=counts[s.id]??0;const bell=s.effect==='additional_harvest_draws';return <div key={s.id} className="exp-stock-card" data-picked={n>0}>
                 <ItemThumbnail className="size-9" item={{ ...s, category: 'consumable' }} />
-                <span className="flex-1">{s.name}<small className="block">{bell?'収穫数 ＋'+s.value+'個':'EXP ×'+s.value/100} ・ 所持 {s.available}</small></span>
-                <div className="exp-quantity"><button className="exp-step" aria-label={s.name+'を減らす'} disabled={!n} onClick={()=>setCounts({...counts,[s.id]:n-1})}>−</button>
-                {n}<button className="exp-step" aria-label={s.name+'を増やす'} disabled={n>=s.available || (bell?personal.bells+s.value>3:nectarTaken)} onClick={()=>setCounts({...counts,[s.id]:n+1})}>＋</button></div></div>})}</div>
+                <span>{s.name}<small className="block">{bell?'収穫数 ＋'+s.value+'個':'EXP ×'+s.value/100}</small></span>
+                <div className="col-span-full mt-auto flex flex-wrap items-end justify-between gap-1">
+                    <small className="text-stone-600">所持 {s.available.toLocaleString('ja-JP')}個</small>
+                    <div className="exp-quantity"><button className="exp-step" aria-label={s.name+'を減らす'} disabled={!n} onClick={()=>setCounts({...counts,[s.id]:n-1})}>−</button>
+                    {n}<button className="exp-step" aria-label={s.name+'を増やす'} disabled={n>=s.available || (bell?personal.bells+s.value>3:nectarTaken)} onClick={()=>setCounts({...counts,[s.id]:n+1})}>＋</button></div>
+                </div></div>})}</div>
             {!stock.length && <p>持ち込み可能な品はありません。</p>}</fieldset>
         <SharedEffects items={party} companions={group ? group.members.length - (editing ? 1 : 0) : 0} group={group ? group.mode === 'group' : mode === 'group'}/>
-        {!editing && fairy && <small>{group?'この編成での見積もり':mode==='solo'?duration(options.solo_preparation_seconds)+'後に出発':'3体そろうか、待ち時間が終わると出発'}　往路 {duration(fairy.out)} ／ 収穫 {duration(options.harvest_seconds)} ／ 復路 {duration(fairy.back)}</small>}
+        {!editing && !group && fairy && mode === 'group' && <small>3体そろうとすぐに出発します。</small>}
         <button type="button" className="world-primary-button w-full" disabled={(!fairy&&!own)||sending} onClick={submit}>
             {editing?'変更を保存':group?'参加して出発する':mode==='group'?'同行を募集する':'出発を予約する'}</button></>}
         {error && <p role="alert" className="text-red-700">{error}</p>}

@@ -76,8 +76,13 @@
 }
 .shop-category-row .shop-filters {
     margin: 0;
+    min-width: 0;
+    flex: 1;
 }
+.shop-category-row .shop-filters button { padding-inline: 8px; }
+.shop-category-row button, .shop-wallet button { font-size: calc(1em - 2px); }
 .shop-add-fairy {
+    flex-shrink: 0;
     margin-inline-start: auto;
     color: #714915;
 }

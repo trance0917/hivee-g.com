@@ -36,8 +36,12 @@ class InitialDataController extends Controller
                 ->with('stayVillage:id,hex_id,latitude,longitude')
                 ->with(['destinationVillage:id,hex_id,name,terrain_code', 'destinationVillage.terrain:code,name'])
                 ->orderBy('slot')
-                ->get(['id', 'user_id', 'slot', 'village_id', 'name', 'specialty', 'avatar', 'level', 'exp',
+                ->select(['id', 'user_id', 'slot', 'village_id', 'name', 'specialty', 'avatar', 'level', 'exp',
                     'destination_village_id', 'departed_at', 'arrives_at', 'travel_path'])
+                ->selectRaw('(exists (select 1 from character_items where character_id = characters.id and quantity > 0)
+                    or exists (select 1 from equipment_instances where carrier_id = characters.id)) as has_bag_items')
+                ->withCasts(['has_bag_items' => 'boolean'])
+                ->get()
                 ->append('exp_progress_percent')
             : collect();
         // 選択待ちの枠だけを別に返す。ゲームで使う妖精一覧に未確定の名前や系統を流さない。

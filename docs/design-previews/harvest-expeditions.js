@@ -49,7 +49,8 @@ const icon = key => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" str
 const esc = value => String(value).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const img = (path, cls='', alt='') => '<img class="'+cls+'" src="'+assets+path+'" alt="'+esc(alt)+'">';
 const supplyImg = item => img('items/consumable/'+item.key+'.webp');
-const emblem = fairy => img('characters/emblem-'+fairy.type+'.png','fairy',fairy.type==='hunter'?'狩猟系':'採集系');
+// 遠征画面と同じ基本紋章をプレビューにも表示する。
+const emblem = fairy => img('characters/emblem-'+fairy.type+'-1.png','fairy',fairy.type==='hunter'?'狩猟系':'採集系');
 const action = (a, value, label, cls='secondary', disabled=false) =>
     '<button class="'+cls+'" data-act="'+a+'" data-value="'+esc(value)+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
 const back = (a,v='',label='戻る') => action(a,v,'‹ '+label,'back');

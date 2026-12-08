@@ -1,3 +1,4 @@
+import {DESTINATION_GUIDE} from '../../hooks/useFairyDestinations';
 import { useContext, useEffect, useRef, useReducer, useState, type FormEvent } from 'react';
 import { PanelLoadingScope } from '@/stores/useApiLoading';
 import axios from 'axios';
@@ -34,6 +35,7 @@ type ChatHistoryResponse = {
 
 // システム案内もチャットと同じ時系列に積み、後続の投稿で上へ流す。
 type TimelineItem =
+    | {kind: 'guide'; id: number; text: string}
     | { kind: 'message'; message: ChatMessage }
     | { kind: 'notice'; notice: Notice }
     | { kind: 'system'; id: number; content: 'intro' | 'help' };
@@ -120,6 +122,11 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
 
     const {openNotice} = useWorldSocial();
     useEffect(() => {
+        const guide = (event: Event) => {
+            const row: TimelineItem = {kind: 'guide', id: ++nextSystemId.current, text: (event as CustomEvent<string>).detail};
+            setTimeline(previous => [...previous, row].slice(-TIMELINE_LIMIT));
+        };
+        window.addEventListener(DESTINATION_GUIDE, guide);
         const noticeReceived = (event: Event) => {
             const payload = (event as CustomEvent<{userId:number; notice:Notice}>).detail;
             if (payload.userId !== user?.id) return;
@@ -136,6 +143,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         window.addEventListener(LIVE_NOTICE, noticeReceived);
         window.addEventListener(PROFILE_MESSAGE, messageSent);
         return () => {
+            window.removeEventListener(DESTINATION_GUIDE, guide);
             window.removeEventListener(OPEN_DIRECT_CHAT, showDirect);
             window.removeEventListener(LIVE_NOTICE, noticeReceived);
             window.removeEventListener(PROFILE_MESSAGE, messageSent);
@@ -327,6 +335,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
             <div ref={logRef} className="min-h-0 flex-1 overflow-y-auto px-[10px] pt-[8px] text-[13px] leading-5" role="log" aria-live="polite">
                 {loading && <p className="text-slate-400">履歴を読み込み中...</p>}
                 {visibleTimeline.map((item) => {
+                    if (item.kind === 'guide') return <p key={'guide-'+item.id} className="text-amber-900">{item.text}</p>;
                     if (item.kind === 'notice') {
                         return <p key={'notice-'+item.notice.id} className="text-amber-900">
                             <button type="button" className="text-left hover:underline" onClick={() => openNotice(item.notice)}>［通知］{item.notice.message}</button>

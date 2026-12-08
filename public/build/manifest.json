@@ -24,8 +24,8 @@
       "_config-CEfwjFor.js"
     ]
   },
-  "_worldModelLayer-BETEZNc9.js": {
-    "file": "assets/worldModelLayer-BETEZNc9.js",
+  "_worldModelLayer-BWuQa1jn.js": {
+    "file": "assets/worldModelLayer-BWuQa1jn.js",
     "name": "worldModelLayer",
     "imports": [
       "_config-CEfwjFor.js",
@@ -33,7 +33,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-COPaCaKA.css",
+    "file": "assets/app-oKiL1Sfk.css",
     "name": "app",
     "names": [
       "app.css"
@@ -42,7 +42,7 @@
     "isEntry": true
   },
   "resources/js/main.tsx": {
-    "file": "assets/main-CTWEtUF7.js",
+    "file": "assets/main-Cno-omh7.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,
@@ -52,21 +52,21 @@
       "_spiritTreeGrowth-CvyYGlvB.js"
     ],
     "dynamicImports": [
-      "_worldModelLayer-BETEZNc9.js"
+      "_worldModelLayer-BWuQa1jn.js"
     ],
     "css": [
-      "assets/main-C6VMEQgc.css"
+      "assets/main-B30Q1s5l.css"
     ]
   },
   "resources/js/settings/spirit-tree-sizes.ts": {
-    "file": "assets/spirit-tree-sizes-Brbl84BI.js",
+    "file": "assets/spirit-tree-sizes--rc7U8HN.js",
     "name": "spirit-tree-sizes",
     "src": "resources/js/settings/spirit-tree-sizes.ts",
     "isEntry": true,
     "imports": [
       "_config-CEfwjFor.js",
       "_spiritTreeGrowth-CvyYGlvB.js",
-      "_worldModelLayer-BETEZNc9.js"
+      "_worldModelLayer-BWuQa1jn.js"
     ]
   },
   "resources/js/settings/villages.tsx": {

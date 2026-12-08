@@ -3,9 +3,8 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
-use App\Models\Item;
 use App\Models\ShopBundle;
-use App\Services\ShopBundles;
+use App\Services\ShopCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,16 +16,11 @@ final class ShopBundleController extends Controller
         return view('settings.shop-bundles.index', ['bundles' => ShopBundle::orderBy('id')->paginate(50)]);
     }
 
-    private function eligibleItems()
-    {
-        return Item::where('code', '<>', 'arca')->whereHas('category', fn ($q) => $q->whereIn('code', ShopBundles::CATEGORIES));
-    }
-
     public function form(?ShopBundle $bundle = null)
     {
         $bundle ??= new ShopBundle();
         return view('settings.shop-bundles.form', ['bundle' => $bundle,
-            'items' => $this->eligibleItems()->orderBy('name')->get(['id', 'name']),
+            'items' => ShopCatalog::rewardItems()->orderBy('name')->get(['id', 'name']),
             'lines' => $bundle->exists ? $bundle->items->map(fn ($i) => ['item_id' => $i->id, 'quantity' => $i->pivot->quantity])->all() : []]);
     }
 
@@ -51,7 +45,7 @@ final class ShopBundleController extends Controller
             $record = $bundle?->exists ? ShopBundle::lockForUpdate()->findOrFail($bundle->id) : new ShopBundle();
             $lines = $data['items'];
             $ids = array_column($lines, 'item_id');
-            if ($this->eligibleItems()->whereKey($ids)->count() !== count($ids)) {
+            if (ShopCatalog::rewardItems()->whereKey($ids)->count() !== count($ids)) {
                 throw ValidationException::withMessages(['items' => '販売できる品目を選択してください。']);
             }
             $record->fill($data)->save();

@@ -87,7 +87,7 @@ class ShopCheckout
                 if ($balance + $delta < 0) {
                     throw ValidationException::withMessages(['balance' => 'コインが足りません。']);
                 }
-                $this->deliver($userId, $item->id, $intent['quantity']);
+                $this->deliver($userId, $item, $intent['quantity']);
                 $terms = ['provider' => 'wallet', 'product_name' => $name, 'unit_coins' => $price];
             }
             // 模擬決済の確定・在庫・仕訳を一括保存。外部決済への移行時は外部通信をロックの外で行う。
@@ -101,13 +101,11 @@ class ShopCheckout
         }, 3);
     }
 
-    private function deliver(int $userId, int $itemId, int $quantity): void
+    private function deliver(int $userId, Item $item, int $quantity): void
     {
-        $countsTowardCapacity = DB::table('items')->where('id', $itemId)->value('code') !== 'arca';
-        $limit = WarehouseStock::capacity($userId);
-        if ($countsTowardCapacity && WarehouseStock::used($userId) + $quantity > $limit) {
+        if ($item->code !== 'arca' && WarehouseStock::used($userId) + $quantity > WarehouseStock::capacity($userId)) {
             throw ValidationException::withMessages(['quantity' => '購入すると倉庫の上限を超えます。']);
         }
-        WarehouseStock::change($userId, $itemId, $quantity);
+        WarehouseStock::change($userId, $item->id, $quantity);
     }
 }

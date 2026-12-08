@@ -23,7 +23,8 @@ final class CharacterBag
     public function bagLoad(Character $fairy, Collection $effects): array
     {
         $weight = (int) $this->entries($fairy)->sum(DB::raw('bag.quantity * i.unit_weight'));
-        $capacity = WeaponEffects::count($effects, 'bag_capacity', 100 + 10 * $fairy->level);
+        $baseCapacity = 100 + 3 * ($fairy->level - 1);
+        $capacity = WeaponEffects::count($effects, 'bag_capacity', $baseCapacity);
 
         return ['weight' => $weight, 'capacity' => $capacity, 'full' => $weight >= $capacity];
     }

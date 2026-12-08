@@ -3,9 +3,8 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
-use App\Models\Item;
 use App\Models\ShopGacha;
-use App\Services\ShopBundles;
+use App\Services\ShopCatalog;
 use App\Services\ShopGachas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,17 +17,12 @@ final class ShopGachaController extends Controller
         return view('settings.shop-gachas.index', ['gachas' => ShopGacha::orderBy('position')->orderBy('id')->paginate(50)]);
     }
 
-    private function items()
-    {
-        return Item::where('code', '<>', 'arca')->whereHas('category', fn ($q) => $q->whereIn('code', ShopBundles::CATEGORIES));
-    }
-
     public function form(?ShopGacha $gacha = null)
     {
         $gacha ??= new ShopGacha();
         $lines = $gacha->exists ? $gacha->prizes->map(fn ($p) => ['item_id' => $p->id,
             'percent' => $p->pivot->chance_bp / 100, 'position' => $p->pivot->position])->all() : [];
-        return view('settings.shop-gachas.form', ['gacha' => $gacha, 'lines' => $lines, 'items' => $this->items()->orderBy('name')->get(['id', 'name'])]);
+        return view('settings.shop-gachas.form', ['gacha' => $gacha, 'lines' => $lines, 'items' => ShopCatalog::rewardItems()->orderBy('name')->get(['id', 'name'])]);
     }
 
     public function save(Request $request, ?ShopGacha $gacha = null)
@@ -52,7 +46,7 @@ final class ShopGachaController extends Controller
         }
         DB::transaction(function () use ($data, $gacha, $prizes) {
             $record = $gacha ? ShopGacha::lockForUpdate()->findOrFail($gacha->id) : new ShopGacha();
-            if ($this->items()->whereKey(array_keys($prizes))->count() !== count($prizes)) {
+            if (ShopCatalog::rewardItems()->whereKey(array_keys($prizes))->count() !== count($prizes)) {
                 throw ValidationException::withMessages(['prizes' => 'ショップの景品に設定できる品目を選んでください。']);
             }
             $record->fill($data)->save();

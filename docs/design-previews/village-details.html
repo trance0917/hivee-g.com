@@ -123,8 +123,9 @@ function setRoster(example,key) {
   const rows=people ? [...residents].sort((a,b)=>a.joined.localeCompare(b.joined)).map(r=>
     `<li><span class="avatar">${r.avatar?`<img class="${r.portrait?'portrait':''}" src="${assets+r.avatar}" alt="">`:r.name[0]}</span><span class="entry-name">${r.name}</span>
     <time class="date" datetime="${r.joined}">${r.joined.replaceAll('-','/')}</time></li>`)
+    // 駐屯一覧の系統アイコンはグレード1の基本紋章。
     : [...fairies].sort((a,b)=>a.since.localeCompare(b.since)).map(f=>
-    `<li><span class="emblem ${f.species}"><img src="${assets}characters/emblem-${f.species}.png" alt="${f.species==='hunter'?'狩猟系':'採集系'}"></span>
+    `<li><span class="emblem ${f.species}"><img src="${assets}characters/emblem-${f.species}-1.png" alt="${f.species==='hunter'?'狩猟系':'採集系'}"></span>
     <div><div class="entry-name">${f.name}</div><div class="entry-detail">${f.homeVillage}${f.distance > 0 ? `（${numberFormat.format(f.distance)}マス先）` : ''}</div></div>
     <strong class="level">Lv. ${f.level}</strong></li>`);
   roster.querySelector('.rows').innerHTML=rows.join('');

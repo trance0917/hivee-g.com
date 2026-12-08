@@ -16,16 +16,23 @@ import {
     MAP_MIN_ZOOM, MAP_PITCH, MAP_STYLE_URL, MAP_ZOOM,
 } from '@/pages/world/map/config';
 import { addH3Layers, updateSelectedGrid, updateVisibleGrid } from '@/pages/world/map/h3Grid';
-import { attachRegisteredHexLayer } from '@/pages/world/map/registeredHexLayer';
+import { attachRegisteredHexLayer, DESTINATION_LAYER } from '@/pages/world/map/registeredHexLayer';
+import type {DestinationMode} from './useFairyDestinations';
 import type { RegisteredHex } from '@/pages/world/map/registeredHexLayer';
 import { attachVillageHighlights } from '@/pages/world/map/villageHighlightLayer';
 import type { createWorldModelLayer } from '@/pages/world/map/worldModelLayer';
+import { showTravelRoute } from '../map/travelRoutePreview';
 import { mapCharacters } from '../map/mapCharacters';
 import type { SpiritTree } from '@/pages/world/map/spiritTreeModels';
 
 export type WorldMapInteractions = {
+    destinationMode?: DestinationMode;
+    destinations?: Set<string>;
+    onDestination: (hex: string) => void;
     trips: Trip[];
     clockOffset: number;
+    mapFairy: number | null;
+    onMapFairy: (id: number | null) => void;
     onRecruit: (hex: string) => void;
     cellSelectionLocked: boolean;
     onVillageMenu: (anchor: VillageMenuAnchor | null) => void;
@@ -33,7 +40,7 @@ export type WorldMapInteractions = {
 };
 
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
-export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVillageMenu, onVillagePick, cellSelectionLocked, trips, clockOffset, onRecruit }: WorldMapInteractions): void {
+export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVillageMenu, onVillagePick, cellSelectionLocked, trips, clockOffset, onRecruit, mapFairy, onMapFairy, destinationMode, destinations, onDestination }: WorldMapInteractions): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
     const modelLayer = useRef<ReturnType<typeof createWorldModelLayer> | null>(null);
     const offset = useRef(clockOffset);
@@ -46,11 +53,18 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
     const homeHex: string | null = home?.hex_id ?? null;
     const homeLevel: number | undefined = home?.level;
     const characters = useCharacters();
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!ready || !map?.getLayer(DESTINATION_LAYER)) return;
+        const visible = destinations ? registered.filter(v => destinations.has(v.hex_id)).map(v => v.hex_id) : [];
+        map.setPaintProperty(DESTINATION_LAYER, 'fill-color', destinationMode === 'station' ? '#548fd1' : '#ef767c');
+        map.setFilter(DESTINATION_LAYER, visible.length ? ['in', ['get', 'hex_id'], ['literal', visible]] : ['==', ['get', 'hex_id'], '']);
+    }, [ready, destinations, destinationMode, registered]);
     const recruit = useEffectEvent((hex:string)=>onRecruit(hex));
     const recruitingHexes = [...new Set(trips.filter(t=>t.recruiting).map(t=>t.target))].sort().join(',');
     useEffect(()=>{
         const map=mapRef.current;
-        if (!ready || !map || !recruitingHexes) return;
+        if (!ready || !map || !recruitingHexes || destinationMode) return;
         const markers=recruitingHexes.split(',').filter(isValidCell).map(hex=>{
             const [lat,lng]=cellToBoundary(hex).reduce((left,p)=>p[1]<left[1]?p:left);
             const button=document.createElement('button');
@@ -60,8 +74,31 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             return new maplibregl.Marker({element:button}).setLngLat([lng,lat]).addTo(map);
         });
         return ()=>markers.forEach(m=>m.remove());
-    },[ready,recruitingHexes]);
+    },[ready,recruitingHexes,destinationMode]);
     const stationed = useMemo(() => mapCharacters(characters, trips), [characters, trips]);
+    const expedition = trips.find(t => t.state !== 'done' && t.members.some(m => m.mine && m.id === mapFairy && !m.settled_at));
+    const member = expedition?.members.find(m => m.id === mapFairy);
+    const route = member?.route ?? (member?.host ? expedition?.route : null);
+    const returning = expedition?.state === 'returning';
+    const path = (returning ? route?.back : route?.out)?.path.join(',');
+    const visibleFairy = !cellSelectionLocked && expedition ? mapFairy : null;
+    useEffect(() => {
+        if (mapFairy !== null && visibleFairy === null) onMapFairy(null);
+    }, [mapFairy, visibleFairy, onMapFairy]);
+    useEffect(() => {
+        if (visibleFairy === null) return;
+        modelLayer.current?.showFairyInfo(visibleFairy);
+        return () => modelLayer.current?.closeFairyInfo();
+    }, [visibleFairy]);
+    const showInitialPopup = useEffectEvent(() => {
+        if (visibleFairy !== null) modelLayer.current?.showFairyInfo(visibleFairy);
+    });
+    useEffect(() => {
+        const map = mapRef.current;
+        if (map && ready && visibleFairy !== null && path) {
+            return showTravelRoute(map, path.split(','), null, returning ? 'returning' : 'outbound');
+        }
+    }, [ready, visibleFairy, path, returning]);
     const spiritTrees = useMemo(() => {
         const trees: SpiritTree[] = [];
         for (const { hex_id: hexId, is_developable, level } of registered) {
@@ -78,6 +115,21 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
     const handleMapClick = useEffectEvent((event: maplibregl.MapMouseEvent, map: maplibregl.Map) => {
         // 移動先は小窓を閉じるまで固定する。ドラッグ・ホイール・ピンチはMapLibreに任せる。
         if (cellSelectionLocked) return;
+        if (destinationMode) {
+            const hex = latLngToCell(event.lngLat.lat, event.lngLat.lng, H3_RESOLUTION);
+            if (destinations?.has(hex) && registered.some(v => v.hex_id === hex)) onDestination(hex);
+            return;
+        }
+        const fairyId = !onVillagePick ? modelLayer.current?.expeditionFairyAt(event.point) : undefined;
+        if (fairyId !== undefined) {
+            onVillageMenu(null);
+            onMapFairy(mapFairy === fairyId ? null : fairyId);
+            return;
+        }
+        if (mapFairy !== null) {
+            modelLayer.current?.closeFairyInfo();
+            onMapFairy(null);
+        }
         if (!onVillagePick && modelLayer.current?.inspectFairies(event.point)) {
             onVillageMenu(null);
             return;
@@ -211,6 +263,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             map.addLayer(layer);
             modelLayer.current = layer;
             layer.setCharacters(stationed);
+            showInitialPopup();
             layer.setTrees(spiritTrees);
             layer.setCrystalHexes(crystalHexes);
         }).catch((error) => {

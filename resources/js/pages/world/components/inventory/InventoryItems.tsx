@@ -11,23 +11,26 @@ export type InventoryItem = {
     use_effect?: { amount: number; seconds: number | null; code?: string; transfer?: string } | null;
 };
 
-function Diamonds({ item }: { item: InventoryItem }) {
+function Diamonds({ item }: { item: Pick<InventoryItem, 'code' | 'rarity'> }) {
     if (item.code === 'arca') return null;
     return <span className="gems" aria-hidden="true">{Array.from({ length: grades[item.rarity][1] }, (_, i) => <i key={i} />)}</span>;
 }
 
-export function ItemTile({ item, selected, onSelect }: { item: InventoryItem; selected: boolean; onSelect: () => void }) {
+type TileItem = Pick<InventoryItem, 'code' | 'name' | 'rarity' | 'wearer'> & {category: string; quantity: number | string};
+export function ItemTile({ item, selected, onSelect }: { item: TileItem; selected?: boolean; onSelect?: () => void }) {
     const currency = item.code === 'arca';
     const count = BigInt(item.quantity);
     const badge = currency ? compact.format(count) : count > 1 ? '×' + count.toLocaleString('ja-JP') : '';
-    return <button type="button" className={'item' + (currency ? ' currency' : '')}
-        aria-label={[item.name, !currency && grades[item.rarity][0], badge, item.wearer && '装備中'].filter(Boolean).join('、')}
-        data-rarity={currency ? undefined : item.rarity} aria-pressed={selected} onClick={onSelect}>
+    const label = [item.name, !currency && grades[item.rarity][0], badge, item.wearer && '装備中'].filter(Boolean).join('、');
+    const contents = <>
         <span className="icon"><ItemArtwork item={item} /><Diamonds item={item} />
             {badge && <span className="quantity">{badge}</span>}
             {item.wearer && <span className="worn">装備中</span>}
         </span><span className="name">{item.name}</span>
-    </button>;
+    </>;
+    const props = {className: 'item' + (currency ? ' currency' : ''), 'aria-label': label, 'data-rarity': currency ? undefined : item.rarity};
+    return onSelect ? <button type="button" {...props} aria-pressed={selected} onClick={onSelect}>{contents}</button>
+        : <li {...props}>{contents}</li>;
 }
 
 export function ItemDetails({ item, busy, onUse, onDiscard }: {

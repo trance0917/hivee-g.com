@@ -9,13 +9,12 @@ export function WeaponAffinity({ weapon }: { weapon: WeaponInfo }) {
     </span>;
 }
 
-export function WeaponDetails({ weapon, specialty }: { weapon: WeaponInfo; specialty?: 1 | 2 }) {
+export function WeaponDetails({ weapon }: { weapon: WeaponInfo }) {
     return <div className="space-y-1 text-sm">
         <p>{weapon.type} · 全妖精が装備可能</p>
         <p>基本効果　{weapon.base.join('、') || 'なし'}</p>
         <p className="flex flex-wrap items-center gap-x-2"><WeaponAffinity weapon={weapon} />
             {weapon.bonus.join('、') || 'なし'}
-            {specialty && <small>{specialty === weapon.specialty ? 'この妖精で発動' : 'この妖精は基本効果のみ'}</small>}
         </p>
     </div>;
 }

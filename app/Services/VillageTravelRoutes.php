@@ -10,6 +10,58 @@ class VillageTravelRoutes
     // 参照元のRouteControllerと同じく、地形係数1.00につき10秒。
     private const SECONDS_PER_COST = 10;
 
+    /** 妖精を先に選ぶ場合は経路列を作らず、到達可能な候補だけを一括で返す。 */
+    public function destinations(string $origin, bool $harvest, bool $allowLocal): array
+    {
+        $cells = DB::table('villages as v')->join('terrains as t', 't.code', '=', 'v.terrain_code')
+            ->where('t.movement_cost', '>=', 0)
+            ->selectRaw('v.hex_id, v.terrain_code, COALESCE(v.can_pass,t.can_pass) as passable, COALESCE(v.is_developable,t.is_developable) as station')
+            ->get()->keyBy('hex_id');
+        if (!isset($cells[$origin])) {
+            return [];
+        }
+        $available = $harvest ? DB::table('terrain_harvest_items')->groupBy('terrain_code')
+            ->havingRaw('COUNT(*) = 7')->pluck('terrain_code')->flip() : collect();
+        $out = $back = [];
+        foreach (DB::table('village_neighbors')->select('hex_id', 'neighbor_hex_id')->cursor() as $edge) {
+            $out[$edge->hex_id][] = $edge->neighbor_hex_id;
+            if ($harvest) {
+                $back[$edge->neighbor_hex_id][] = $edge->hex_id;
+            }
+        }
+        // 通行不可のマスにも到達印だけを付け、そこから先へは進まない。
+        $reachable = static function (array $edges) use ($origin, $cells): array {
+            $seen = [$origin => true];
+            $queue = $cells[$origin]->passable ? [$origin] : [];
+            while ($queue !== []) {
+                foreach ($edges[array_pop($queue)] ?? [] as $next) {
+                    if (isset($seen[$next]) || !isset($cells[$next])) {
+                        continue;
+                    }
+                    $seen[$next] = true;
+                    if ($cells[$next]->passable) {
+                        $queue[] = $next;
+                    }
+                }
+            }
+            return $seen;
+        };
+        $targets = $reachable($out);
+        if ($harvest) {
+            $targets = array_intersect_key($targets, $reachable($back));
+        }
+        $result = [];
+        foreach ($targets as $hex => $_) {
+            $hex = (string) $hex;
+            $cell = $cells[$hex];
+            if ($harvest ? ($hex !== $origin || $allowLocal) && $available->has($cell->terrain_code)
+                : $hex !== $origin && $cell->passable && $cell->station) {
+                $result[] = $hex;
+            }
+        }
+        return $result;
+    }
+
     /**
      * 同じ目的地に向かう複数の出発村を一度のグラフ読込で比較する。
      * マス数・所要時間・描画用のセル列は、すべて同じ最小コスト経路から返す。
