@@ -1,3 +1,4 @@
+import DismissibleDialog from '@/components/DismissibleDialog';
 import { useEffect, useId, useRef, useState } from 'react';
 import axios from 'axios';
 import PanelFrame from '../panels/PanelFrame';
@@ -81,9 +82,9 @@ export default function InventoryModal({ userId, onClose, bonusDate, onLoginBonu
     }
     const visible = stock?.items.filter(item => category === 'all' || item.category === category) ?? [];
     const active = visible.find(item => item.key === selected) ?? visible[0];
-    return <><dialog ref={dialog} aria-label="インベントリ" onCancel={e => { e.preventDefault(); if (!sending.current) onClose(); }}
-        className="pointer-events-auto fixed inset-0 m-auto max-h-[94dvh] w-[min(98vw,58rem)] overflow-y-auto border-0 bg-transparent p-3 backdrop:bg-white/45 backdrop:backdrop-blur-sm">
-        <PanelFrame title="インベントリ" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
+    return <><DismissibleDialog ref={dialog} aria-label="インベントリ" onCancel={e => { e.preventDefault(); if (!sending.current) onClose(); }}
+        className="pointer-events-auto fixed inset-0 m-auto max-h-[94dvh] w-[min(98vw,58rem)] border-0 bg-transparent p-3 backdrop:bg-white/45 backdrop:backdrop-blur-sm">
+        <PanelFrame scrollBody title="インベントリ" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
             <div className="hivee-inventory" aria-busy={busy}>
                 {error && <p role="alert" className="py-2">{error} <button className="underline" disabled={busy} onClick={() => {
                     setError(''); setRevision(n => n + 1);
@@ -106,7 +107,7 @@ export default function InventoryModal({ userId, onClose, bonusDate, onLoginBonu
                 {notice && <p role="status" className="mt-2 text-sm text-green-900">{notice}</p>}
             </div>
         </PanelFrame>
-    </dialog>
+    </DismissibleDialog>
         {itemToUse && <ItemUseConfirmation item={itemToUse} onCancel={() => setItemToUse(null)} onConfirm={confirmUse} />}
         {itemToDiscard && <ItemDiscardConfirmation item={itemToDiscard} onCancel={() => setItemToDiscard(null)} onConfirm={confirmDiscard} />}
     </>;

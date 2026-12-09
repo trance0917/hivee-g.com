@@ -44,7 +44,7 @@ export function createFairyActivityPopup(container: HTMLElement) {
     return {
         refresh, close, show,
         inspect(x: number, y: number, hits: FairyHit[], now: number) {
-            const ids = hits.filter(h => Math.abs(x - h.x) <= h.radius && y >= h.top && y <= h.bottom).map(h => h.fairy.id);
+            const ids = hits.filter(h => h.fairy.activity && Math.abs(x - h.x) <= h.radius && y >= h.top && y <= h.bottom).map(h => h.fairy.id);
             const same = ids.length === selected.length && ids.every(id => selected.includes(id));
             close();
             if (!ids.length || same) return ids.length > 0;

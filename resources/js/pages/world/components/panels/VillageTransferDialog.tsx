@@ -1,3 +1,4 @@
+import DismissibleDialog from '@/components/DismissibleDialog';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
@@ -49,10 +50,10 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
 
     const hours = preview?.cooldown_hours ?? 0;
     const period = hours % 24 === 0 ? hours / 24 + '日間' : hours + '時間';
-    return createPortal(<dialog ref={dialog} aria-label="所属村の移籍"
+    return createPortal(<DismissibleDialog ref={dialog} aria-label="所属村の移籍"
         onCancel={event => { event.preventDefault(); if (!sending.current) onClose(); }}
-        className="pointer-events-auto fixed inset-0 m-auto max-h-[94dvh] w-[min(96vw,27rem)] overflow-auto border-0 bg-transparent p-3 backdrop:bg-white/35 backdrop:backdrop-blur-sm">
-        <PanelFrame title="所属村の移籍" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
+        className="pointer-events-auto fixed inset-0 m-auto max-h-[94dvh] w-[min(96vw,27rem)] border-0 bg-transparent p-3 backdrop:bg-white/35 backdrop:backdrop-blur-sm">
+        <PanelFrame scrollBody title="所属村の移籍" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
             <div className="space-y-3 px-3 py-3">
                 {preview && <>
                     <p>「{name}」に移籍しますか？</p>
@@ -68,5 +69,5 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
                 </div>
             </div>
         </PanelFrame>
-    </dialog>, document.body);
+    </DismissibleDialog>, document.body);
 }

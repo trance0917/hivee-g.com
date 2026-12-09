@@ -1,3 +1,4 @@
+import DismissibleDialog from '@/components/DismissibleDialog';
 import {useEffect,useId,useRef,useState} from 'react';
 import axios from 'axios';
 import PanelFrame from '../panels/PanelFrame';
@@ -48,9 +49,9 @@ export default function ExpeditionModal({onShowFairy,screen,trips,offset,error,o
     const journal=screen.kind==='board' && !screen.target;
     const cancelling=trip?.can_cancel && trip.id === cancelMember?.tripId ? trip.members.find(m=>m.mine && m.id === cancelMember.fairyId) : undefined;
     const title=screen.kind==='form'?(screen.edit?'持ち込み品を変更':screen.join?'合同収穫に参加':'収穫遠征'):screen.kind==='board'?(screen.target?'合同収穫の募集':'遠征手帳'):'遠征の詳細';
-    return <dialog ref={dialog} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy)close();}}
-        className="pointer-events-auto fixed inset-0 m-auto w-[min(96vw,40rem)] max-h-[95dvh] overflow-y-auto border-0 bg-transparent p-4 backdrop:bg-white/45 backdrop:backdrop-blur-[2px]">
-        <PanelFrame title={title} heading={journal ? <span className="journal-heading"><JournalIcon/>遠征手帳</span> : undefined} loadingScope={scope} onClose={busy?undefined:close}><div className="space-y-3 px-3 py-4 text-sm">
+    return <DismissibleDialog ref={dialog} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy)close();}}
+        className="pointer-events-auto fixed inset-0 m-auto w-[min(96vw,40rem)] max-h-[95dvh] border-0 bg-transparent p-4 backdrop:bg-white/45 backdrop:backdrop-blur-[2px]">
+        <PanelFrame scrollBody title={title} heading={journal ? <span className="journal-heading"><JournalIcon/>遠征手帳</span> : undefined} loadingScope={scope} onClose={busy?undefined:close}><div className="space-y-3 px-3 py-4 text-sm">
         {screen.kind==='form' && ((screen.join && !group?.recruiting || screen.edit && !group?.can_cancel) ? <p role="status">{closedMessage}</p> :
             <ExpeditionForm editing={!!screen.edit} key={[screen.hex,screen.join,screen.edit,screen.fairy].join(':')} hex={screen.hex} group={group} initialFairy={screen.fairy} scope={scope} setBusy={setBusy} refresh={refresh}
                 onBooked={async (id,fairy)=>{await refresh();if (fairy !== undefined && !screen.edit) onShowFairy(fairy); else open({kind:'trip',id});}}/>)}
@@ -81,5 +82,5 @@ export default function ExpeditionModal({onShowFairy,screen,trips,offset,error,o
             {trip.members.some(m => m.mine && m.rewards !== undefined) && <button className="exp-choice" onClick={()=>open({kind:'board',tab:'results',resultId:trip.id})}>収穫結果を見る</button>}</>}
         {screen.kind==='trip' && !trip && <p>遠征の情報を更新しました。一覧から確認してください。</p>}
         {(failure||error) && <p role="alert" className="text-red-700">{failure||error} <button className="underline" onClick={refresh}>再読込</button></p>}
-        </div></PanelFrame></dialog>;
+        </div></PanelFrame></DismissibleDialog>;
 }

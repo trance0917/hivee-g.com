@@ -4,8 +4,8 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 maplibregl.setWorkerUrl(workerUrl);
 import type { Trip } from '../components/expeditions/types';
-import { cellToBoundary, isValidCell, latLngToCell } from 'h3-js';
-import { centerVillageForMenu, villageMenuAtDestination, type VillageMenuAnchor } from '../map/villageMenuLayout';
+import { isValidCell, latLngToCell } from 'h3-js';
+import { projectedCellWidth, selectVillageOnMap, recruitmentMarkerPosition, villageMenuAtDestination, type MapMenuAnchor } from '../map/villageMenuLayout';
 import { playSoundEffect } from '@/audio/soundEffects';
 import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { useWorldMapController } from '@/pages/world/context/WorldMapContext';
@@ -35,12 +35,12 @@ export type WorldMapInteractions = {
     onMapFairy: (id: number | null) => void;
     onRecruit: (hex: string) => void;
     cellSelectionLocked: boolean;
-    onVillageMenu: (anchor: VillageMenuAnchor | null) => void;
+    onMenu: (anchor: MapMenuAnchor | null) => void;
     onVillagePick?: (hex: string) => void;
 };
 
 /** MapLibre初期化・H3描画・クリック操作・後片付けをひとまとめに。 */
-export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVillageMenu, onVillagePick, cellSelectionLocked, trips, clockOffset, onRecruit, mapFairy, onMapFairy, destinationMode, destinations, onDestination }: WorldMapInteractions): void {
+export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMenu, onVillagePick, cellSelectionLocked, trips, clockOffset, onRecruit, mapFairy, onMapFairy, destinationMode, destinations, onDestination }: WorldMapInteractions): void {
     const mapRef = useRef<maplibregl.Map | null>(null);
     const modelLayer = useRef<ReturnType<typeof createWorldModelLayer> | null>(null);
     const offset = useRef(clockOffset);
@@ -66,12 +66,11 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         const map=mapRef.current;
         if (!ready || !map || !recruitingHexes || destinationMode) return;
         const markers=recruitingHexes.split(',').filter(isValidCell).map(hex=>{
-            const [lat,lng]=cellToBoundary(hex).reduce((left,p)=>p[1]<left[1]?p:left);
             const button=document.createElement('button');
             button.type='button'; button.className='exp-recruit-marker'; button.textContent='⚑';
             button.title='合同収穫の募集を見る'; button.setAttribute('aria-label',button.title);
             button.onclick=e=>{e.stopPropagation();recruit(hex);};
-            return new maplibregl.Marker({element:button}).setLngLat([lng,lat]).addTo(map);
+            return new maplibregl.Marker({element:button}).setLngLat(recruitmentMarkerPosition(hex)).addTo(map);
         });
         return ()=>markers.forEach(m=>m.remove());
     },[ready,recruitingHexes,destinationMode]);
@@ -120,18 +119,35 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             if (destinations?.has(hex) && registered.some(v => v.hex_id === hex)) onDestination(hex);
             return;
         }
-        const fairyId = !onVillagePick ? modelLayer.current?.expeditionFairyAt(event.point) : undefined;
-        if (fairyId !== undefined) {
-            onVillageMenu(null);
-            onMapFairy(mapFairy === fairyId ? null : fairyId);
+        const hit = !onVillagePick ? modelLayer.current?.fairyAt(event.point) : undefined;
+        if (hit?.fairy.activity && hit.fairy.activity.phase !== 'relocating') {
+            onMenu(null);
+            onMapFairy(mapFairy === hit.fairy.id ? null : hit.fairy.id);
             return;
         }
         if (mapFairy !== null) {
             modelLayer.current?.closeFairyInfo();
             onMapFairy(null);
         }
+        if (hit && !hit.fairy.activity) {
+            map.stop();
+            modelLayer.current?.closeFairyInfo();
+            useWorldUIStore.getState().closeWindow('hexInfo');
+            const x = hit.x, y = (hit.top + hit.bottom) / 2;
+            const screen = map.getContainer();
+            // 真右のバッグまで円弧全体が画面に収まるようにする。
+            const safeX = Math.max(24, Math.min(x, screen.clientWidth - 124));
+            const dx = x - safeX;
+            const dy = Math.min(0, y - Math.min(screen.clientHeight / 2, 186));
+            const location = map.unproject([x, y]);
+            if (dx || dy) map.panBy([dx, dy], { duration: 0 });
+            const center = map.project(location);
+            onMenu({kind: 'fairy', fairyId: hit.fairy.id, name: hit.fairy.name, x: center.x, y: center.y,
+                cellWidth: projectedCellWidth(map, hit.fairy.hexId, location.lng)});
+            return;
+        }
         if (!onVillagePick && modelLayer.current?.inspectFairies(event.point)) {
-            onVillageMenu(null);
+            onMenu(null);
             return;
         }
         const clickLongitude = event.lngLat.lng;
@@ -143,15 +159,9 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             onVillagePick(hex);
             return;
         }
-        // イベント内ではgetState()を使い、古いReactクロージャを参照しない。
-        useWorldStore.getState().setActiveHex(hex);
-        useWorldUIStore.getState().openWindow('hexInfo');
         const cell = registered.find(village => village.hex_id === hex);
-        if (!cell) {
-            onVillageMenu(null);
-            return;
-        }
-        centerVillageForMenu(map, hex, clickLongitude, cell.is_developable === true);
+        if (!cell) onMenu(null);
+        selectVillageOnMap(map, hex, clickLongitude, cell ? cell.is_developable === true : null);
     });
 
     // 初回はこの座標で地図を生成し、入村確定時は表示中の地図の中心だけを更新する。
@@ -186,10 +196,10 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             updateVisibleGrid(map);
             const hex = event.villageMenuHex;
             if (hex && hex === useWorldStore.getState().activeHex) {
-                onVillageMenu(villageMenuAtDestination(map, hex, event.canStation === true));
+                onMenu(villageMenuAtDestination(map, hex, event.canStation === true));
             }
         };
-        const closeMenu = () => onVillageMenu(null);
+        const closeMenu = () => onMenu(null);
         const onMapClick = (e: maplibregl.MapMouseEvent) => {
             handleMapClick(e, map);
         };
@@ -229,7 +239,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             updateVillageHighlights.current = null;
             mapRef.current = null;
         };
-    }, [container, registerMap, onVillageMenu]);
+    }, [container, registerMap, onMenu]);
 
     useEffect(() => {
         // MapLibreは下余白の半分だけ中心を上にずらす。所属村を基準にし、パネル操作では更新しない。
@@ -248,12 +258,13 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
         if (!ready || !map) return;
 
         if (modelLayer.current) {
+            modelLayer.current.setHomeVillage(homeHex);
             modelLayer.current.setCharacters(stationed);
             modelLayer.current.setTrees(spiritTrees);
             modelLayer.current.setCrystalHexes(crystalHexes);
             return;
         }
-        if (!stationed.length && !spiritTrees.length && !crystalHexes.length) return;
+        if (!homeHex && !stationed.length && !spiritTrees.length && !crystalHexes.length) return;
 
         // 3D表示対象があるときだけ読み込む。離脱時やデータ更新後の古い読み込み結果は破棄する。
         let cancelled = false;
@@ -262,6 +273,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             const layer = createWorldModelLayer(map, { clock: () => Date.now() + offset.current });
             map.addLayer(layer);
             modelLayer.current = layer;
+            layer.setHomeVillage(homeHex);
             layer.setCharacters(stationed);
             showInitialPopup();
             layer.setTrees(spiritTrees);
@@ -270,6 +282,6 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onVil
             if (!cancelled) console.error('[WorldMap] 3Dレイヤーを追加できませんでした', error);
         });
         return () => { cancelled = true; };
-    }, [ready, stationed, spiritTrees, crystalHexes]);
+    }, [ready, homeHex, stationed, spiritTrees, crystalHexes]);
 
 }

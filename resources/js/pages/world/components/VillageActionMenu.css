@@ -60,3 +60,5 @@
 @media (prefers-reduced-motion: reduce) {
     .village-action-menu button { animation: none; }
 }
+
+.village-action-menu button > span { font-size: calc(var(--button-size) * .52); line-height: 1; }

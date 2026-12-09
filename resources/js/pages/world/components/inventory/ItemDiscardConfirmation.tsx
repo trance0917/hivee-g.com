@@ -1,3 +1,4 @@
+import DismissibleDialog from '@/components/DismissibleDialog';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import PanelFrame from '../panels/PanelFrame';
 import type { InventoryItem } from './InventoryItems';
@@ -23,10 +24,10 @@ export default function ItemDiscardConfirmation({ item, onCancel, onConfirm }: {
         if (confirming) cancel.current?.focus();
     }, [confirming]);
 
-    return <dialog ref={dialog} aria-label={title}
+    return <DismissibleDialog ref={dialog} aria-label={title}
         onCancel={event => { event.preventDefault(); event.stopPropagation(); onCancel(); }}
-        className="pointer-events-auto fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,26rem)] overflow-y-auto border-0 bg-transparent p-3 backdrop:bg-white/45 backdrop:backdrop-blur-sm">
-        <PanelFrame title={title}>
+        className="pointer-events-auto fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,26rem)] border-0 bg-transparent p-3 backdrop:bg-white/45 backdrop:backdrop-blur-sm">
+        <PanelFrame scrollBody title={title}>
             <div className="space-y-4 px-2 py-3 text-stone-800">
                 {confirming ? <>
                     <p>「{item.name}」を<strong>{count.toLocaleString('ja-JP')}個</strong>捨てますか？</p>
@@ -52,5 +53,5 @@ export default function ItemDiscardConfirmation({ item, onCancel, onConfirm }: {
                 </div>
             </div>
         </PanelFrame>
-    </dialog>;
+    </DismissibleDialog>;
 }

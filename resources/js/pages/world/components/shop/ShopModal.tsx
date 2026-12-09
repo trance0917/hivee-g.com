@@ -1,3 +1,4 @@
+import DismissibleDialog from '@/components/DismissibleDialog';
 import axios from 'axios';
 import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -201,7 +202,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
         if (!sending.current) onClose();
     }
     return (
-        <dialog
+        <DismissibleDialog
             ref={dialog}
             className="world-shop"
             aria-label={title}
@@ -210,7 +211,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                 close();
             }}
         >
-            <PanelFrame title={title} loadingScope={scope} onClose={busy ? undefined : close}>
+            <PanelFrame scrollBody title={title} loadingScope={scope} onClose={busy ? undefined : close}>
                 <div className="shop-content" aria-busy={busy}>
                     {(page !== 'shop' || reference) && !(pending && !order && reference === pending.reference) && (
                         <button className="shop-link" onClick={back}>
@@ -421,6 +422,6 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                     )}
                 </div>
             </PanelFrame>
-        </dialog>
+        </DismissibleDialog>
     );
 }

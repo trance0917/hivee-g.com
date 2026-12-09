@@ -25,7 +25,10 @@ final class UserFollowController
     {
         $village = $user->village()->with('terrain')->first();
         return self::card($user) + $this->counts($user, $request->user()->id) + ResidentRecord::for($user) + [
-            'village' => $village ? ['name' => $village->display_name, 'center' => [(float) $village->longitude, (float) $village->latitude]] : null,
+            'village' => $village ? [
+                'name' => $village->display_name, 'hex_id' => $village->hex_id, 'can_station' => $village->hasSpiritTree(),
+                'center' => [(float) $village->longitude, (float) $village->latitude],
+            ] : null,
         ];
     }
 

@@ -7,7 +7,7 @@
     padding: 13px;
     border: 0;
     background: transparent;
-    overflow: auto;
+    overflow: visible;
     color: #382c20;
 }
 .world-shop::backdrop {

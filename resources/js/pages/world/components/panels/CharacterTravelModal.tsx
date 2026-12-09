@@ -10,7 +10,9 @@ import './CharacterTravelModal.css';
 type Candidate = { id: number; name: string; level: number; specialty: 1 | 2; origin_id: number; steps: number | null; seconds: number | null; path: string[] | null; unavailable: string | null };
 type Options = { village_name: string; characters: Candidate[] };
 
-export default function CharacterTravelModal({ hex, initialFairy, onClose }: { hex: string; initialFairy?: number; onClose: () => void }) {
+export default function CharacterTravelModal({ hex, initialFairy, onClose, onReselectDestination }: {
+    hex: string; initialFairy?: number; onClose: () => void; onReselectDestination: (fairy: number) => void;
+}) {
     const dialog = useRef<HTMLDialogElement>(null);
     const sending = useRef(false);
     const loadingScope = useId();
@@ -53,6 +55,12 @@ export default function CharacterTravelModal({ hex, initialFairy, onClose }: { h
         return () => controller.abort();
     }, [user?.id, url, loadingScope, revision, initialFairy]);
 
+    function reselect() {
+        if (sending.current) return;
+        if (initialFairy !== undefined) onReselectDestination(initialFairy);
+        else setSelected(null);
+    }
+
     async function depart() {
         if (!selected || sending.current) return;
         sending.current = true;
@@ -77,8 +85,8 @@ export default function CharacterTravelModal({ hex, initialFairy, onClose }: { h
     return (
         <dialog ref={dialog} closedby="closerequest" aria-label="キャラクターの移動" onCancel={(event) => { event.preventDefault(); if (!sending.current) onClose(); }}
             data-route-preview={selected ? 'true' : undefined}
-            className="character-travel-dialog fixed inset-0 z-40 m-auto h-fit max-h-[94dvh] w-[min(96vw,28rem)] overflow-auto border-0 bg-transparent p-4">
-            <PanelFrame title={options ? options.village_name + 'への移動' : 'キャラクターの移動'}
+            className="character-travel-dialog fixed inset-0 z-40 m-auto h-fit max-h-[94dvh] w-[min(96vw,28rem)] border-0 bg-transparent p-4">
+            <PanelFrame scrollBody title={options ? options.village_name + 'への移動' : 'キャラクターの移動'}
                 loadingScope={loadingScope} onClose={busy ? undefined : onClose}>
                 <div className="space-y-3 px-3 py-3 text-sm">
                     {!user ? <p>キャラクターの移動にはログインしてください。</p> : selected ? (
@@ -86,9 +94,8 @@ export default function CharacterTravelModal({ hex, initialFairy, onClose }: { h
                             <p><CharacterName {...selected} />をこの村に移動させます。よろしいですか？</p>
                             <p>移動距離　{selected.steps}マス　·　移動時間　{travelDuration(selected.seconds!)}</p>
                             <button type="button" className="world-primary-button" disabled={busy} onClick={depart}>出発する</button>
-                            <button type="button" className="underline" disabled={busy} onClick={() => setSelected(null)}>選び直す</button>
                         </>
-                    ) : options ? (
+                    ) : options && initialFairy === undefined ? (
                         <>
                             <p>移動させたいキャラクターを選択してください</p>
                             {options.characters.length === 0 && <p>所有しているキャラクターがいません。</p>}
@@ -104,6 +111,8 @@ export default function CharacterTravelModal({ hex, initialFairy, onClose }: { h
                     ) : !error && <p role="status">移動経路を確認しています…</p>}
                     {error && <div role="alert"><p>{error}</p><button type="button" className="underline"
                         onClick={() => { setError(''); setRevision(value => value + 1); }}>候補を更新</button></div>}
+                    {user && (selected || (initialFairy !== undefined && error)) &&
+                        <button type="button" className="underline" disabled={busy} onClick={reselect}>選び直す</button>}
                 </div>
             </PanelFrame>
         </dialog>

@@ -83,6 +83,7 @@ function CreationForm({ characterId }: { characterId?: number }) {
                     <h2 id="character-title" tabIndex={-1} autoFocus>キャラクターを選択してください</h2>
                     <p>{characterId ? 'お迎えありがとうございます' : 'あなたとともに、この世界を歩む'}<br />妖精を選び、名前をつけましょう。</p>
                 </header>
+                <div className="character-scroll-body">
                 {/* 操作は中央の紋章に集約し、同じ選択状態を左右の立ち絵にも反映する。 */}
                 <div className="character-portraits" aria-hidden="true">
                     {choices.map((choice) => (
@@ -123,6 +124,7 @@ function CreationForm({ characterId }: { characterId?: number }) {
                     <button className="world-primary-button mt-[25px]" disabled={!canSubmit}>
                         {busy ? '作成しています…' : 'このキャラクターで始める'}
                     </button>
+                </div>
                 </div>
             </form>
         </dialog>

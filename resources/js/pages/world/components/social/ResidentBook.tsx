@@ -10,7 +10,7 @@ import ResidentFairies,{type PublicFairy} from './ResidentFairies';
 type Member = {id:number;name:string;text_id:string|null;avatar_url:string|null};
 type Counts = {following:number;followers:number;is_following:boolean};
 type Profile = Member & Counts & {
-    village:{name:string;center:[number,number]}|null; visited:number;mastery:number;mastered:number;contribution:number;
+    village:{name:string;hex_id:string;can_station:boolean}|null; visited:number;mastery:number;mastered:number;contribution:number;
     loot:Record<'rare'|'super_rare'|'epic',number>;fairies:PublicFairy[];
 };
 const fmt = new Intl.NumberFormat('ja-JP');
@@ -35,7 +35,7 @@ export default function ResidentBook({id,viewer,onUser,close}:{id:number;viewer:
     const [busy,setBusy]=useState(false);
     const saving=useRef(false);
     const page=useRef<AbortController|null>(null);
-    const {focusVillage,ready}=useWorldMapController();
+    const {visitVillage,ready}=useWorldMapController();
     const url='/api/world/users/'+id;
     useEffect(()=>{
         const controller=new AbortController();
@@ -86,7 +86,11 @@ export default function ResidentBook({id,viewer,onUser,close}:{id:number;viewer:
             <header className="flex flex-wrap items-center gap-3 border-b border-amber-200 pb-3"><Avatar person={profile}/>
                 <div><strong className="text-xl">{profile.name}</strong><p className="text-xs text-stone-600">{profile.text_id && '@'+profile.text_id}</p></div>
                 {id!==viewer && <button disabled={busy} aria-pressed={profile.is_following} onClick={follow} className="rounded border border-green-800 bg-[#44614b] px-3 py-1 text-white">{profile.is_following?'フォロー中':'フォローする'}</button>}
-                {profile.village && <div className="ml-auto"><small>所属村</small><p>{profile.village.name} <button disabled={!ready} aria-label="所属村を地図で見る" className="rounded border px-1" onClick={()=>{focusVillage(profile.village!.center);close();}}>⌖</button></p></div>}
+                {profile.village && <div className="ml-auto"><small>所属村</small><p className="flex items-center gap-1">{profile.village.name}
+                    <button type="button" disabled={!ready} aria-label="所属村を地図で見る" title="所属村を地図で見る"
+                        className="inline-grid size-7 shrink-0 place-items-center rounded border leading-none hover:bg-amber-50"
+                        onClick={()=>{const village = profile.village; if (village) { close(); visitVillage(village.hex_id, village.can_station); }}}>⌖</button>
+                </p></div>}
             </header>
             <div className="my-3 grid gap-4 sm:grid-cols-[1fr_36%]"><div className="space-y-4">
                 <section><h3 className="font-semibold">探索実績</h3><dl className="mt-1 grid grid-cols-3 divide-x rounded border border-stone-300 text-center">
@@ -106,7 +110,8 @@ export default function ResidentBook({id,viewer,onUser,close}:{id:number;viewer:
             {id!==viewer && profile.text_id && <form onSubmit={send} className="border-t border-amber-200 pt-2">
                 <label className="block text-xs" htmlFor="resident-chat">{profile.name}（@{profile.text_id}）に個人チャット</label>
                 <div className="mt-1 flex gap-2"><input id="resident-chat" value={message} disabled={busy} onChange={e=>{setMessage(e.target.value);setStatus('');}} placeholder="メッセージを入力" className="min-w-0 flex-1 rounded border bg-white/75 px-2 py-1"/>
-                <button disabled={busy || !message.trim() || chatMessageLength(message)>CHAT_MESSAGE_LIMIT} className="rounded bg-[#705a39] px-3 text-white disabled:opacity-50">送信</button></div><p role="status">{status}</p></form>}
+                <button disabled={busy || !message.trim() || chatMessageLength(message)>CHAT_MESSAGE_LIMIT} className="rounded bg-[#705a39] px-3 text-white disabled:opacity-50">送信</button></div>
+                <p role="status" className="mt-[5px] text-[12px] font-bold text-green-700 empty:mt-0">{status}</p></form>}
         </> : !error && <p>読み込み中…</p>}
         {error && <p role="alert">{error} <button className="underline" onClick={()=>{setError('');setReload(n=>n+1);setRefresh(n=>n+1);}}>再読み込み</button></p>}
     </SocialDialog>;

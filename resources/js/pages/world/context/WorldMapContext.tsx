@@ -5,22 +5,22 @@ import type { Map } from 'maplibre-gl';
 import { MAP_BEARING, MAP_CENTER, MAP_PITCH, MAP_ZOOM } from '@/pages/world/map/config';
 import { useUser } from '@/stores/useInitialDataStore';
 import { showTravelRoute } from '../map/travelRoutePreview';
+import { selectVillageOnMap } from '../map/villageMenuLayout';
 
 /** 複数パネルから操作するための共通インターフェース。マップ本体はZustandには入れない。 */
 type MapController = {
     homeCenter: [number, number];
     ready: boolean;
     registerMap: (map: Map | null) => void;
-    zoomIn: (around?: [number, number]) => void;
-    zoomOut: (around?: [number, number]) => void;
     focusVillage: (center: [number, number]) => void;
+    visitVillage: (hex: string, canStation: boolean) => void;
     resetView: () => void;
     previewTravelRoute: (path: string[], dialog: HTMLDialogElement) => (() => void) | undefined;
 };
 
 const Context = createContext<MapController | null>(null);
 
-export function WorldMapProvider({ children }: PropsWithChildren) {
+export function WorldMapProvider({ children, onVisitVillage }: PropsWithChildren<{onVisitVillage: () => void}>) {
     const mapRef = useRef<Map | null>(null);
     const [ready, setReady] = useState(false);
     const village = useUser()?.village;
@@ -33,12 +33,6 @@ export function WorldMapProvider({ children }: PropsWithChildren) {
         mapRef.current = map;
         setReady(map !== null);
     }, []);
-    const zoomBy = useCallback((step: number, around?: [number, number]) => {
-        const map = mapRef.current;
-        if (map) map.zoomTo(map.getZoom() + step, { duration: 300, around });
-    }, []);
-    const zoomIn = useCallback((around?: [number, number]) => zoomBy(1, around), [zoomBy]);
-    const zoomOut = useCallback((around?: [number, number]) => zoomBy(-1, around), [zoomBy]);
     const focusVillage = useCallback((center: [number, number]) => {
         mapRef.current?.flyTo({
             center,
@@ -49,13 +43,21 @@ export function WorldMapProvider({ children }: PropsWithChildren) {
         });
     }, []);
     const resetView = useCallback(() => focusVillage(homeCenter), [focusVillage, homeCenter]);
+    const visitVillage = useCallback((hex: string, canStation: boolean) => {
+        const map = mapRef.current;
+        if (!map) return;
+        onVisitVillage();
+        selectVillageOnMap(map, hex, map.getCenter().lng, canStation, {
+            zoom: MAP_ZOOM, pitch: MAP_PITCH, bearing: MAP_BEARING, duration: 800,
+        });
+    }, [onVisitVillage]);
     const previewTravelRoute = useCallback((path: string[], dialog: HTMLDialogElement) => {
         if (mapRef.current) return showTravelRoute(mapRef.current, path, dialog);
     }, []);
 
     const value = useMemo(
-        () => ({ ready, registerMap, zoomIn, zoomOut, focusVillage, resetView, homeCenter, previewTravelRoute }),
-        [ready, registerMap, zoomIn, zoomOut, focusVillage, resetView, homeCenter, previewTravelRoute],
+        () => ({ ready, registerMap, focusVillage, visitVillage, resetView, homeCenter, previewTravelRoute }),
+        [ready, registerMap, focusVillage, visitVillage, resetView, homeCenter, previewTravelRoute],
     );
 
     return <Context.Provider value={value}>{children}</Context.Provider>;

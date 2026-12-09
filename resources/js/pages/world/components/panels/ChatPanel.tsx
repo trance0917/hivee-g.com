@@ -120,7 +120,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
     const inputRef = useRef<HTMLInputElement>(null);
     const nextSystemId = useRef(0);
 
-    const {openNotice} = useWorldSocial();
+    const {openNotice, openProfile} = useWorldSocial();
     useEffect(() => {
         const guide = (event: Event) => {
             const row: TimelineItem = {kind: 'guide', id: ++nextSystemId.current, text: (event as CustomEvent<string>).detail};
@@ -351,7 +351,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                                 <p>チャットの使い方</p>
                                 <p>入力欄の左で送り先を選びます。</p>
                                 <p>「叫ぶ」は現在地を1段目に数え、選んだ範囲の村人に届きます。</p>
-                                <p>個人宛は公開IDを確認するか、ログの相手の名前を押して返信できます。</p>
+                                <p>発言の末尾の返信アイコンを押すと、その相手に個人チャットを送れます。名前を押すと村民手帳が開きます。</p>
                                 <p>右上のAll／色ボタンで表示種類を切り替えられます。本文は最大{CHAT_MESSAGE_LIMIT}文字です。</p>
                             </div>
                         );
@@ -376,12 +376,12 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                         <p key={message.id} data-incoming-dm={kind === 'direct' && message.recipient_user_id === user?.id ? message.id : undefined}
                             className={`break-words ${CHAT_TYPES[kind].color}`}>
                             {kind === 'nearby' && <span>［叫ぶ・{message.type === 7 ? 3 : 6}マス］</span>}
-                            {canReply ? (
+                            {user?.village_id && replyUserId != null ? (
                                 <button
                                     type="button"
-                                    onClick={() => selectRecipient({ id: replyUserId, name: partner, text_id: replyTextId })}
-                                    title={`${partner} に個人チャットで返信`}
-                                    aria-label={`${partner} に個人チャットで返信`}
+                                    onClick={() => openProfile(replyUserId)}
+                                    title={`${partner}の村民手帳を開く`}
+                                    aria-label={`${partner}の村民手帳を開く`}
                                     className="cursor-pointer font-medium text-inherit transition-opacity duration-150 hover:opacity-60 focus-visible:opacity-60 focus-visible:underline active:opacity-40"
                                 >
                                     {formatSender(kind, partner)}
@@ -390,6 +390,14 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                                 <span className="font-medium">{formatSender(kind, partner)}</span>
                             )}
                             ：{message.message}
+                            {canReply && <button type="button" title={`${partner}に個人チャットで返信`}
+                                aria-label={`${partner}に個人チャットで返信`}
+                                onClick={() => selectRecipient({id:replyUserId, name:partner, text_id:replyTextId})}
+                                className="ml-0.5 inline-flex size-5 items-center justify-center rounded align-middle text-stone-500 hover:bg-stone-200/60 hover:text-stone-700 focus-visible:text-stone-700">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="m10 5-7 6 7 6M3 11h10a7 7 0 0 1 7 7"/>
+                                </svg>
+                            </button>}
                         </p>
                     );
                 })}

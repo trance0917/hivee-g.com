@@ -55,7 +55,9 @@ final class LoginBonusTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-07T15:00:00Z'));
         $this->postJson(self::API)->assertOk()->assertJsonPath('date', '2026-12-08')->assertJsonPath('day', 2);
         $this->travelTo(CarbonImmutable::parse('2026-12-09T15:00:00Z'));
-        $this->postJson(self::API)->assertOk()->assertJsonPath('date', '2026-12-10')->assertJsonPath('day', 1);
+        $this->postJson(self::API)->assertOk()->assertJsonPath('date', '2026-12-10')->assertJsonPath('day', 1)
+            ->assertJsonPath('calendar.0.received', true)->assertJsonPath('calendar.1.received', false)
+            ->assertJsonCount(100, 'calendar')->assertJsonCount(3, 'calendar.29.items')->assertJsonPath('calendar.30.items.0.id', 1);
         $this->assertDatabaseHas('user_items', ['user_id' => 1, 'quantity' => 203]);
         $this->assertDatabaseMissing('login_bonus_claims', ['user_id' => 2]);
     }
@@ -103,7 +105,9 @@ final class LoginBonusTest extends TestCase
             ->assertJsonPath('rewards.0.quantity', 3)->assertJsonPath('rewards.1.quantity', 2)
             ->assertJsonPath('tomorrow.0.id', 2)->assertJsonPath('tomorrow.0.quantity', 4);
         $this->delete(self::SETTINGS, ['day' => 100])->assertRedirect();
-        $this->postJson(self::API)->assertOk()->assertJsonCount(2, 'rewards');
+        $this->postJson(self::API)->assertOk()->assertJsonCount(2, 'rewards')
+            ->assertJsonPath('calendar.0.day', 51)->assertJsonPath('calendar.49.received', true)
+            ->assertJsonPath('calendar.49.items.0.quantity', 3)->assertJsonPath('calendar.50.items.0.quantity', 4);
         $this->travel(1)->day();
         $this->postJson(self::API)->assertOk()->assertJsonPath('day', 101)->assertJsonPath('rewards.0.quantity', 4);
         $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => 1, 'quantity' => 3]);

@@ -1,3 +1,4 @@
+import DismissibleDialog from '@/components/DismissibleDialog';
 import {useEffect, useId, useRef, useState} from 'react';
 import axios from 'axios';
 import {useInitialDataStore} from '@/stores/useInitialDataStore';
@@ -55,9 +56,9 @@ export default function VillageNamingDialog({hex, edit}: {hex: string; edit?: Ed
         }
     }
 
-    return <dialog ref={dialog} aria-label={title} onCancel={event => {event.preventDefault(); if (!sending.current) edit?.close();}}
-        className="m-auto max-h-[96dvh] w-[min(96vw,27rem)] overflow-auto border-0 bg-transparent p-4 backdrop:bg-white/25 backdrop:backdrop-blur-sm">
-        <PanelFrame isCenterDecoration title={title} loadingScope={loadingScope}>
+    return <DismissibleDialog ref={dialog} aria-label={title} onCancel={event => {event.preventDefault(); if (!sending.current) edit?.close();}}
+        className="m-auto max-h-[96dvh] w-[min(96vw,27rem)] border-0 bg-transparent p-4 backdrop:bg-white/25 backdrop:backdrop-blur-sm">
+        <PanelFrame scrollBody isCenterDecoration title={title} loadingScope={loadingScope}>
             <form className="space-y-4 px-5 py-4" onSubmit={event => {event.preventDefault(); void finish('name');}}>
                 {edit ? <p>{rename ? '「' + edit.previousName + '」の新しい村名を入力してください。' : '村の名前を決めてください。'}確定すると村人に通知されます。</p>
                     : <p>あなたが初めての村人です。<br/>村の名前を決めてください。</p>}
@@ -75,5 +76,5 @@ export default function VillageNamingDialog({hex, edit}: {hex: string; edit?: Ed
                 </div>
             </form>
         </PanelFrame>
-    </dialog>;
+    </DismissibleDialog>;
 }

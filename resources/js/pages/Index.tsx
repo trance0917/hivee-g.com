@@ -1,9 +1,10 @@
-import {useEffect, useRef, useState} from 'react';
+import {useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import Header from "@/components/Header";
 import { useLoginModalStore } from "@/stores/useLoginModalStore";
 import { useUser } from "@/stores/useInitialDataStore";
 import LoginBonus from './world/components/LoginBonus';
+import './Home.css';
 
 export default function Index() {
     const openLoginModal = useLoginModalStore((state) => state.openLoginModal);
@@ -27,22 +28,7 @@ export default function Index() {
     return (
         <>
             {user && !user.profile_setup_required && <LoginBonus key={user.id} owner={user.id}/>}
-            <style>{`
-            :root {
-              --ink: #56483b;
-            }
-            html, body, #root {
-              height: 100%;
-            }
-            body {
-              font-family: "Noto Serif JP", "Yu Mincho", serif;
-              color: var(--ink);
-              background-color: #142722;
-              overflow: hidden;
-            }
-          `}</style>
-
-            <div className="relative min-h-screen isolate overflow-hidden">
+            <div id="home" className="home-page relative isolate overflow-clip">
                 <div className="absolute inset-0 bg-cover bg-[center_50%] saturate-[1.0] animate-[pulse-brightness_4s_ease-in-out_infinite]"
                      style={{
                          backgroundImage: "url('/assets/images/index/background.png')",
@@ -59,7 +45,7 @@ export default function Index() {
                     <Header />
                 </div>
 
-                <main className="absolute inset-0 z-[2] flex items-center justify-center pb-[30px]">
+                <main className="home-hero absolute inset-0 z-[2] flex items-center justify-center pb-[30px]">
                     {user ? (
                         <Link to="/world"
                               onClick={handleWorldClick}
@@ -97,8 +83,8 @@ export default function Index() {
 
 
 
-                <section className="pointer-events-none absolute inset-x-[3.2%] bottom-[4vh] z-[4] grid grid-cols-[minmax(330px,390px)_1fr_minmax(330px,390px)] items-end gap-7 [&>*]:pointer-events-auto">
-                    <article className={`relative rounded-[18px] border border-[rgba(255,247,217,0.9)] bg-gradient-to-b from-[rgba(250,251,244,0.78)] to-[rgba(239,238,220,0.62)] backdrop-blur-[7px] shadow-[0_12px_34px_rgba(24,27,24,0.16),inset_0_0_0_1px_rgba(255,255,255,0.38)]
+                <section className="home-cards pointer-events-none absolute inset-x-[3.2%] bottom-[4vh] z-[4] grid grid-cols-[minmax(330px,390px)_1fr_minmax(330px,390px)] items-end gap-7 [&>*]:pointer-events-auto">
+                    <article id="news" className={`relative rounded-[18px] border border-[rgba(255,247,217,0.9)] bg-gradient-to-b from-[rgba(250,251,244,0.78)] to-[rgba(239,238,220,0.62)] backdrop-blur-[7px] shadow-[0_12px_34px_rgba(24,27,24,0.16),inset_0_0_0_1px_rgba(255,255,255,0.38)]
                         before:pointer-events-none before:absolute before:inset-[7px] before:rounded-[12px] before:border before:border-[rgba(194,159,102,0.25)] before:content-['']
                         transition-all duration-700 delay-100
                         ${isToWorld ? "opacity-0 top-[250px]" : "opacity-100 top-[0]"}

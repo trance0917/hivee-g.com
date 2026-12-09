@@ -45,6 +45,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/chat/messages/read', [ChatController::class, 'read']);
         Route::get('/world/notifications/unread', [WorldNotificationController::class, 'unread']);
         Route::put('/world/notifications/read', [WorldNotificationController::class, 'read']);
+        Route::put('/world/notifications/read-all', [WorldNotificationController::class, 'readAll']);
         Route::get('/expeditions/{id}/result', [ExpeditionController::class, 'result'])->whereNumber('id');
         Route::get('/characters/{character}/details', CharacterDetailsController::class)->whereNumber('character');
         Route::get('/characters/{character}/destinations', \App\Http\Controllers\Api\FairyDestinationsController::class)

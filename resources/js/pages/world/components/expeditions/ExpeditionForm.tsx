@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { ItemThumbnail } from '../ItemArtwork';
+import CharacterName from '../panels/CharacterName';
 import { duration, effects, type FairyChoice, type Options, type Trip, type Supply } from './types';
 
 type Props = { editing: boolean; hex: string; scope: string; group?: Trip; initialFairy?: number; onBooked: (id: number, fairy?: number) => void; setBusy: (value: boolean) => void; refresh: () => Promise<void> };
@@ -12,14 +13,15 @@ export function SharedEffects({items, group, companions = 0}: { items: Supply[];
     return <p className="rounded bg-[#f1e9d5] px-3 py-2 text-sm text-[#654e2e]">{labels.filter(Boolean).join('　／　')}</p>;
 }
 export function Contributions({trip}: {trip: Trip}) {
-    return <ul className="space-y-1">{trip.members.map(m => <li key={m.id} className="rounded border border-amber-200/70 px-2 py-1">
-        <strong>{m.name}</strong> Lv {m.level} <small>・{m.owner}{m.host && '（主催）'}</small>
+    return <section><h3 className="mb-1 font-semibold">参加者</h3>
+        <ul className="space-y-1">{trip.members.map(m => <li key={m.id} className="rounded border border-amber-200/70 px-2 py-1">
+        <CharacterName name={m.name} specialty={m.specialty} level={m.level} compact/> <small>・{m.owner}{m.host && '（主催）'}</small>
         {trip.mode === 'group' && <small className="ml-2">{m.settled_at ? '帰着済み' : m.awaiting_host ? '合流待ち'
             : m.returns_at && trip.state === 'returning' ? '帰着予定 '+new Date(m.returns_at).toLocaleTimeString('ja-JP')
             : m.arrives_at && (trip.state === 'waiting' || trip.state === 'outbound') ? '到着予定 '+new Date(m.arrives_at).toLocaleTimeString('ja-JP') : ''}</small>}
         {m.supplies.length > 0 && <ul className="mt-1.5 grid gap-[6px]">{m.supplies.map(s => <li className="flex items-center gap-2 text-xs" key={s.item_id}>
             <ItemThumbnail className="size-6" item={{ ...s, category: 'consumable' }} />{s.name} ×{s.quantity}
-        </li>)}</ul>}</li>)}</ul>;
+        </li>)}</ul>}</li>)}</ul></section>;
 }
 export default function ExpeditionForm({editing,hex, scope, group, initialFairy, onBooked, setBusy, refresh}: Props) {
     const [options,setOptions] = useState<Options|null>(null);

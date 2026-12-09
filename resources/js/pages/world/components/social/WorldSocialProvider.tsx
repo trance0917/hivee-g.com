@@ -48,6 +48,13 @@ export default function WorldSocialProvider({userId, onResult, children}: {
         await axios.put('/api/world/notifications/read',{ids},{loadingScope:false});
         await updateUnread();
     },[updateUnread]);
+    const readAll = async () => {
+        const version = ++revision.current;
+        const {data} = await axios.put<{read_at:string; unread_count:number}>('/api/world/notifications/read-all', {}, {loadingScope:false});
+        if (revision.current === version) setUnread(data.unread_count);
+        else await updateUnread();
+        return data.read_at;
+    };
     useEffect(() => {
         if (!userId || !('serviceWorker' in navigator)) return;
         const handleWorkerMessage = (event: MessageEvent) => {
@@ -84,6 +91,6 @@ export default function WorldSocialProvider({userId, onResult, children}: {
     return <SocialContext.Provider value={{unread,openProfile,openInbox,openNotice}}>
         {children}
         {screen?.kind==='profile' && userId && <ResidentBook key={screen.id} id={screen.id} viewer={userId} onUser={openProfile} close={()=>setScreen(null)}/>}
-        {screen?.kind==='inbox' && userId && <NotificationInbox newest={newest} error={error} read={read} open={openNotice} close={()=>setScreen(null)}/>}
+        {screen?.kind==='inbox' && userId && <NotificationInbox newest={newest} unread={unread} error={error} read={read} readAll={readAll} open={openNotice} close={()=>setScreen(null)}/>}
     </SocialContext.Provider>;
 }

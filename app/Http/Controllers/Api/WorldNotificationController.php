@@ -31,4 +31,13 @@ final class WorldNotificationController
 
         return $this->unread($request);
     }
+
+    public function readAll(Request $request): array
+    {
+        $readAt = now();
+        Notification::where('user_id', $request->user()->id)->whereNull('read_at')
+            ->update(['read_at' => $readAt]);
+
+        return ['read_at' => $readAt->toIso8601String()] + $this->unread($request);
+    }
 }

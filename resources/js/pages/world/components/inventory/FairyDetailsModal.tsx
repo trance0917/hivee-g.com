@@ -1,3 +1,4 @@
+import DismissibleDialog from '@/components/DismissibleDialog';
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { phase, type Trip } from '../expeditions/types';
@@ -147,9 +148,9 @@ export default function FairyDetailsModal({ fairies, trips, onClose }: { fairies
         select(fairies[(index + direction + fairies.length) % fairies.length].id);
     }
     const trip = trips.find(t => t.state !== 'done' && t.members.some(m => m.mine && m.id === fairy?.id));
-    return <dialog ref={dialog} aria-label="妖精の詳細" onCancel={e => { e.preventDefault(); onClose(); }}
-        className="pointer-events-auto fixed inset-0 m-auto max-h-[95dvh] w-[min(96vw,35rem)] overflow-y-auto border-0 bg-transparent p-3 backdrop:bg-white/40 backdrop:backdrop-blur-sm">
-        <PanelFrame title="妖精の詳細" onClose={onClose}>
+    return <DismissibleDialog ref={dialog} aria-label="妖精の詳細" onCancel={e => { e.preventDefault(); onClose(); }}
+        className="pointer-events-auto fixed inset-0 m-auto max-h-[95dvh] w-[min(96vw,35rem)] border-0 bg-transparent p-3 backdrop:bg-white/40 backdrop:backdrop-blur-sm">
+        <PanelFrame scrollBody title="妖精の詳細" onClose={onClose}>
             {fairy && <div className="px-2 pb-3 sm:px-4">
                 <div className="mb-3 flex items-center gap-2">
                     {multiple && <button type="button" className={arrowClass} aria-label="前の妖精" onClick={() => step(-1)}>‹</button>}
@@ -166,5 +167,5 @@ export default function FairyDetailsModal({ fairies, trips, onClose }: { fairies
                 <FairyDetails key={fairy.id} fairy={fairy} trip={trip} />
             </div>}
         </PanelFrame>
-    </dialog>;
+    </DismissibleDialog>;
 }

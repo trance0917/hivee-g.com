@@ -10,6 +10,13 @@
     --font-sans: "Yu Mincho", "Hiragino Mincho ProN", serif;
 }
 
+/* ダイアログの高さ制限を本文まで伝え、枠の装飾と見出しを固定する。 */
+dialog[open]:has(.world-dialog-frame) {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+}
+
 /* ワールドの確定ボタンは、妖精選択で使用している金の縁と茶色のグラデーションに揃える。 */
 .world-primary-button {
     @apply rounded;

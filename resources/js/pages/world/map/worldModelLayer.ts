@@ -113,11 +113,12 @@ export function createWorldModelLayer(map: MapLibreMap, {
     growth = readSpiritTreeGrowth(), treeMinZoom = TREE_MIN_ZOOM, clock = Date.now,
 }: { growth?: SpiritTreeGrowth; treeMinZoom?: number; clock?: () => number } = {}): CustomLayerInterface & {
     setCharacters: (characters: MapCharacter[]) => void;
+    setHomeVillage: (hex: string | null) => void;
     setTrees: (trees: SpiritTree[]) => void;
     setCrystalHexes: (hexes: string[]) => void;
     pulseTree: (hexId: string) => void;
     showFairyInfo: (id: number) => void;
-    expeditionFairyAt: (point: { x: number; y: number }) => number | undefined;
+    fairyAt: (point: { x: number; y: number }) => FairyHit | undefined;
     inspectFairies: (point: { x: number; y: number }) => boolean;
     closeFairyInfo: () => void;
 } {
@@ -142,6 +143,9 @@ export function createWorldModelLayer(map: MapLibreMap, {
     const trees = createSpiritTreeModels((url, onLoad) => { void loadModel(url, onLoad); }, () => map.triggerRepaint(), growth);
     const crystals = createVillageCrystals(map, trees.origin, (url, ready) => { void loadModel(url, ready); });
     scene.add(trees.group, crystals.group);
+    let homeHex: string | null = null;
+    let homeTransform: Matrix4 | undefined;
+    let villager: Group | undefined;
     let renderer: WebGLRenderer | undefined;
     let characters: MapCharacter[] = [];
     let lastPositions = '';
@@ -224,14 +228,34 @@ export function createWorldModelLayer(map: MapLibreMap, {
         },
         setTrees: trees.setTrees,
         setCrystalHexes: crystals.setHexes,
+        setHomeVillage(hex) {
+            if (homeHex === hex) return;
+            homeHex = hex;
+            homeTransform = undefined;
+            if (hex) {
+                // 中央の精霊樹、東の妖精、左下のクリスタルから少し離して手前に立つ。
+                const {x, y, meter} = cellPosition(hex, -95, 280);
+                homeTransform = new Matrix4().makeTranslation(x, y, 0)
+                    .scale(new Vector3(meter, -meter, meter)).multiply(upright);
+                void loadModel('/assets/images/characters/map-villager-girl.glb', source => {
+                    villager = fitModelToCell(source);
+                    villager.visible = false;
+                    scene.add(villager);
+                    map.triggerRepaint();
+                });
+            }
+            map.triggerRepaint();
+        },
         pulseTree(hexId) {
             // 精霊樹が見える倍率だけ、クリックした村の金脈または若葉を動かす。
             if (map.getZoom() >= treeMinZoom) trees.pulseTree(hexId);
         },
         showFairyInfo: id => { popup.show([id]); map.triggerRepaint(); },
-        expeditionFairyAt: point => hits.filter(h => h.fairy.activity?.phase !== 'relocating' &&
-            Math.abs(point.x - h.x) <= h.radius && point.y >= h.top && point.y <= h.bottom)
-            .sort((a,b) => Math.hypot(point.x-a.x, point.y-(a.top+a.bottom)/2) - Math.hypot(point.x-b.x, point.y-(b.top+b.bottom)/2))[0]?.fairy.id,
+        fairyAt(point) {
+            const distance = (h: FairyHit) => Math.hypot(point.x - h.x, point.y - (h.top + h.bottom) / 2);
+            return hits.filter(h => Math.abs(point.x - h.x) <= h.radius && point.y >= h.top && point.y <= h.bottom)
+                .sort((a, b) => distance(a) - distance(b))[0];
+        },
         inspectFairies: point => popup.inspect(point.x, point.y, hits, clock()),
         closeFairyInfo: popup.close,
         setCharacters(next) {
@@ -255,7 +279,7 @@ export function createWorldModelLayer(map: MapLibreMap, {
             const drawTrees = trees.group.children.length > 0 && map.getZoom() >= treeMinZoom;
             const frame = performance.now();
             const drawCrystals = map.getZoom() >= TREE_MIN_ZOOM && crystals.update(frame);
-            if (!drawTrees && !drawCrystals && placements.length === 0) return;
+            if (!drawTrees && !drawCrystals && !(homeTransform && villager) && placements.length === 0) return;
             projection.fromArray(args.defaultProjectionData.mainMatrix);
             renderer.resetState();
             renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -273,6 +297,13 @@ export function createWorldModelLayer(map: MapLibreMap, {
             }
             trees.group.visible = false;
             crystals.group.visible = false;
+            if (homeTransform && villager) {
+                camera.projectionMatrix.multiplyMatrices(projection, homeTransform);
+                villager.rotation.y = facing;
+                villager.visible = true;
+                renderer.render(scene, camera);
+                villager.visible = false;
+            }
             const now = clock();
             const canvas = map.getCanvas();
             const width = canvas.clientWidth, height = canvas.clientHeight;
@@ -306,7 +337,7 @@ export function createWorldModelLayer(map: MapLibreMap, {
                 model.rotation.y = heading;
                 model.visible = true;
                 renderer.render(scene, camera);
-                if (head && fairy.activity) {
+                if (head) {
                     // 頭と足元を描画と同じ行列で投影する。ピッチ、ズーム、ひざをついた高さにも追従する。
                     projectedHead.set(0,0.24,0).applyMatrix4(head.matrixWorld).applyMatrix4(camera.projectionMatrix);
                     projectedFeet.set(0,0,0).applyMatrix4(camera.projectionMatrix);

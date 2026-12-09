@@ -5,7 +5,7 @@
     max-height: 94dvh;
     margin: auto;
     padding: 0;
-    overflow: auto;
+    overflow: hidden;
     border: 0;
     border-radius: 12px;
     color: #fff4dc;
@@ -17,19 +17,29 @@
 .character-scene {
     position: relative;
     isolation: isolate;
-    display: grid;
-    grid-template-columns: 1fr minmax(0, 39%) 1fr;
-    grid-template-areas: ". heading ." ". choices ." ". details .";
-    align-content: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     gap: clamp(16px, 2vw, 26px) 0;
-    min-height: clamp(540px, 56vw, 680px);
+    min-height: min(94dvh, clamp(540px, 56vw, 680px));
+    max-height: 94dvh;
     padding-block: 32px;
     background:
         linear-gradient(90deg, transparent 10%, #242037aa 32%, #25243bc9 50%, #3a3047aa 68%, transparent 90%),
         linear-gradient(0deg, #222936aa, #735c7733 68%, #30354a88),
         url('/assets/images/index/background.png') center / cover;
 }
-.character-heading { grid-area: heading; text-align: center; text-shadow: 0 2px 6px #1a1322; }
+.character-scroll-body {
+    display: grid;
+    min-height: 0;
+    grid-template-columns: 1fr minmax(0, 39%) 1fr;
+    grid-template-areas: ". choices ." ". details .";
+    row-gap: inherit;
+    margin-inline: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.character-heading { flex: none; text-align: center; text-shadow: 0 2px 6px #1a1322; }
 .character-heading h2 { margin: 0; font-size: clamp(19px, 2.2vw, 29px); font-weight: 600; line-height: 1.5; }
 .character-heading h2:focus { outline: none; }
 .character-heading h2::after {
@@ -108,14 +118,13 @@
 /* 縦長の画面は見出し、立ち絵、紋章、入力欄の順に並べる。 */
 @media (max-width: 700px) {
     .character-scene {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-areas: "heading" "portraits" "choices" "details";
-        align-content: start;
+        justify-content: flex-start;
         gap: 0;
         min-height: 0;
         padding: 20px 0 24px;
         background-position: center;
     }
+    .character-scroll-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "portraits" "choices" "details"; }
     .character-heading, .character-details { padding-inline: 18px; }
     .character-heading h2::after { margin: 8px auto; }
     .character-portraits { position: relative; inset: auto; z-index: 0; grid-area: portraits; height: clamp(200px, 56vw, 278px); margin-top: 10px; }

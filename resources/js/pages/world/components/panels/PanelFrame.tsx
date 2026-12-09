@@ -11,18 +11,19 @@ type Props = PropsWithChildren<{
     isCenterDecoration?: boolean;
     loadingScope?: string;
     compactSpinner?: boolean;
+    scrollBody?: boolean;
 }>;
 
 /** 各パネルでスタイルを統一するための共通枠。配置位置は親コンポーネントで決定。 */
-export default function PanelFrame({ title, heading, headerAction, titleTooltip, onClose, isCenterDecoration = false, loadingScope, compactSpinner, children }: Props) {
+export default function PanelFrame({ title, heading, headerAction, titleTooltip, onClose, isCenterDecoration = false, loadingScope, compactSpinner, scrollBody = false, children }: Props) {
     // 親が通信する場合はそのIDを受け取り、子からの通信にはContextで同じIDを渡す。
     const frameId = useId();
     const scope = loadingScope ?? frameId;
     const loading = useApiLoading(scope);
     return (
-        <section className="relative pointer-events-auto w-full rounded-[10px] border border-amber-200/80 bg-gradient-to-b from-[rgba(255,254,250,0.8)] to-[rgba(251,248,234,0.7)] p-[5px_5px] text-slate-800 shadow-lg backdrop-blur-[4px]
+        <section className={`${scrollBody ? 'world-dialog-frame flex min-h-0 flex-col' : ''} relative pointer-events-auto w-full rounded-[10px] border border-amber-200/80 bg-gradient-to-b from-[rgba(255,254,250,0.8)] to-[rgba(251,248,234,0.7)] p-[5px_5px] text-slate-800 shadow-lg backdrop-blur-[4px]
             before:pointer-events-none before:absolute before:inset-[2px] before:rounded-[7px] before:border before:border-[rgba(194,159,102,0.3)] before:content-['']
-        ">
+        `}>
             <img className="absolute left-[-7px] top-1/2 -translate-y-1/2 w-[14px] pointer-events-none" src="/assets/images/decoration-side-1.png" alt=""/>
             <img className="absolute right-[-7px] top-1/2 -translate-y-1/2 w-[14px] pointer-events-none" src="/assets/images/decoration-side-1.png" alt=""/>
 
@@ -35,9 +36,9 @@ export default function PanelFrame({ title, heading, headerAction, titleTooltip,
             <img className="absolute right-[-7px] bottom-[-6px] w-[60px] pointer-events-none" src="/assets/images/decoration-b-corner-br.png" alt=""/>
 
             <PanelLoadingScope.Provider value={scope}>
-                <div inert={loading} aria-busy={loading} className={loading ? 'opacity-80' : undefined}>
+                <div inert={loading} aria-busy={loading} className={`${scrollBody ? 'flex min-h-0 flex-col' : ''} ${loading ? 'opacity-80' : ''}`}>
                     {title && (
-                        <header className="mb-[10px] flex items-center justify-between gap-[10px] border-b border-amber-200/70 pt-[5px] pb-[8px] pl-[10px]">
+                        <header className="mb-[10px] flex shrink-0 items-center justify-between gap-[10px] border-b border-amber-200/70 pt-[5px] pb-[8px] pl-[10px]">
                             <h2 className="min-w-0 break-words text-sm font-semibold" title={titleTooltip}>{heading ?? title}</h2>
                             {headerAction}
                         </header>
@@ -49,7 +50,7 @@ export default function PanelFrame({ title, heading, headerAction, titleTooltip,
                             ×
                         </button>
                     )}
-                    {children}
+                    {scrollBody ? <div className="mx-1 min-h-0 overflow-y-auto overscroll-contain">{children}</div> : children}
                 </div>
             </PanelLoadingScope.Provider>
             {loading && (

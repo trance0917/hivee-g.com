@@ -1,3 +1,4 @@
+import DismissibleDialog from '@/components/DismissibleDialog';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import PanelFrame from './PanelFrame';
@@ -5,7 +6,7 @@ import { useInitialDataStore } from '@/stores/useInitialDataStore';
 
 // dialogはモーダル操作と配置を担当し、余白の内側にPanelFrameの外周装飾まで収める。
 // 背後の地図には、ログインモーダルと同じ白25%と4pxのぼかしをかける。
-const dialogClass = 'm-auto max-h-[96dvh] w-[min(96vw,27rem)] overflow-auto border-0 bg-transparent px-3 pt-9 pb-4 backdrop:bg-white/25 backdrop:backdrop-blur-[4px]';
+const dialogClass = 'm-auto max-h-[96dvh] w-[min(96vw,27rem)] border-0 bg-transparent px-3 pt-9 pb-4 backdrop:bg-white/25 backdrop:backdrop-blur-[4px]';
 
 type SelectionProps = { hex: string | null; onCancel: () => void };
 type VillageCandidate = { name: string | null; can_join: boolean; residents_count: number; level: number };
@@ -31,7 +32,7 @@ export default function VillageSelectionPanel({ hex, onCancel }: SelectionProps)
         <dialog ref={introDialog} aria-labelledby="village-selection-guide"
             onCancel={(event) => event.preventDefault()}
             className={dialogClass}>
-            <PanelFrame isCenterDecoration>
+            <PanelFrame scrollBody isCenterDecoration>
                 <div className="px-6 py-5 text-center">
                     <p id="village-selection-guide" className="text-base leading-relaxed">
                         地図の色がついたマスを選んで、所属する村を決めましょう。
@@ -103,12 +104,12 @@ function VillageConfirmation({ hex, onCancel }: { hex: string; onCancel: () => v
     const title = village?.name ?? '村の選択';
 
     return (
-        <dialog ref={dialog} aria-label={title}
+        <DismissibleDialog ref={dialog} aria-label={title}
             onCancel={(event) => { event.preventDefault(); if (!submitting.current) onCancel(); }}
             className={dialogClass}>
             {/* 入村を送信している間だけ、フレームの閉じる操作を止める。 */}
-            <div className="[&_header]:mx-5 [&_header]:mt-3 [&_header]:px-4 [&_h2]:break-all [&_h2]:text-lg">
-                <PanelFrame isCenterDecoration title={title} onClose={busy ? undefined : onCancel} loadingScope={loadingScope}>
+            <div className="contents [&_header]:mx-5 [&_header]:mt-3 [&_header]:px-4 [&_h2]:break-all [&_h2]:text-lg">
+                <PanelFrame scrollBody isCenterDecoration title={title} onClose={busy ? undefined : onCancel} loadingScope={loadingScope}>
                     <div className="px-6 pb-4">
                         {village && (
                             <dl className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-amber-200/70 bg-white/45 px-4 py-3 text-center">
@@ -130,6 +131,6 @@ function VillageConfirmation({ hex, onCancel }: { hex: string; onCancel: () => v
                     </div>
                 </PanelFrame>
             </div>
-        </dialog>
+        </DismissibleDialog>
     );
 }

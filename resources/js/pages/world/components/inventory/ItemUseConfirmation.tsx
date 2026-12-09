@@ -1,3 +1,4 @@
+import DismissibleDialog from '@/components/DismissibleDialog';
 import { useLayoutEffect, useRef } from 'react';
 import PanelFrame from '../panels/PanelFrame';
 import type { InventoryItem } from './InventoryItems';
@@ -12,7 +13,7 @@ export default function ItemUseConfirmation({ item, onCancel, onConfirm }: {
         return () => element?.close();
     }, []);
     const effect = item.use_effect;
-    return <dialog ref={dialog} aria-label="アイテム使用の確認" aria-describedby="inventory-use-question"
+    return <DismissibleDialog ref={dialog} aria-label="アイテム使用の確認" aria-describedby="inventory-use-question"
         onCancel={event => { event.preventDefault(); event.stopPropagation(); onCancel(); }}
         onKeyDown={event => {
             if (event.key === 'Escape') {
@@ -22,8 +23,8 @@ export default function ItemUseConfirmation({ item, onCancel, onConfirm }: {
                 onCancel();
             }
         }}
-        className="pointer-events-auto fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,26rem)] overflow-y-auto border-0 bg-transparent p-3 backdrop:bg-white/45 backdrop:backdrop-blur-sm">
-        <PanelFrame title="アイテム使用の確認">
+        className="pointer-events-auto fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,26rem)] border-0 bg-transparent p-3 backdrop:bg-white/45 backdrop:backdrop-blur-sm">
+        <PanelFrame scrollBody title="アイテム使用の確認">
             <div className="space-y-3 px-2 py-3 text-stone-800">
                 <p id="inventory-use-question">「{item.name}」を1個使用しますか？</p>
                 {effect?.code === 'village_transfer_reset' ? <p className="text-sm">移籍の待機期間を解除し、すぐに次の村を選べます。</p> : effect && <p className="text-sm">倉庫の上限が{effect.amount.toLocaleString()}個増えます。
@@ -34,5 +35,5 @@ export default function ItemUseConfirmation({ item, onCancel, onConfirm }: {
                 </div>
             </div>
         </PanelFrame>
-    </dialog>;
+    </DismissibleDialog>;
 }

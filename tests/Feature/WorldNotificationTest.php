@@ -83,6 +83,25 @@ final class WorldNotificationTest extends TestCase
         Event::assertDispatchedTimes(WorldNotificationCreated::class, 2);
     }
 
+    public function test_mark_all_reads_older_pages_only_for_the_signed_in_user(): void
+    {
+        $url = '/api/world/notifications/read-all';
+        $this->putJson($url)->assertUnauthorized();
+        $notice = ['notification_type' => Notification::TYPE_FOLLOW, 'user_id' => 1];
+        DB::table('notifications')->insert(array_fill(0, 35, $notice));
+        DB::table('notifications')->insert(array_merge($notice, ['user_id' => 2]));
+        $previous = now()->subDay()->startOfSecond();
+        $alreadyRead = DB::table('notifications')->insertGetId($notice + ['read_at' => $previous]);
+
+        $this->actingAs(User::findOrFail(1))->putJson($url)->assertOk()->assertJsonPath('unread_count', 0);
+        $this->assertSame(0, Notification::where('user_id', 1)->whereNull('read_at')->count());
+        $this->assertSame(1, Notification::where('user_id', 2)->whereNull('read_at')->count());
+        $this->travel(5)->minutes();
+        $this->putJson($url)->assertOk()->assertJsonPath('unread_count', 0);
+        $this->assertTrue(Notification::findOrFail($alreadyRead)->read_at->equalTo($previous));
+        Event::assertNotDispatched(WorldNotificationCreated::class);
+    }
+
     public function test_simultaneous_first_follow_requests_create_one_notification(): void
     {
         if (! function_exists('pcntl_fork')) {

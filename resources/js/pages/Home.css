@@ -1,0 +1,96 @@
+.home-page {
+    min-height: 100svh;
+    background: #142722;
+    color: #56483b;
+    font-family: "Noto Serif JP", "Yu Mincho", serif;
+}
+
+.home-cards > :last-child { grid-column: -2; }
+
+.home-page :is(button, a):focus-visible,
+.login-dialog :is(button, a):focus-visible {
+    outline: 2px solid #805d28;
+    outline-offset: 2px;
+}
+
+/* 狭い幅や横向きの低い画面では、カードまで自然に縦スクロールできる。 */
+@media (max-width: 63.99rem), (max-height: 36rem) {
+    .home-page {
+        display: flex;
+        flex-direction: column;
+        padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+            max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+    .home-header {
+        position: relative;
+        inset: auto;
+        height: auto;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "brand account" "nav nav";
+        padding: 4px 14px;
+    }
+    .home-brand { grid-area: brand; height: 56px; justify-content: flex-start; }
+    .home-brand img { width: min(155px, 100%); height: 100%; object-fit: contain; object-position: left; }
+    .home-header nav {
+        grid-area: nav;
+        justify-content: space-around;
+        flex-wrap: wrap;
+        gap: 0 4px;
+        border-top: 1px solid #bda47655;
+    }
+    .home-header nav > a { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
+    .home-header nav > a::before { margin-right: 3px; }
+    .home-account { grid-area: account; }
+    .home-account > div { margin: 0; }
+    .home-account :is(a, button) { min-height: 44px; white-space: nowrap; }
+    .home-hero {
+        position: relative;
+        inset: auto;
+        flex: 1 0 auto;
+        min-height: clamp(160px, 35svh, 380px);
+        padding: 12px 0;
+    }
+    .home-hero img { width: clamp(185px, 58vw, 320px); }
+    .home-cards {
+        position: relative;
+        inset: auto;
+        width: min(100%, 58rem);
+        margin-inline: auto;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+        gap: 20px;
+        align-items: stretch;
+    }
+    .home-cards > :last-child { grid-column: auto; }
+}
+
+.login-dialog {
+    inset: 0;
+    margin: auto;
+    width: min(540px, calc(100% - 48px));
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #56483b;
+}
+.login-dialog::backdrop { background: #ffffff40; backdrop-filter: blur(4px); }
+html:has(.login-dialog[open]) { overflow: hidden; }
+.login-frame { max-height: calc(100dvh - max(80px, env(safe-area-inset-top) + env(safe-area-inset-bottom))); }
+.login-frame > button { z-index: 1; min-width: 44px; min-height: 44px; top: 6px; right: 8px; }
+.login-frame .buttons { padding: 4px 10px; }
+.login-frame .buttonFrame { max-width: 100%; min-height: 44px; }
+
+@media (max-width: 36rem), (max-height: 34rem) {
+    .login-frame { padding: 36px 14px 14px; }
+    .login-frame > img:first-child { width: 148px; top: -30px; }
+    .login-frame > img:nth-child(2) { width: 106px; bottom: -18px; }
+    .login-frame > img:nth-child(3), .login-frame > img:nth-child(4) { width: 48px; }
+    .login-heading { margin: 0 0 12px; }
+    .login-heading h2 img { max-height: min(10dvh, 62px); width: auto; object-fit: contain; }
+    .login-heading > div { margin-top: 4px; text-align: center; }
+    .login-heading > div img { width: clamp(12px, 4vw, 36px); }
+    .login-frame .buttons { gap: 6px; }
+    .login-frame .buttons + div { margin-top: 14px; padding-top: 10px; }
+}
