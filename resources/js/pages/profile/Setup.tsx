@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import LogoutButton from '@/components/LogoutButton';
 import axios from 'axios';
 import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import { displayNameError } from '@/validation/displayName';
@@ -131,7 +132,8 @@ export default function ProfileSetup() {
                         {saving ? '登録中…' : '登録'}
                     </button>
                 </form>
-                <a href="/logout" className="mt-4 block text-center text-sm text-stone-600 underline">ログアウト</a>
+                <LogoutButton className="mt-4 block text-center text-sm text-stone-600 underline">ログアウト</LogoutButton>
+                <a href="/account/withdraw" className="mt-4 block text-center text-xs underline">退会手続き</a>
             </section>
         </main>
     );

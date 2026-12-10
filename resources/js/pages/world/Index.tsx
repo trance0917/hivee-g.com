@@ -17,6 +17,7 @@ import CharacterTravelModal from './components/panels/CharacterTravelModal';
 import type { MapMenuAnchor } from './map/villageMenuLayout';
 
 import WorldSocialProvider from './components/social/WorldSocialProvider';
+import VillageSettings from './components/settings/VillageSettings';
 import WorldSettings from './components/settings/WorldSettings';
 import TopPanel from '@/pages/world/components/panels/TopPanel';
 import InventoryModal from './components/inventory/InventoryModal';
@@ -40,6 +41,9 @@ export default function Index() {
     const clearNameNotice = () => useWorldUIStore.getState().setVillageNameNotice(null);
     useEffect(() => () => useWorldUIStore.getState().setVillageNameNotice(null), [user?.id]);
     const [params, setParams] = useSearchParams();
+    const villageSettingsHex = useWorldUIStore(state => state.villageSettingsHex);
+    const setVillageSettingsHex = useWorldUIStore(state => state.setVillageSettingsHex);
+    useEffect(() => { setVillageSettingsHex(null); }, [user?.id, user?.village_id, setVillageSettingsHex]);
     const pendingFairy = usePendingCharacter();
     const characters = useCharacters();
     const shopOpen = !!user && !!user.village_id && characters.length > 0 && !pendingFairy && (params.get('shop') === '1' || params.has('shop_order'));
@@ -64,13 +68,13 @@ export default function Index() {
     const [menuAnchor, setMenuAnchor] = useState<MapMenuAnchor | null>(null);
     const [fairyPanel, setFairyPanel] = useState<FairyPanel>(null);
     const menuFairy = menuAnchor?.kind === 'fairy' ? characters.find(c => c.id === menuAnchor.fairyId) : null;
-    const [travel, setTravel] = useState<{hex: string; fairy?: number} | null>(null);
+    const [travel, setTravel] = useState<{hex: string; fairy?: number; returnHome?: boolean} | null>(null);
     const picker = useFairyDestinations();
     const [mapFairy, setMapFairy] = useState<number | null>(null);
     const [expedition, openExpedition] = useState<ExpeditionScreen|null>(null);
     const expeditions = useExpeditions(canOpenInventory ? user?.id : undefined);
     const travelOpen = travel !== null;
-    const pickingBlocked = !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen || settingsOpen || collectionOpen || bonusOpen || !canOpenInventory;
+    const pickingBlocked = !!villageSettingsHex || !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen || settingsOpen || collectionOpen || bonusOpen || !canOpenInventory;
     const {setSelection} = picker;
     const clearFairySelection = useCallback(() => {
         setSelection(null);
@@ -99,6 +103,12 @@ export default function Index() {
         setSelection(null);
         if (mode === 'harvest') openExpedition({kind: 'form', hex, fairy});
         else setTravel({hex, fairy});
+    }
+    function returnHome(fairy: number) {
+        if (!user?.village?.hex_id) return;
+        clearFairySelection();
+        setFairiesOpen(false);
+        setTravel({hex: user.village.hex_id, fairy, returnHome: true});
     }
     const closeMenu = useCallback(() => setMenuAnchor(null), []);
     useEffect(() => {
@@ -136,17 +146,22 @@ export default function Index() {
             <WorldSocialProvider key={user?.id ?? 'guest'} userId={user?.village_id ? user.id : undefined}
                 onResult={id => openExpedition({kind: 'board', tab: 'results', resultId: id})}>
             <div className="world-screen relative h-screen w-screen overflow-hidden">
-                <WorldMap destinationMode={picker.selection?.mode} destinations={picker.hexes} onDestination={chooseDestination} mapFairy={mapFairy} onMapFairy={setMapFairy} trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={target=>openExpedition({kind:'board',target})} cellSelectionLocked={!!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onMenu={setMenuAnchor} />
-                {picker.selection && <div className="absolute top-16 left-1/2 z-20 flex max-w-[96vw] -translate-x-1/2 items-center gap-3 rounded border border-amber-300 bg-amber-50/95 px-3 py-2 text-sm shadow">
+                <WorldMap destinationMode={picker.selection?.mode} destinations={picker.hexes} onDestination={chooseDestination} mapFairy={mapFairy} onMapFairy={setMapFairy} trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={target=>openExpedition({kind:'board',target})} cellSelectionLocked={!!villageSettingsHex || !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onMenu={setMenuAnchor} />
+                {picker.selection && <div className="absolute top-16 left-1/2 z-20 flex w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center gap-x-3 gap-y-1 rounded border border-amber-300 bg-amber-50/95 px-3 py-2 text-sm shadow">
                     <span role="status">{picker.message}</span>
-                    <button className="shrink-0 underline" onClick={()=>setSelection(null)}>キャンセル</button>
+                    <button type="button" className="underline" onClick={() => {
+                        if (picker.selection) pickForFairy(picker.selection.fairy, picker.selection.mode === 'harvest' ? 'station' : 'harvest');
+                    }}>{picker.selection.mode === 'harvest' ? '駐屯地選びに切替' : '採集先選びに切替'}</button>
+                    <button type="button" aria-label="行き先の選択をキャンセル" title="行き先の選択をキャンセル"
+                        className="grid size-7 shrink-0 place-items-center rounded text-xl leading-none hover:bg-amber-100" onClick={()=>setSelection(null)}>×</button>
                 </div>}
                 {!picker.selection && !needsVillage && menuAnchor && (
                     <MapActionMenu key={menuAnchor.kind === 'fairy' ? menuAnchor.fairyId : menuAnchor.hex} anchor={menuAnchor} onClose={closeMenu}
+                        onSettings={menuAnchor.kind === 'village' && menuAnchor.hex === user?.village?.hex_id ? () => setVillageSettingsHex(menuAnchor.hex) : undefined}
                         hasBagItems={!!menuFairy?.has_bag_items} onBag={fairyId => setFairyPanel({kind: 'bag', fairyId})}
                         onHarvest={() => runMapAction('harvest')} onMove={() => runMapAction('station')} />
                 )}
-                {travel && <CharacterTravelModal key={travel.hex} hex={travel.hex} initialFairy={travel.fairy}
+                {travel && <CharacterTravelModal key={travel.hex} hex={travel.hex} initialFairy={travel.fairy} returnHome={travel.returnHome}
                     onClose={() => setTravel(null)} onReselectDestination={fairy => {
                         setTravel(null);
                         pickForFairy(fairy, 'station');
@@ -195,17 +210,19 @@ export default function Index() {
                     </div>
 
                     {/* 入村中は地図を広く使い、通常のマス情報は入村後に表示する。 */}
-                    {!needsVillage && <BottomPanel fairyPanel={fairyPanel} onFairyPanel={setFairyPanel} onPick={pickForFairy} cancelPick={()=>setSelection(null)} onTrip={id=>openExpedition({kind:'trip',id})} trips={expeditions.trips} onShop={()=>toggleShop(true)}/>}
+                    {!needsVillage && <BottomPanel fairyPanel={fairyPanel} onFairyPanel={setFairyPanel} onPick={pickForFairy} onReturnHome={returnHome} cancelPick={()=>setSelection(null)} onTrip={id=>openExpedition({kind:'trip',id})} trips={expeditions.trips} onShop={()=>toggleShop(true)}/>}
                 </div>
                 {canOpenInventory && inventoryOpen && <InventoryModal userId={user.id} bonusDate={bonusDate}
                     onLoginBonus={() => setBonusOpen(true)} onClose={() => setInventoryOpen(false)} />}
                 {canOpenInventory && collectionOpen && <HarvestCollection close={() => setCollectionOpen(false)}/>}
+                {villageSettingsHex && villageSettingsHex === user?.village?.hex_id && <VillageSettings key={villageSettingsHex} hex={villageSettingsHex} close={() => setVillageSettingsHex(null)}/>}
                 {canOpenInventory && settingsOpen && <WorldSettings close={() => setSettingsOpen(false)}/>}
-                {canOpenInventory && fairiesOpen && <FairyDetailsModal fairies={characters} trips={expeditions.trips} onClose={() => setFairiesOpen(false)} />}
-                {expedition && canOpenInventory && <ExpeditionModal onShowFairy={id=>{openExpedition(null);setMenuAnchor(null);setMapFairy(id);}} screen={expedition} open={openExpedition} close={()=>openExpedition(null)} {...expeditions}/>}
+                {canOpenInventory && fairiesOpen && <FairyDetailsModal fairies={characters} trips={expeditions.trips} onReturnHome={returnHome} onClose={() => setFairiesOpen(false)} />}
+                {expedition && canOpenInventory && <ExpeditionModal onBag={fairyId => {openExpedition(null); clearFairySelection(); setFairyPanel({kind:'bag', fairyId});}}
+                    onShowFairy={id=>{openExpedition(null);setMenuAnchor(null);setMapFairy(id);}} screen={expedition} open={openExpedition} close={()=>openExpedition(null)} {...expeditions}/>}
                 {shopOpen && <ShopModal userId={user.id} onClose={() => toggleShop(false)}/>}
                 {user && !user.profile_setup_required && <LoginBonus owner={user.id} open={bonusOpen}
-                    canAnnounce={canOpenInventory && !user.village_naming_pending && !nameNotice && !shopOpen && !inventoryOpen && !collectionOpen && !settingsOpen && !fairiesOpen && !expedition && !travelOpen}
+                    canAnnounce={canOpenInventory && !user.village_naming_pending && !nameNotice && !shopOpen && !inventoryOpen && !collectionOpen && !settingsOpen && !villageSettingsHex && !fairiesOpen && !expedition && !travelOpen}
                     onClose={() => setBonusOpen(false)} onReceipt={setBonusDate}/>}
             </div>
             </WorldSocialProvider>

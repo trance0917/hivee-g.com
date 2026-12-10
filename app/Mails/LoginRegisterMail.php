@@ -29,8 +29,7 @@ class LoginRegisterMail extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: '🛅 ' . env('APP_NAME') . 'へようこそ',
-            bcc: [env('MAIL_FROM_LOG_ADDRESS')],
+            subject: 'Hiveeへようこそ',
         );
     }
 

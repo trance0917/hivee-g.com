@@ -23,7 +23,7 @@ class VillageRosterController extends Controller
             'data' => $residents->getCollection()->map(fn (User $user) => [
                 'id' => $user->id,
                 'name' => $user->name,
-                'avatar_url' => $user->avatar ? $user->avatar_url : null,
+                'avatar_url' => $user->avatar_url,
                 'joined_on' => $user->village_joined_at?->toDateString(),
             ]),
             'next_cursor' => $residents->nextCursor()?->encode(),

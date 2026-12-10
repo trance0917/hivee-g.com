@@ -35,9 +35,10 @@ function VillageFocusButton({ label, onClick, disabled }: { label: string; onCli
 }
 
 /** ワールド画面下部のUI。チャット75% + キャラクター情報25%。 */
-export default function BottomPanel({onPick,cancelPick,onTrip,trips,onShop,fairyPanel,onFairyPanel}: {
+export default function BottomPanel({onPick,cancelPick,onTrip,trips,onShop,fairyPanel,onFairyPanel,onReturnHome}: {
     onPick:(id:number, mode:DestinationMode)=>void; cancelPick:()=>void; onTrip:(id:number)=>void; trips:Trip[]; onShop:()=>void;
     fairyPanel: FairyPanel; onFairyPanel: (panel: FairyPanel) => void;
+    onReturnHome: (id: number) => void;
 }) {
     useExperienceSync();
     const village = useUser()?.village;
@@ -86,7 +87,7 @@ export default function BottomPanel({onPick,cancelPick,onTrip,trips,onShop,fairy
                 </div>}
                 {bagOwner && <div id={bagId} role="region" aria-label={bagOwner.name + 'の収穫バッグ'}
                     className={'absolute right-0 bottom-full z-10 w-[min(100%,22rem)] ' + (isOpen ? 'mb-6' : 'mb-12')}>
-                    <HarvestBagPanel key={bagOwner.id} fairy={bagOwner} trip={activeTrip(bagOwner.id)} expanded={isOpen && isExpanded} onClose={() => onFairyPanel(null)} onShop={() => { onFairyPanel(null); onShop(); }} />
+                    <HarvestBagPanel key={bagOwner.id} fairy={bagOwner} trip={activeTrip(bagOwner.id)} expanded={isOpen && isExpanded} onReturnHome={onReturnHome} onClose={() => onFairyPanel(null)} onShop={() => { onFairyPanel(null); onShop(); }} />
                 </div>}
                 {/* フレームごと隠してもChatPanelはマウントしたままなので、受信・下書き・フィルターを維持する。 */}
                 <div id={panelId} hidden={!isOpen}>

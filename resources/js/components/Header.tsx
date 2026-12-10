@@ -1,3 +1,4 @@
+import LogoutButton from './LogoutButton';
 import {Link} from 'react-router-dom';
 import { useLoginModalStore } from "@/stores/useLoginModalStore";
 import { useUser } from "@/stores/useInitialDataStore";
@@ -52,11 +53,11 @@ export default function Header() {
 
                     {/* ヘッダーのログインボタンからも開けるように変更 */}
                     {user ? (
-                        <a href="/logout"
+                        <LogoutButton
                             className="flex h-[34px] items-center gap-2 rounded-full border border-[rgba(173,139,79,0.48)] bg-white/43 px-[14px] text-xs tracking-[0.07em] text-[#665341] transition-transform hover:scale-103 active:scale-97"
                         >
                             ◉ ログアウト
-                        </a>
+                        </LogoutButton>
                     ) : (
                         <button
                             onClick={openLoginModal}

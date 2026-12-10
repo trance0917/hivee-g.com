@@ -80,6 +80,13 @@ class Village extends Model
         return $this->hasMany(User::class, 'village_id');
     }
 
+    public const RENAME_COOLDOWN_DAYS = 14;
+
+    public function flagUrl(): ?string
+    {
+        return $this->flag_filename ? asset('storage/villages/'.$this->id.'/'.$this->flag_filename) : null;
+    }
+
     public function namingActionFor(User $user): ?string
     {
         if ($user->village_id !== $this->id) {
@@ -95,7 +102,7 @@ class Village extends Model
 
         $threshold = now()->subDays(30);
         if (!$user->village_joined_at || $user->village_joined_at->gt($threshold)
-            || $this->name_changed_at?->gt($threshold)) {
+            || $this->name_changed_at?->gt(now()->subDays(self::RENAME_COOLDOWN_DAYS))) {
             return null;
         }
 
@@ -106,7 +113,7 @@ class Village extends Model
     public function stationedCharacters(): HasMany
     {
         // 移動中も村IDは出発元を指す。到着するまではどちらの村にも数えない。
-        return $this->hasMany(Character::class, 'village_id')->whereNotNull('specialty')->whereNull('destination_village_id')
+        return $this->hasMany(Character::class, 'village_id')->whereHas('user')->whereNotNull('specialty')->whereNull('destination_village_id')
             ->where(fn ($q) => $q->whereNull('harvest_expedition_id')->orWhereNotNull('stationed_at'));
     }
 

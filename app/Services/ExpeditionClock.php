@@ -123,14 +123,15 @@ final class ExpeditionClock
             HarvestCollection::record($owner->id, $member->rewards);
             app(ExperienceService::class)->awardOnce($fairy, 'harvest_expedition', $member->id, $member->exp);
             $bag = null;
-            if ($owner->village_id === $fairy->village_id) {
+            $unload = $owner->village_id === $fairy->village_id;
+            if ($unload) {
                 WarehouseStock::unload($owner->id, $fairy->id);
             } else {
                 // EXPは別のモデルで付与されるため、レベルアップ後の上限で出発時と同じ判定を行う。
                 $fairy->refresh();
                 $bag = app(CharacterBag::class)->bagLoad($fairy, WeaponEffects::active($fairy));
             }
-            $member->update(['settled_at' => $member->returns_at ?? $when]);
+            $member->update(['settled_at' => $member->returns_at ?? $when, 'unloaded_at_return' => $unload]);
             Notification::recordHarvestReturn($trip, $member, $owner, $fairy, $bag);
             $fairy->stationed_at = $member->settled_at;
             $fairy->harvest_expedition_id = null;

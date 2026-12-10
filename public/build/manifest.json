@@ -33,7 +33,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-DsHZwkvO.css",
+    "file": "assets/app-CvtoY62a.css",
     "name": "app",
     "names": [
       "app.css"
@@ -42,7 +42,7 @@
     "isEntry": true
   },
   "resources/js/main.tsx": {
-    "file": "assets/main-DNvexIAp.js",
+    "file": "assets/main-D3BpvNL1.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,

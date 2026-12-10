@@ -45,6 +45,8 @@ class CreateCharacterTest extends TestCase
             $table->timestamps();
         });
         (require database_path('migrations/2026_11_26_000000_add_village_joined_at_to_users_table.php'))->up();
+        (require database_path('migrations/2026_12_10_020000_guard_active_login_emails.php'))->up();
+        (require database_path('migrations/2026_12_10_030000_track_profile_changes.php'))->up();
         // 村名のフォールバックと初期滞在村を、異なる2つのセルで検証する。
         Schema::create('terrains', function (Blueprint $table) {
             $table->integer('sort_order')->default(0);
@@ -89,6 +91,7 @@ class CreateCharacterTest extends TestCase
             ['id' => 9, 'hex_id' => '882e60eaa3fffff', 'name' => null, 'terrain_code' => 'plain', 'latitude' => 34.72, 'longitude' => 135.52],
         ]);
         (require database_path('migrations/2026_12_07_030000_track_village_name_changes.php'))->up();
+        (require database_path('migrations/2026_12_10_040000_add_flag_to_villages.php'))->up();
         Schema::create('characters', function (Blueprint $table) {
             $table->id();
             $table->unsignedInteger('level')->default(1);
@@ -139,7 +142,7 @@ class CreateCharacterTest extends TestCase
         $user = User::firstOrFail();
         $this->assertSame('', $user->name);
         $this->assertNull($user->text_id);
-        $this->get('/logout')->assertRedirect('/');
+        $this->post('/logout')->assertRedirect('/');
         $this->get('/login/google/callback')->assertRedirect('/profile/setup');
         $this->assertDatabaseCount('users', 1);
 
@@ -155,7 +158,7 @@ class CreateCharacterTest extends TestCase
 
         // 同じアプリで連続リクエストを実行するテストでは、APIが選んだ認証ガードを戻す。
         auth()->shouldUse('web');
-        $this->get('/logout')->assertRedirect('/');
+        $this->post('/logout')->assertRedirect('/');
         auth()->forgetGuards();
         $this->get('/login/google/callback')->assertRedirect('/world');
         $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
@@ -167,7 +170,7 @@ class CreateCharacterTest extends TestCase
         $existing = User::create(['name' => '既存ユーザー', 'email' => 'existing@example.test']);
         $existing->forceFill(['text_id' => 'Existing_ID'])->save();
         $provider = \Mockery::mock(Provider::class);
-        $provider->shouldReceive('user')->andReturn((new SocialUser)->map([
+        $provider->shouldReceive('user')->andReturn((new SocialUser)->setRaw(['email_verified' => true])->map([
             'id' => 'new-link',
             'name' => '置き換えないSNS名',
             'email' => $existing->email,
@@ -497,6 +500,59 @@ class CreateCharacterTest extends TestCase
         Event::assertNotDispatched(\App\Events\ChatMessage::class);
     }
 
+    public function test_village_rename_waits_fourteen_full_days_for_an_established_resident(): void
+    {
+        Event::fake();
+        $at = $this->freezeSecond();
+        $village = Village::findOrFail(8);
+        $village->forceFill(['name_changed_at' => $at])->save();
+        $resident = User::create(['name' => '村民']);
+        $resident->forceFill(['village_id' => 8, 'village_joined_at' => $at->copy()->subDays(30)])->save();
+        $url = '/api/villages/'.$village->hex_id.'/name';
+        $change = ['decision' => 'rename', 'version' => $at->timestamp, 'name' => '光の村'];
+        $this->travelTo($at->copy()->addDays(14)->subSecond());
+        $this->actingAs($resident)->putJson($url, $change)->assertForbidden();
+        $this->travel(1)->second();
+        $this->putJson($url, $change)->assertOk();
+        $this->assertSame('光の村', $village->fresh()->name);
+    }
+
+    public function test_only_current_residents_can_replace_or_remove_the_current_flag(): void
+    {
+        if (! extension_loaded('gd')) {
+            $this->markTestSkipped('村旗の画像テストはGDを利用する');
+        }
+        $disk = \Illuminate\Support\Facades\Storage::fake('public');
+        $village = Village::findOrFail(8);
+        $url = '/api/villages/'.$village->hex_id;
+        $resident = User::create(['name' => '村民']);
+        $resident->forceFill(['village_id' => 8, 'village_joined_at' => now()])->save();
+        $outsider = User::create(['name' => '別村']);
+        $outsider->forceFill(['village_id' => 9])->save();
+        $flag = fn () => \Illuminate\Http\UploadedFile::fake()->image('flag.png', 256, 256);
+        $headers = ['Accept' => 'application/json'];
+        $this->deleteJson($url.'/flag', ['version' => null])->assertUnauthorized();
+        $this->actingAs($outsider)->post($url.'/flag', ['version' => '', 'flag' => $flag()], $headers)->assertForbidden();
+        $this->actingAs($resident)->post($url.'/flag', ['version' => '', 'flag' => \Illuminate\Http\UploadedFile::fake()->image('wrong.png', 128, 256)], $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors('flag');
+        $created = $this->post($url.'/flag', ['version' => '', 'flag' => $flag()], $headers)->assertOk()->json();
+        $this->actingAs($outsider)->getJson($url)->assertJsonPath('flag_url', $created['flag_url']);
+        $this->deleteJson($url.'/flag', ['version' => $created['flag_version']])->assertForbidden();
+        $this->actingAs($resident)->post($url.'/flag', ['version' => '', 'flag' => $flag()], $headers)->assertConflict();
+        $updated = $this->post($url.'/flag', ['version' => $created['flag_version'], 'flag' => $flag()], $headers)->assertOk()->json();
+        $this->assertNotSame($created['flag_version'], $updated['flag_version']);
+        $disk->assertMissing('villages/8/'.$created['flag_version']);
+        $disk->assertExists('villages/8/'.$updated['flag_version']);
+        $this->deleteJson($url.'/flag', ['version' => $created['flag_version']])->assertConflict();
+        // 設定を開いた後に移籍した場合も保存直前の所属で判定する。
+        DB::table('users')->where('id', $resident->id)->update(['village_id' => 9]);
+        $this->deleteJson($url.'/flag', ['version' => $updated['flag_version']])->assertForbidden();
+        $this->assertSame($updated['flag_version'], $village->fresh()->flag_filename);
+        $outsider->forceFill(['village_id' => 8])->save();
+        $this->actingAs($outsider)->deleteJson($url.'/flag', ['version' => $updated['flag_version']])->assertOk()->assertJsonPath('flag_url', null);
+        $this->assertSame([], $disk->allFiles('villages'));
+    }
+
     public function test_simultaneous_village_names_notify_once_and_tell_both_residents_the_winning_name(): void
     {
         if (!function_exists('pcntl_fork')) {
@@ -752,7 +808,8 @@ class CreateCharacterTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('text_id');
         $this->putJson('/api/world/settings/profile', ['name' => '新しい名', 'text_id' => 'New_Id'])
             ->assertOk()->assertJsonPath('user.text_id', 'new_id');
-        $this->putJson('/api/world/settings/profile', ['name' => '別名', 'text_id' => 'new_id'])->assertOk();
+        $this->putJson('/api/world/settings/profile', ['name' => '別名', 'text_id' => 'new_id'])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->travel(30)->days();
         $owner->refresh()->forceFill(['name' => '【GM】既存名'])->save();
         $this->putJson('/api/world/settings/profile', ['text_id' => 'another_id'])->assertOk()->assertJsonPath('user.name', '【GM】既存名');
         $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
@@ -765,6 +822,101 @@ class CreateCharacterTest extends TestCase
         $this->assertDatabaseHas('characters', ['id' => $fairy, 'name' => '小春']);
         $this->putJson('/api/world/settings/fairies', ['fairies' => [['id' => $fairy, 'name' => '123']]])->assertUnprocessable();
         $this->putJson('/api/world/settings/fairies', ['fairies' => [$change]])->assertOk()->assertJsonPath('characters.0.name', '風花');
+    }
+
+    public function test_profile_change_periods_are_independent_and_expire_at_the_exact_second(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $first = now();
+        $owner = User::create(['name' => '村人']);
+        $url = '/api/world/settings/profile';
+        $this->actingAs($owner)->putJson($url, ['name' => '花子'])->assertOk()->assertJsonPath('user.text_id_change_available_at', null);
+        $this->travelTo($first->copy()->addDay());
+        $this->putJson($url, ['text_id' => 'test_id'])->assertOk();
+        $this->putJson($url, ['name' => '花子', 'text_id' => 'TEST_ID'])->assertOk();
+        $this->travelTo($first->copy()->addDays(14)->subSecond());
+        $this->putJson($url, ['name' => '風花', 'text_id' => 'next_id'])->assertUnprocessable()->assertJsonValidationErrors(['name', 'text_id']);
+        $this->travel(1)->seconds();
+        $this->putJson($url, ['name' => '風花', 'text_id' => 'next_id'])->assertUnprocessable()->assertJsonValidationErrors('text_id');
+        $this->assertSame('花子', $owner->fresh()->name);
+        $this->putJson($url, ['name' => '風花'])->assertOk();
+        $this->travelTo($first->copy()->addDays(31)->subSecond());
+        $this->putJson($url, ['text_id' => 'next_id'])->assertUnprocessable()->assertJsonValidationErrors('text_id');
+        $this->travel(1)->seconds();
+        $this->putJson($url, ['text_id' => 'next_id'])->assertOk();
+    }
+
+    public function test_registered_avatar_can_be_replaced_and_deleted(): void
+    {
+        if (! extension_loaded('gd')) {
+            $this->markTestSkipped('画像の保存・削除はGDを有効にしたアプリ用PHP環境で検証する');
+        }
+        $disk = \Illuminate\Support\Facades\Storage::fake('public');
+        $owner = User::create(['name' => '村人']);
+        $owner->forceFill(['avatar' => 'original.png'])->save();
+        $prefix = "users/{$owner->id}/";
+        $disk->put($prefix.'original.png', 'SNS');
+        $url = '/api/world/settings/profile/avatar';
+        $this->actingAs($owner)->post($url, ['avatar' => \Illuminate\Http\UploadedFile::fake()->image('wrong.png', 40, 100)], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('avatar');
+        $disk->assertExists($prefix.'original.png');
+        $this->post($url, ['avatar' => \Illuminate\Http\UploadedFile::fake()->image('crop.png', 256, 256)], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('user.has_custom_avatar', true);
+        $file = $prefix.$owner->fresh()->avatar;
+        $disk->assertExists($file);
+        $disk->assertMissing($prefix.'original.png');
+        $this->assertSame([256, 256], array_slice(getimagesizefromstring($disk->get($file)), 0, 2));
+        $this->deleteJson($url)->assertOk()->assertJsonPath('user.has_custom_avatar', false)
+            ->assertJsonPath('user.avatar_url', asset('/assets/images/icon-gender.svg'));
+        $disk->assertMissing($file);
+        $this->deleteJson($url)->assertOk();
+    }
+
+    public function test_withdrawal_and_legacy_soft_delete_allow_fresh_social_registration(): void
+    {
+        (require database_path('migrations/2026_10_13_231000_create_user_social_accounts_table.php'))->up();
+        (require database_path('migrations/2026_09_02_145325_create_personal_access_tokens_table.php'))->up();
+        $accounts = app(\App\Services\AccountIdentity::class);
+        $owner = $accounts->social('google', 'one', 'existing@example.test');
+        $owner->forceFill(['name' => '旧会員', 'text_id' => 'old_owner', 'village_id' => 8])->save();
+        DB::table('characters')->insert(['user_id' => $owner->id, 'slot' => 1, 'name' => '花', 'specialty' => 1, 'village_id' => 8]);
+        $this->assertSame($owner->id, $accounts->social('line', 'two', ' EXISTING@example.test ')->id);
+        $this->actingAs($owner)->post('/account/withdraw', ['account' => $owner->id])->assertSessionHasErrors('confirm');
+        $this->post('/account/withdraw', ['account' => $owner->id, 'confirm' => '1'])->assertRedirect('/');
+        $this->assertGuest();
+        $this->assertSoftDeleted('users', ['id' => $owner->id]);
+        $this->assertDatabaseCount('user_social_accounts', 0);
+        $new = $accounts->social('line', 'two', 'existing@example.test');
+        $this->assertNotEquals($owner->id, $new->id);
+        $this->assertTrue($new->requiresProfileSetup());
+        $this->assertNull($new->village_id);
+        $this->assertSame(0, $new->characters()->count());
+        $new->delete(); // 旧管理画面の論理削除はSNS連携を残す
+        $again = $accounts->social('line', 'two', 'existing@example.test');
+        $this->assertNotEquals($new->id, $again->id);
+        $this->assertSame(1, User::count());
+        $this->assertDatabaseCount('user_social_accounts', 1);
+    }
+
+    public function test_unverified_social_email_needs_a_single_use_proof_to_link(): void
+    {
+        (require database_path('migrations/2026_10_13_231000_create_user_social_accounts_table.php'))->up();
+        $owner = User::create(['name' => '村人', 'email' => 'member@example.test']);
+        $provider = \Mockery::mock(Provider::class);
+        $provider->shouldReceive('user')->andReturn((new SocialUser)->map(['id' => 'new-line', 'email' => $owner->email]));
+        Socialite::shouldReceive('driver')->with('line')->andReturn($provider);
+        $code = null;
+        Mail::shouldReceive('send')->once()->andReturnUsing(function ($view, $data) use (&$code) {
+            $code = $data['code'];
+        });
+        $this->get('/login/line/callback')->assertRedirect('/login/verify-email');
+        $this->assertGuest();
+        $this->assertDatabaseCount('user_social_accounts', 0);
+        $this->post('/login/verify-email', ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->post('/login/verify-email', ['code' => $code])->assertRedirect('/world');
+        $this->assertAuthenticatedAs($owner);
+        $this->post('/login/verify-email', ['code' => $code])->assertRedirect('/');
+        $this->assertDatabaseCount('user_social_accounts', 1);
     }
 
     public function test_initial_data_reflects_committed_experience_for_each_curve(): void
@@ -835,6 +987,7 @@ class CreateCharacterTest extends TestCase
         DB::table('terrains')->where('code', 'plain')->update(['can_pass' => false]);
         DB::table('villages')->update(['can_pass' => true]);
         $this->postJson($start, ['origin_id' => 8, 'seconds' => 1])->assertConflict();
+        $this->postJson($start, $quote + ['return_home' => true])->assertConflict();
         $this->actingAs(User::create(['name' => '別人']))->postJson($start, $quote)->assertNotFound();
         $this->actingAs($owner)->postJson($start, $quote)->assertOk()
             ->assertJsonPath('characters.0.village_id', 8)->assertJsonPath('characters.0.destination_village.id', 9)
@@ -853,6 +1006,12 @@ class CreateCharacterTest extends TestCase
             ->assertJsonPath('characters.0.travel_path', null)
             ->assertJsonPath('characters.0.departed_at', null);
         $this->postJson($start, $quote)->assertConflict();
+        DB::table('village_neighbors')->insert(['hex_id' => '882e60eaa3fffff', 'neighbor_hex_id' => '882e60eaa1fffff']);
+        $returnUrl = '/api/villages/882e60eaa1fffff/travel';
+        $home = $this->getJson($returnUrl)->assertOk()->json('characters.0');
+        $this->postJson($returnUrl.'/'.$character, [
+            'return_home' => true, 'origin_id' => 9, 'seconds' => $home['seconds'], 'path' => $home['path'],
+        ])->assertOk()->assertJsonPath('characters.0.destination_village.id', 8);
     }
 
     public function test_only_settlements_accept_stationing_including_after_a_preview_or_departure(): void

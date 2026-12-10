@@ -119,6 +119,9 @@ class Notification extends Model
 
     public static function recordHarvestReturn(HarvestExpedition $trip, HarvestExpeditionMember $member, User $owner, Character $fairy, ?array $bag): void
     {
+        if ($owner->trashed()) {
+            return;
+        }
         $details = ['member_id' => $member->id];
         if ($bag !== null && $bag['full']) {
             $details['weight'] = $bag['weight'];

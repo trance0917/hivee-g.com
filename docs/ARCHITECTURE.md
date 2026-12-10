@@ -96,6 +96,14 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 **実装上の注意:** `resources/js/hooks/useInitialData.ts` にReact Queryを使う別フックが残っているが、`resources/js/main.tsx` の `QueryClientProvider` はコメントアウトされている。**React Queryがアプリ全体ですでに稼働しているとは言わないこと。**
 
+### SNS連携・退会・プロフィール設定
+
+- ログインはSNSの識別子から本人を判定する。初めてのSNS連携は確認済みメールを正規化し、同じメールの現役アカウントに紐付ける。SNSから確認の証明を取得できない場合は10分有効のメールコードを使用する。メールのないSNSは識別子で登録する。
+- 現役の空でないメールには `users.active_email` の一意制約を使う。将来のメール登録はメール確認後、トランザクション内で `AccountIdentity::resolveVerifiedEmail` を共用し、パスワード設定時に `email_login_enabled_at` を記録する。メール・パスワードでの登録とログインは今後の機能。
+- `/account/withdraw` の確認画面からPOSTすると、SNS連携と認証資格を解除し、ユーザーを論理削除する。同じSNSやメールで再登録すると新しいユーザーIDが発行され、購入・妖精・個人チャットは以前のIDに残る。退会時点の公開ID（`text_id`）は旧アカウントに予約される。
+- ワールドの設定からプロフィール画像を変更・削除できる。本人が選んだ範囲を256×256のPNGで保存し、画面では丸く表示する。プロフィール画像の削除後は既定アイコンに戻る。
+- 設定で変更したユーザー名は14日、公開IDは30日後に再変更できる。初回登録・導入前のアカウントは最初の編集が可能。変更時刻を項目ごとに記録し、保存時にユーザー行をロックして判定する。公開IDは大文字と小文字を区別しない。
+
 ### 初回入村と妖精作成
 
 プロフィール設定が完了していて所属村が未設定なら、`/world` へ進む。所属済みなら通常のログイン後の遷移先を使う。ワールドを開いたときの表示は [ワールド画面](../resources/js/pages/world/Index.tsx) と [妖精作成モーダル](../resources/js/pages/world/components/panels/CharacterCreationModal.tsx) が初期データから決める。
@@ -113,7 +121,8 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 |---|---|
 | `GET /api/villages/{hex_id}` | [VillageMembershipController](../app/Http/Controllers/Api/VillageMembershipController.php) が候補の名前・所属する村人数・村のレベルなどを返す。`villages.name` がNULLなら `Village::terrain()`（`villages.terrain_code → terrains.code`）を経由して `terrains.name` を使う。未登録セルは404 |
 | `POST /api/villages/{hex_id}/join` | 認証ユーザーの行をロックし、所属村IDと初回入村日時（`users.village_joined_at`）を同時に保存する。同じ村への再送は日時を保持して成功扱い。別の村に所属済みなら409。導入前の入村日時はNULL |
-| `PUT /api/villages/{hex_id}/name` | 初入村者が見送ると村詳細から全住民が命名できる。改名時は確認時の更新日時と照合する。本人と村をロックし、所属・30日の条件を再検証して、変更と全住民の通知を同時に保存する |
+| `POST / DELETE /api/villages/{hex_id}/flag` | 所属村の村旗を設定・削除する。ユーザーと村をロックして所属と表示時の画像の版を照合し、村詳細で公開する256pxのPNGを更新する |
+| `PUT /api/villages/{hex_id}/name` | 初入村者が見送ると所属村メニューの歯車から全住民が命名できる。改名時は確認時の更新日時と照合する。本人と村をロックし、在籍30日と村全体の改名間隔14日を再検証して、変更と全住民の通知を同時に保存する |
 | `POST /api/characters` | [CreateCharacterController](../app/Http/Controllers/Api/CreateCharacterController.php) が名前と系統を検証し、ユーザー行をロックする。IDを省略すると入村済みユーザーの最初の妖精を作成する。`character_id` がある場合は本人の購入済みの枠を確定する。どちらも再送で妖精は増えない |
 
 両方のPOSTは保存後に [InitialDataController](../app/Http/Controllers/Api/InitialDataController.php) を呼ぶ。フロントが応答を `setInitialData` に渡すと、同じ `/world` 上で所属村・所有数の条件が再評価されて次の画面に切り替わる。
@@ -217,6 +226,10 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - MapLibreスタイルは `VITE_MAPTILER_KEY` があればMapTiler、なければMapLibreデモスタイルを利用する分岐がある（キーの値は文書化しない）。
 
 ### 単独・合同の収穫遠征
+
+遠征の帰着時に、荷下ろしを実行したかを `harvest_expedition_members.unloaded_at_return` に保存する。結果APIは本人の帰着済みの明細にこの値を含める。導入前に帰着した行はNULLのまま扱う。
+
+バッグからの帰還は駐屯移動APIに `return_home: true` を送る。出発処理では所有者行をロックして所属村と目的地を照合し、通常移動と同じ経路・時刻を記録する。到着時は `CharacterArrivals` が現在の所属村に応じて荷下ろしする。
 
 ワールドの稲穂ボタンから遠征を作成する。狩場の募集印から参加し、トップパネルの「遠征手帳」で本人の進行状況と結果を確認できる。結果の展開時に `PUT /api/expeditions/{id}/result/read` が所有者の参加記録へ既読日時を保存する。古い結果は `GET /api/expeditions/results?before={id}` で帰着順に追加取得する。[画面と抽選の仕様](HARVEST_EXPEDITIONS.md)
 
@@ -388,7 +401,7 @@ vite.config.js                          # Vite / alias @ / TLS等
 - キャラクターの枠課金・決済、体力・移動距離の消費式
 - 行軍値・開拓度の算定／永続化
 - 防具の付け替え・共同収集。
-- 妖精の専用帰還ボタン、手動奉納、精霊樹の成長
+- 手動奉納、精霊樹の成長
 - 通貨、アイテム取引、サブスク制限
 - 祭り・討伐・財宝・装備・お守り
 - チャットの村／都道府県／同盟／周辺セルへの配信

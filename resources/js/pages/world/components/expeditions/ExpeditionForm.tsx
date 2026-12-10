@@ -118,6 +118,7 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
                             {'（'+f.bag.weight.toLocaleString('ja-JP')+' / '+f.bag.capacity.toLocaleString('ja-JP')+'）'}</span>}
                     </span>
                     <span className="exp-fairy-status">{f.steps !== undefined ? f.steps+'マス' : '遠征中'}
+                        {f.out !== undefined && <small className="block">片道 {duration(f.out)}</small>}
                         {f.steps === 0 && <small className="block">駐屯地収穫</small>}
                     </span>
                 </button>;

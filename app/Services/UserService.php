@@ -3,75 +3,83 @@
 namespace App\Services;
 
 use App\Models\User;
-use App\Models\UserSocialAccount;
-use App\Models\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Intervention\Image\Drivers\Gd\Driver;
-use Intervention\Image\Encoders\PngEncoder;
-use Intervention\Image\ImageManager;
 use Intervention\Image\Format;
+use Intervention\Image\ImageManager;
+use RuntimeException;
 
-class UserService{
-    public static function createAccount($social_user): User
+final class UserService
+{
+    public static function saveSocialAvatar(User $user, string $url, string $provider): void
     {
-        // 表示名と公開IDは本人が設定する。SNSがアドレスを返さない場合はNOT NULL列に空文字を保存する。
-        $user = new User([
-            'name' => '',
-            'email' => $social_user->email ?? '',
-            'password' => bcrypt(Str::random(16)), // 必要ならダミーパスワード
-        ]);
-        $user->forceFill([
-            'text_id' => null,
-            'email_verified_at' => $social_user->email ? now() : null,
-        ])->save();
-
-        //新規ユーザーに通知
-        Notification::create([
-            'user_id' => $user->id,
-            'notification_type' => Notification::NOTIFICATION_TYPE_WELCOME,
-        ]);
-        return $user;
+        $hosts = match ($provider) {
+            'google' => ['googleusercontent.com'],
+            'twitter-oauth-2' => ['pbs.twimg.com'],
+            'line' => ['line-scdn.net', 'line-apps.com'],
+            default => [],
+        };
+        $host = strtolower(parse_url($url, PHP_URL_HOST) ?: '');
+        if (parse_url($url, PHP_URL_SCHEME) !== 'https' || parse_url($url, PHP_URL_PORT)
+            || ! array_any($hosts, fn ($suffix) => $host === $suffix || str_ends_with($host, '.'.$suffix))) {
+            return;
+        }
+        try {
+            $url = match ($provider) {
+                'google' => preg_replace('/=s\d+(-c)?$/', '=s400-c', $url),
+                'twitter-oauth-2' => str_replace('_normal', '_400x400', $url),
+                default => $url,
+            };
+            $context = stream_context_create(['http' => ['timeout' => 3, 'follow_location' => 0]]);
+            $data = file_get_contents($url, false, $context, 0, 4194305);
+            if (! $data || strlen($data) > 4194304) {
+                return;
+            }
+            $size = getimagesizefromstring($data);
+            if (! $size || $size[0] * $size[1] > 12000000) {
+                return;
+            }
+            self::replaceAvatar($user->id, $data);
+        } catch (\Throwable $exception) {
+            Log::warning('SNSプロフィール画像を取り込めませんでした。', ['user_id' => $user->id]);
+        }
     }
 
-    /**
-     * SNSのアバター画像をダウンロードして保存するメソッド
-     * UserController::profileUpdate を参考に実装
-     */
-    public static function saveSocialAvatar(User $user, string $avatar_url): void
+    public static function replaceAvatar(int $userId, ?string $image): void
     {
+        $disk = Storage::disk('public');
+        $directory = "users/$userId/";
+        $filename = null;
+        if ($image !== null) {
+            $square = ImageManager::usingDriver(Driver::class)->decodeBinary($image)->cover(256, 256);
+            $filename = 'avatar-'.Str::uuid().'.png';
+            if (! $disk->put($directory.$filename, (string) $square->encodeUsingFormat(Format::PNG), 'public')) {
+                throw new RuntimeException('画像を保存できませんでした。');
+            }
+        }
         try {
-            // 画像データをダウンロード
-            $file_contents = file_get_contents($avatar_url);
-            if (!$file_contents) return;
-
-            // ファイル名生成
-            $file_name = 'avatar-' . Str::random(12) . '.png';
-
-            // 1. v4のインスタンス生成
-            $manager = ImageManager::usingDriver(Driver::class);
-
-            // 2. バイナリデータを直接デコード
-            $image = $manager->decodeBinary($file_contents);
-
-            // 3. アバターのリサイズ（比率維持で切り抜き）
-            $image->cover(240, 240);
-
-            // 4. v4のFormat enumを使ってエンコードし、Storageに保存
-            Storage::disk('public')->put(
-                'users/' . $user->id . '/' . $file_name,
-                (string) $image->encodeUsingFormat(Format::PNG),
-                'public'
-            );
-
-            // DB更新
-            $user->avatar = $file_name;
-            $user->save();
-
-        } catch (\Exception $e) {
-            Log::error('SNSアバター保存失敗: ' . $e->getMessage());
+            DB::transaction(function () use ($userId, $filename, $directory, $disk) {
+                $user = User::lockForUpdate()->findOrFail($userId);
+                $old = $user->avatar;
+                $user->forceFill(['avatar' => $filename])->save();
+                if ($old && basename($old) === $old) {
+                    DB::afterCommit(function () use ($disk, $directory, $old) {
+                        try {
+                            $disk->delete($directory.$old);
+                        } catch (\Throwable $exception) {
+                            report($exception);
+                        }
+                    });
+                }
+            }, 5);
+        } catch (\Throwable $exception) {
+            if ($filename) {
+                $disk->delete($directory.$filename);
+            }
+            throw $exception;
         }
     }
 }

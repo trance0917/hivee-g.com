@@ -65,8 +65,17 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'api_token',
+        'active_email',
+        'email_login_enabled_at',
         'notification_preferences',
     ];
+
+    public const PROFILE_CHANGE_DAYS = ['name' => 14, 'text_id' => 30];
+
+    public function nextProfileChangeAt(string $field): ?Carbon
+    {
+        return $this->getAttribute($field.'_changed_at')?->copy()->addDays(self::PROFILE_CHANGE_DAYS[$field]);
+    }
 
     public const NOTICE_DEFAULTS = [
         'push_enabled' => true,
@@ -107,6 +116,9 @@ class User extends Authenticatable
             'village_joined_at' => 'datetime',
             'village_transfer_available_at' => 'datetime',
             'email_verified_at' => 'datetime',
+            'email_login_enabled_at' => 'datetime',
+            'name_changed_at' => 'datetime',
+            'text_id_changed_at' => 'datetime',
             'notification_preferences' => 'array',
             'password' => 'hashed',
         ];

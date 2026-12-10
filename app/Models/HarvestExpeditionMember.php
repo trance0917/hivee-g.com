@@ -12,7 +12,7 @@ class HarvestExpeditionMember extends Model
 
     protected $casts = ['supplies' => 'array', 'equipment' => 'array', 'rewards' => 'array', 'route' => 'array',
         'departed_at' => 'immutable_datetime', 'arrives_at' => 'immutable_datetime', 'returns_at' => 'immutable_datetime', 'settled_at' => 'immutable_datetime', 'host' => 'boolean',
-        'cancelled' => 'boolean', 'level' => 'integer', 'specialty' => 'integer'];
+        'cancelled' => 'boolean', 'unloaded_at_return' => 'boolean', 'level' => 'integer', 'specialty' => 'integer'];
 
     public function fairy()
     {

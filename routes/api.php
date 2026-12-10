@@ -39,6 +39,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/world/settings/notifications', [WorldSettingsController::class, 'notifications']);
         Route::middleware('throttle:60,1')->group(function () {
             Route::patch('/world/settings/notifications', [WorldSettingsController::class, 'updateNotifications']);
+            Route::match(['post', 'delete'], '/world/settings/profile/avatar', [ProfileSetupController::class, 'avatar']);
             Route::put('/world/settings/profile', [ProfileSetupController::class, 'update']);
             Route::put('/world/settings/fairies', [WorldSettingsController::class, 'fairies']);
         });
@@ -92,6 +93,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/villages/{village:hex_id}/fairies', [VillageRosterController::class, 'fairies']);
     Route::middleware([RequireProfileSetup::class, 'throttle:15,1'])->group(function () {
         Route::post('/villages/{village:hex_id}/join', [VillageMembershipController::class, 'join']);
+        Route::match(['post', 'delete'], '/villages/{village:hex_id}/flag', \App\Http\Controllers\Api\VillageFlagController::class);
         Route::put('/villages/{village:hex_id}/name', [VillageMembershipController::class, 'name']);
         Route::post('/characters', \App\Http\Controllers\Api\CreateCharacterController::class);
         Route::get('/villages/{village:hex_id}/travel', [CharacterTravelController::class, 'candidates']);

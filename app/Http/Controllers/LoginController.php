@@ -2,114 +2,100 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cookie;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
-use Intervention\Image\ImageManager;
-use Laravel\Socialite\Facades\Socialite;
-use Illuminate\Support\Facades\DB;
-use App\Models\User;
+use App\Mails\LoginRegisterMail;
 use App\Models\UserSocialAccount;
-use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
-use App\Models\Notification;
+use App\Services\AccountIdentity;
 use App\Services\UserService;
-use Illuminate\Support\Facades\Password;
-use Intervention\Image\Drivers\Gd\Driver;
-use Intervention\Image\Encoders\PngEncoder;
-
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
+use Laravel\Socialite\Facades\Socialite;
 
 final class LoginController extends Controller
 {
-    public function loginCallback(Request $request)
+    public function loginCallback(Request $request, AccountIdentity $accounts)
     {
-        $driver = request()->route('sns_auth_type');
-
-        $user = null;
-        $is_first_time = false;
+        $driver = $request->route('sns_auth_type');
+        $request->session()->forget('login.challenge');
         try {
-            $social_user = Socialite::driver($driver)->user();
-            // メールアドレスが空の場合リダイレクト
-//            if (empty($social_user->email)) {
-//                return redirect()->route('x_mail_not_found');
-//            }
-        } catch (\Exception $e) {
-            return redirect()->route('index')->withErrors('ログインに失敗しました。');
-        }
-        DB::beginTransaction();
-        try {
-            // アカウントテーブルから既に登録されているか検索
-            $user_social_account = UserSocialAccount::where('provider', $driver)
-                ->whereHas('user')
-                ->where('provider_id', $social_user->id)->first();
-            // 既にアカウントがある場合
-            if ($user_social_account) {
-                $user = $user_social_account->user;
-            } else {
-                // --- 新規登録 ---
-                $is_first_time = true;
-
-                // メールアドレスで既存ユーザーを探す
-                if ($social_user->email) {
-                    $user = User::where('email', $social_user->email)->first();
-                }
-
-                // ユーザーが存在しなければ新規作成
-                if (!$user) { // ここで $user が未定義の場合の考慮修正
-                    $user = UserService::createAccount($social_user);
-
-                    // メールアドレスがない場合（LINE等で未取得時）は案内メールを送らない。
-                    if ($social_user->email) {
-                        // メール送信
-                        try {
-                            Mail::to($user->email)->queue(new \App\Mails\LoginRegisterMail());
-                        } catch (\Exception $e) {
-                            Log::error($e);
-                            report($e);
-                        }
-                    }
-                    // サムネイル画像の自動登録処理
-                    if ($social_user->avatar) {
-                        $url = $social_user->avatar;
-                        if ($driver == 'google') {
-                            $url = preg_replace('/=s\d+(-c)?$/', '=s400-c', $url);
-                        } else if ($driver == 'twitter-oauth-2') {
-                            $url = str_replace('_normal', '_400x400', $url);
-                        }
-                        UserService::saveSocialAvatar($user, $url);
-                    }
-                }
-
-                // ソーシャルアカウント紐づけ作成
-                $user->user_social_accounts()->create([
-                    'provider' => $driver,
-                    'provider_id' => $social_user->id,
-                ]);
+            $social = Socialite::driver($driver)->user();
+            $id = trim((string) $social->getId());
+            if ($id === '' || strlen($id) > 255) {
+                return $this->failed();
             }
-            DB::commit();
-        } catch (\Exception $e) {
-            DB::rollBack();
-            report($e);
-            return redirect()->route('index')->withErrors('ユーザー情報の保存に失敗しました。');
+            $email = AccountIdentity::normalizeEmail($social->getEmail());
+            $raw = $social->getRaw() ?? [];
+            $verified = match ($driver) {
+                'google' => filter_var($raw['email_verified'] ?? $raw['verified_email'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'twitter-oauth-2' => $email && AccountIdentity::normalizeEmail($raw['confirmed_email'] ?? null) === $email,
+                default => false,
+            };
+            $identity = ['provider' => $driver, 'id' => $id, 'avatar' => $social->getAvatar(), 'email' => $verified ? $email : null];
+            if ($email && ! $verified && ! UserSocialAccount::where('provider', $driver)->where('provider_id', $id)->whereHas('user')->exists()) {
+                $key = 'login-proof:'.hash('sha256', $email);
+                if (RateLimiter::tooManyAttempts($key, 3)) {
+                    return $this->failed('確認メールの送信上限に達しました。少し時間をおいてログインしてください。');
+                }
+                RateLimiter::hit($key, 600);
+                $code = (string) random_int(100000, 999999);
+                Mail::send('emails.login-code', ['code' => $code], fn ($mail) => $mail->to($email)->subject('Hivee ログイン確認コード'));
+                $identity['email'] = $email;
+                $request->session()->put('login.challenge', ['identity' => $identity, 'hash' => password_hash($code, PASSWORD_DEFAULT),
+                    'expires' => now()->addMinutes(10)->timestamp, 'attempts' => 0]);
+                return redirect('/login/verify-email');
+            }
+            return $this->finish($request, $accounts, $identity);
+        } catch (\Exception $exception) {
+            report($exception);
+            return $this->failed();
         }
-        Auth::login($user, true);
-        $user->api_token = Str::random(60);
-        $user->save();
+    }
 
-        // 別のセッションでログインし直しても、未完了ならプロフィール設定へ戻る。
-        if ($user->requiresProfileSetup()) {
-            $request->session()->forget('url.intended');
-            return redirect('/profile/setup')->with('is_first_time', $is_first_time);
+    public function verify(Request $request, AccountIdentity $accounts)
+    {
+        $challenge = $request->session()->pull('login.challenge');
+        if (! $challenge || $challenge['expires'] <= now()->timestamp) {
+            return $this->failed('確認コードが期限切れです。もう一度ログインしてください。');
         }
-
-        // 初回入村は地図から始める。認証前の戻り先はここで使い切る。
-        if ($user->village_id === null) {
-            $request->session()->forget('url.intended');
-            return redirect('/world')->with('is_first_time', $is_first_time);
+        $code = $request->input('code');
+        if (! is_string($code) || ! preg_match('/^\d{6}$/D', $code) || ! password_verify($code, $challenge['hash'])) {
+            if (++$challenge['attempts'] >= 5) {
+                return $this->failed('もう一度SNSログインをやり直してください。');
+            }
+            $request->session()->put('login.challenge', $challenge);
+            return redirect('/login/verify-email')->withErrors(['code' => '確認コードが一致しません。']);
         }
+        return $this->finish($request, $accounts, $challenge['identity']);
+    }
 
-        return redirect()->intended('/')->with('is_first_time', $is_first_time);
+    private function finish(Request $request, AccountIdentity $accounts, array $identity)
+    {
+        $user = $accounts->social($identity['provider'], $identity['id'], $identity['email']);
+        $new = $user->wasRecentlyCreated;
+        if ($new) {
+            if ($user->canReceiveWorldMail()) {
+                try {
+                    Mail::to($user->email)->queue(new LoginRegisterMail);
+                } catch (\Exception $exception) {
+                    report($exception);
+                }
+            }
+            if ($identity['avatar']) {
+                UserService::saveSocialAvatar($user, $identity['avatar'], $identity['provider']);
+            }
+        }
+        Auth::guard('web')->login($user, true);
+        $intended = $request->session()->pull('url.intended');
+        $destination = $user->requiresProfileSetup() ? '/profile/setup' : '/world';
+        if ($user->village_id && ! $user->requiresProfileSetup() && $intended !== url('/world')) {
+            $destination = '/';
+        }
+        return redirect($destination)->with('is_first_time', $new);
+    }
+
+    private function failed(string $message = 'ログインできませんでした。もう一度お試しください。')
+    {
+        return redirect('/')->with('login_error', $message);
     }
 }

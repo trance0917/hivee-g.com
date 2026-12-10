@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import Header from "@/components/Header";
 import { useLoginModalStore } from "@/stores/useLoginModalStore";
@@ -9,6 +9,10 @@ import './Home.css';
 export default function Index() {
     const openLoginModal = useLoginModalStore((state) => state.openLoginModal);
     const user = useUser();
+
+    useEffect(() => {
+        if (!user && new URLSearchParams(window.location.search).get('is_login') === '1') openLoginModal();
+    }, [user, openLoginModal]);
 
     const navigate = useNavigate();
     const [isToWorld, setIsToWorld] = useState(false);

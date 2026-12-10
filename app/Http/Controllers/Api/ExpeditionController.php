@@ -119,7 +119,7 @@ final class ExpeditionController extends Controller
                 'route' => $m->user_id === $ownerId && ! $m->settled_at && $t->state !== 'done' ? $m->route : null,
                 'mine' => $m->user_id === $ownerId, 'host' => $m->host, 'level' => $m->level, 'specialty' => $m->specialty,
                 'supplies' => array_map(fn ($s) => array_merge($s, ['rarity' => $grades->get($s['item_id'], 'normal')]), $m->supplies ?? [])] + ($m->user_id === $ownerId && ($t->state === 'done' || $m->settled_at)
-                    ? ['rewards' => $m->rewards, 'exp' => $m->exp] : [])),
+                    ? ['rewards' => $m->rewards, 'exp' => $m->exp, 'unloaded_at_return' => $m->unloaded_at_return] : [])),
         ];
     }
 

@@ -9,6 +9,7 @@ type Tab = 'active' | 'results';
 type Props = {
     trips: Trip[]; now: number; unreadCount: number; hasOlder: boolean; initialTab?: Tab; initialResult?: number;
     markRead: (id: number, characterIds: number[]) => Promise<void>; onTrip: (id: number) => void;
+    onBag: (fairyId: number) => void;
 };
 const arrivalDate = new Intl.DateTimeFormat('ja-JP', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', timeZone:'Asia/Tokyo'});
 
@@ -20,20 +21,26 @@ function RewardImage({reward}: {reward: Reward}) {
     return <ItemImage item={{...reward, category_code:reward.category, source:reward.village_bonus ? 'village' : 'terrain', specialty:null}}/>;
 }
 
-function Rewards({trip}: {trip: Trip}) {
+function Rewards({trip, onBag}: {trip: Trip; onBag: Props['onBag']}) {
     const mine = trip.members.filter(m => m.mine && m.rewards !== undefined);
     return <div className="journal-rewards" id={'journal-result-'+trip.id}>
-        <ul>{mine.flatMap(m => (m.rewards ?? []).flatMap((r, i) =>
-            Array.from({length:r.quantity}, (_, unit) => <li key={[m.id,i,unit].join('-')} className={rarities[r.rarity].frame}>
-                <span className="block size-9"><RewardImage reward={r}/></span>
-                {r.name}<small>{rarities[r.rarity].label}</small>
-                {r.mastery_bonus && <small>{r.mastery_bonus === 'tree' ? '精霊樹熟練ボーナス' : '熟練ボーナス'}</small>}
-            </li>)))}</ul>
-        <small>獲得EXP　{mine.map(m => m.name+' ＋'+m.exp?.toLocaleString('ja-JP')).join(' ／ ')}</small>
+        {mine.map(m => <section key={m.id} className="mb-2 last:mb-0">
+            <h4 className="font-semibold">{m.name}</h4>
+            {m.unloaded_at_return === true && <small>倉庫にお届け済み</small>}
+            {m.unloaded_at_return === false && <small>帰着時はバッグに保管　<button type="button"
+                className="underline" onClick={() => onBag(m.id)} aria-label={m.name+'のバッグを開く'}>バッグを開く</button></small>}
+            <ul>{(m.rewards ?? []).flatMap((r, i) =>
+                Array.from({length:r.quantity}, (_, unit) => <li key={i+'-'+unit} className={rarities[r.rarity].frame}>
+                    <span className="block size-9"><RewardImage reward={r}/></span>
+                    {r.name}<small>{rarities[r.rarity].label}</small>
+                    {r.mastery_bonus && <small>{r.mastery_bonus === 'tree' ? '精霊樹熟練ボーナス' : '熟練ボーナス'}</small>}
+                </li>))}</ul>
+            <small>獲得EXP　＋{m.exp?.toLocaleString('ja-JP')}</small>
+        </section>)}
     </div>;
 }
 
-export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, initialTab, initialResult, markRead, onTrip}: Props) {
+export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, initialTab, initialResult, markRead, onTrip, onBag}: Props) {
     const [chosenTab, setTab] = useState<Tab | undefined>(initialTab);
     const tab = chosenTab ?? (unreadCount ? 'results' : 'active');
     const [expanded, setExpanded] = useState(initialResult);
@@ -162,7 +169,7 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
                                 <small>{returned && arrivalDate.format(new Date(returned))} 帰着 ・ {mine.map(m=>m.name).join('・')}</small>
                             </span><span className="journal-arrow" aria-hidden="true">›</span>
                         </button>
-                        {isOpen && <Rewards trip={t}/>}
+                        {isOpen && <Rewards trip={t} onBag={onBag}/>}
                         {readError===t.id && <p role="alert">既読を保存できませんでした。 <button className="underline" onClick={()=>acknowledge(t)}>再試行</button></p>}
                     </article>;
                 })}

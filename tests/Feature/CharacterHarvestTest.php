@@ -97,6 +97,7 @@ final class CharacterHarvestTest extends TestCase
         (require database_path('migrations/2026_12_08_010000_register_village_collectibles.php'))->up();
         (require database_path('migrations/2026_12_07_000000_add_expedition_rendezvous_and_mastery.php'))->up();
         (require database_path('migrations/2026_12_06_220000_add_result_read_at_to_expedition_members.php'))->up();
+        (require database_path('migrations/2026_12_10_010000_record_harvest_unload_at_return.php'))->up();
         (require database_path('migrations/2026_12_06_230000_add_shop_price_coins_to_items.php'))->up();
         (require database_path('migrations/2026_12_06_231000_add_harvest_duration.php'))->up();
         (require database_path('migrations/2026_12_06_232000_initialize_terrain_harvest_seconds.php'))->up();
@@ -1088,6 +1089,8 @@ final class CharacterHarvestTest extends TestCase
         $this->assertSame($member->id, $notice->return_details['member_id']);
         $this->assertSame($full, str_contains($notice->formatted_message, 'バッグがいっぱいです（100 / 100）'));
         $this->assertSame($full, isset($notice->return_details['weight']));
+        $this->getJson('/api/expeditions/'.$id.'/result')->assertOk()
+            ->assertJsonPath('members.0.unloaded_at_return', $garrison === 1);
         $this->assertNull($notice->mail_due_at);
         $this->assertDatabaseCount('chat_messages', 0);
         $this->assertSame($garrison === 1 ? 0 : 10, (int) DB::table('character_items')->sum('quantity'));

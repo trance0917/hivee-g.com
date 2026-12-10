@@ -15,9 +15,9 @@ type Profile = Member & Counts & {
 };
 const fmt = new Intl.NumberFormat('ja-JP');
 const grades = {rare:'レア', super_rare:'スーパーレア', epic:'エピック'} as const;
-function Avatar({person}:{person:Member}) {
+function Avatar({person, size = 'size-9'}:{person:Member; size?: 'size-9' | 'size-13.5'}) {
     const [failed,setFailed]=useState(false);
-    return <span aria-hidden="true" className="inline-grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border border-amber-200 bg-[#e6ebd9]">
+    return <span aria-hidden="true" className={`inline-grid ${size} shrink-0 place-items-center overflow-hidden rounded-full border border-amber-200 bg-[#e6ebd9]`}>
         {person.avatar_url && !failed ? <img className="size-full object-cover" src={person.avatar_url} alt="" onError={()=>setFailed(true)}/> : Array.from(person.name)[0]}
     </span>;
 }
@@ -83,7 +83,7 @@ export default function ResidentBook({id,viewer,onUser,close}:{id:number;viewer:
     }
     return <SocialDialog title="村民手帳" close={close}>
         {profile ? <>
-            <header className="flex flex-wrap items-center gap-3 border-b border-amber-200 pb-3"><Avatar person={profile}/>
+            <header className="flex flex-wrap items-center gap-3 border-b border-amber-200 pb-3"><Avatar person={profile} size="size-13.5"/>
                 <div><strong className="text-xl">{profile.name}</strong><p className="text-xs text-stone-600">{profile.text_id && '@'+profile.text_id}</p></div>
                 {id!==viewer && <button disabled={busy} aria-pressed={profile.is_following} onClick={follow} className="rounded border border-green-800 bg-[#44614b] px-3 py-1 text-white">{profile.is_following?'フォロー中':'フォローする'}</button>}
                 {profile.village && <div className="ml-auto"><small>所属村</small><p className="flex items-center gap-1">{profile.village.name}

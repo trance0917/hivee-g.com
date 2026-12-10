@@ -8,8 +8,8 @@ import ExpeditionForm,{Contributions,SharedEffects} from './ExpeditionForm';
 import {duration,phase,type ExpeditionScreen,type Trip} from './types';
 import './expeditions.css';
 
-type Props = {onShowFairy:(id:number)=>void; screen:ExpeditionScreen; trips:Trip[]; offset:number; error:string; open:(s:ExpeditionScreen)=>void; close:()=>void; refresh:()=>Promise<void>; markRead:(id:number, characterIds:number[])=>Promise<void>; unreadCount:number; hasOlderResults:boolean};
-export default function ExpeditionModal({onShowFairy,screen,trips,offset,error,open,close,refresh,markRead,unreadCount,hasOlderResults}:Props) {
+type Props = {onBag:(id:number)=>void; onShowFairy:(id:number)=>void; screen:ExpeditionScreen; trips:Trip[]; offset:number; error:string; open:(s:ExpeditionScreen)=>void; close:()=>void; refresh:()=>Promise<void>; markRead:(id:number, characterIds:number[])=>Promise<void>; unreadCount:number; hasOlderResults:boolean};
+export default function ExpeditionModal({onBag,onShowFairy,screen,trips,offset,error,open,close,refresh,markRead,unreadCount,hasOlderResults}:Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const scope=useId();
     const [busy,setBusy]=useState(false);
@@ -56,7 +56,7 @@ export default function ExpeditionModal({onShowFairy,screen,trips,offset,error,o
             <ExpeditionForm editing={!!screen.edit} key={[screen.hex,screen.join,screen.edit,screen.fairy].join(':')} hex={screen.hex} group={group} initialFairy={screen.fairy} scope={scope} setBusy={setBusy} refresh={refresh}
                 onBooked={async (id,fairy)=>{await refresh();if (fairy !== undefined && !screen.edit) onShowFairy(fairy); else open({kind:'trip',id});}}/>)}
         {screen.kind==='board' && journal && <ExpeditionJournal key={screen.resultId ?? 'journal'} trips={trips} now={now+offset} unreadCount={unreadCount} hasOlder={hasOlderResults}
-            initialTab={screen.tab} initialResult={screen.resultId} markRead={markRead} onTrip={id=>open({kind:'trip',id})}/>}
+            initialTab={screen.tab} initialResult={screen.resultId} markRead={markRead} onBag={onBag} onTrip={id=>open({kind:'trip',id})}/>}
         {screen.kind==='board' && screen.target && <>{list.map(t=><button className="exp-choice block w-full text-left" key={t.id} onClick={()=>open({kind:'trip',id:t.id,fromTarget:screen.target})}>
             <small>{phase[t.state]} ・ {t.members.length}/3体　主催到着 {t.harvest_at && new Date(t.harvest_at).toLocaleTimeString('ja-JP')}</small><strong className="block">{t.title || t.destination+'で収穫'}</strong></button>)}
             {!list.length && <p>{screen.target?'この狩場で募集中の遠征はありません。':'参加した遠征はありません。'}</p>}</>}

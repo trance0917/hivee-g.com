@@ -10,13 +10,14 @@ import './CharacterTravelModal.css';
 type Candidate = { id: number; name: string; level: number; specialty: 1 | 2; origin_id: number; steps: number | null; seconds: number | null; path: string[] | null; unavailable: string | null };
 type Options = { village_name: string; characters: Candidate[] };
 
-export default function CharacterTravelModal({ hex, initialFairy, onClose, onReselectDestination }: {
-    hex: string; initialFairy?: number; onClose: () => void; onReselectDestination: (fairy: number) => void;
+export default function CharacterTravelModal({ hex, initialFairy, returnHome = false, onClose, onReselectDestination }: {
+    hex: string; initialFairy?: number; returnHome?: boolean; onClose: () => void; onReselectDestination: (fairy: number) => void;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const sending = useRef(false);
     const loadingScope = useId();
     const user = useUser();
+    const isHomeDestination = returnHome || hex === user?.village?.hex_id;
     const { ready, previewTravelRoute } = useWorldMapController();
     const url = '/api/villages/' + encodeURIComponent(hex) + '/travel';
     const [options, setOptions] = useState<Options | null>(null);
@@ -67,7 +68,7 @@ export default function CharacterTravelModal({ hex, initialFairy, onClose, onRes
         setBusy(true);
         try {
             const { data } = await axios.post(url + '/' + selected.id, {
-                origin_id: selected.origin_id, seconds: selected.seconds, path: selected.path,
+                origin_id: selected.origin_id, seconds: selected.seconds, path: selected.path, return_home: isHomeDestination,
             }, { loadingScope });
             useInitialDataStore.getState().setInitialData(data);
             onClose();
@@ -91,9 +92,9 @@ export default function CharacterTravelModal({ hex, initialFairy, onClose, onRes
                 <div className="space-y-3 px-3 py-3 text-sm">
                     {!user ? <p>キャラクターの移動にはログインしてください。</p> : selected ? (
                         <>
-                            <p><CharacterName {...selected} />をこの村に移動させます。よろしいですか？</p>
+                            <p><CharacterName {...selected} />{isHomeDestination ? 'を所属村へ帰還させますか？' : 'をこの村に移動させます。よろしいですか？'}</p>
                             <p>移動距離　{selected.steps}マス　·　移動時間　{travelDuration(selected.seconds!)}</p>
-                            <button type="button" className="world-primary-button" disabled={busy} onClick={depart}>出発する</button>
+                            <button type="button" className="world-primary-button" disabled={busy} onClick={depart}>{isHomeDestination ? '帰還する' : '出発する'}</button>
                         </>
                     ) : options && initialFairy === undefined ? (
                         <>
@@ -111,7 +112,7 @@ export default function CharacterTravelModal({ hex, initialFairy, onClose, onRes
                     ) : !error && <p role="status">移動経路を確認しています…</p>}
                     {error && <div role="alert"><p>{error}</p><button type="button" className="underline"
                         onClick={() => { setError(''); setRevision(value => value + 1); }}>候補を更新</button></div>}
-                    {user && (selected || (initialFairy !== undefined && error)) &&
+                    {user && !returnHome && (selected || (initialFairy !== undefined && error)) &&
                         <button type="button" className="underline" disabled={busy} onClick={reselect}>選び直す</button>}
                 </div>
             </PanelFrame>

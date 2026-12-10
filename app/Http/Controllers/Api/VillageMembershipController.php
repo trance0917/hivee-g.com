@@ -24,6 +24,8 @@ class VillageMembershipController extends Controller
         $details = [
             'id' => $village->id,
             'name' => $village->display_name,
+            'flag_url' => $village->flagUrl(),
+            'flag_version' => $village->flag_filename,
             'has_name' => $village->name !== null,
             'can_join' => $village->allowsInitialMembership(),
             'naming_action' => $village->namingActionFor($request->user()),
@@ -109,7 +111,7 @@ class VillageMembershipController extends Controller
                     return '村名はすでに「'.$previousName.'」に決まりました。';
                 }
                 abort_unless($target->namingActionFor($user) === $input['decision'], 403, $previousName === null
-                    ? '最初の村人が命名を選択中です。' : '改名には在籍30日と前回の命名・改名から30日の経過が必要です。');
+                    ? '最初の村人が命名を選択中です。' : '改名には在籍30日と前回の命名・改名から14日の経過が必要です。');
                 abort_if($input['name'] === $previousName, 422, '現在と異なる村名を入力してください。');
                 $target->name = $input['name'];
                 $target->name_changed_at = now();

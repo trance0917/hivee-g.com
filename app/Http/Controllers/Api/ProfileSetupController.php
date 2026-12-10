@@ -35,6 +35,17 @@ final class ProfileSetupController extends Controller
         return $this->saveProfile($request, $initialData, true);
     }
 
+    public function avatar(Request $request, InitialDataController $initialData): JsonResponse
+    {
+        $image = null;
+        if ($request->isMethod('post')) {
+            $request->validate(['avatar' => ['bail', 'required', 'file', 'max:1024', 'mimetypes:image/png', 'dimensions:width=256,height=256']]);
+            $image = $request->file('avatar')->get();
+        }
+        \App\Services\UserService::replaceAvatar($request->user()->id, $image);
+        return $initialData($request);
+    }
+
     public function update(Request $request, InitialDataController $initialData): JsonResponse
     {
         return $this->saveProfile($request, $initialData, false);
@@ -58,12 +69,35 @@ final class ProfileSetupController extends Controller
                     return;
                 }
 
+                $now = now();
+                $errors = [];
+                if (! $initialOnly) {
+                    foreach (User::PROFILE_CHANGE_DAYS as $field => $days) {
+                        $value = $field === 'text_id' ? $textId : ($data['name'] ?? null);
+                        $current = $field === 'text_id' ? strtolower((string) $user->text_id) : $user->name;
+                        if ($value === null || $value === $current) {
+                            continue;
+                        }
+                        $available = $user->nextProfileChangeAt($field);
+                        if ($available && $now->lt($available)) {
+                            $date = $available->copy()->setTimezone('Asia/Tokyo')->format('Y/m/d H:i:s');
+                            $errors[$field] = "次の変更は{$date}（日本時間）から可能です。";
+                        } else {
+                            $user->setAttribute($field.'_changed_at', $now);
+                        }
+                    }
+                }
+                if ($errors) {
+                    throw ValidationException::withMessages($errors);
+                }
                 if ($textId !== null && $this->textIdExists($textId, $user->id)) {
                     throw ValidationException::withMessages(['text_id' => self::TEXT_ID_TAKEN]);
                 }
 
                 $user->name = $data['name'] ?? $user->name;
-                $user->text_id = $textId ?? $user->text_id;
+                if ($textId !== null && ($initialOnly || strtolower((string) $user->text_id) !== $textId)) {
+                    $user->text_id = $textId;
+                }
                 $user->save();
             });
         } catch (UniqueConstraintViolationException) {

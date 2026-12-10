@@ -71,6 +71,6 @@ final class UserFollowController
     private static function card(User $user): array
     {
         return ['id' => $user->id, 'name' => $user->name, 'text_id' => $user->text_id,
-            'avatar_url' => $user->avatar ? $user->avatar_url : null];
+            'avatar_url' => $user->avatar_url];
     }
 }

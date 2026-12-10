@@ -54,10 +54,15 @@ class CharacterTravelController extends Controller
         $quote = $request->validate([
             'origin_id' => ['required', 'integer'],
             'seconds' => ['required', 'integer', 'min:0'],
+            'return_home' => ['sometimes', 'boolean'],
             'path' => ['sometimes', 'array', 'list'],
         ]);
         CharacterArrivals::settle($request->user()->id);
         DB::transaction(function () use ($request, $character, $village, $routes, $quote): void {
+            if ($request->boolean('return_home')) {
+                $homeId = $request->user()->newQuery()->whereKey($request->user()->id)->sharedLock()->value('village_id');
+                abort_unless($homeId === $village->id, 409, '所属村が変わりました。バッグから帰還先を確認してください。');
+            }
             $traveler = $request->user()->characters()->lockForUpdate()->findOrFail($character);
             abort_unless($traveler->specialty && !$traveler->harvest_expedition_id, 409, 'この妖精は移動できません。');
             abort_if($traveler->destination_village_id !== null, 409, 'このキャラクターは移動中です。');
