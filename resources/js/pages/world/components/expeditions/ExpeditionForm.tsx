@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { ItemThumbnail } from '../ItemArtwork';
-import CharacterName from '../panels/CharacterName';
+import CharacterName, { SpecialtyEmblem } from '../panels/CharacterName';
 import { duration, effects, type FairyChoice, type Options, type Trip, type Supply } from './types';
 
 type Props = { editing: boolean; hex: string; scope: string; group?: Trip; initialFairy?: number; onBooked: (id: number, fairy?: number) => void; setBusy: (value: boolean) => void; refresh: () => Promise<void> };
@@ -111,8 +111,7 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
                 const available = f.steps !== undefined && !f.bag;
                 return <button key={f.id} type="button" className="exp-choice exp-fairy"
                     aria-pressed={available && fairy?.id === f.id} disabled={!available || (fairies.length === 1 && fairy?.id === f.id)} onClick={()=>setSelected(f.id)}>
-                    {/* 遠征候補の系統表示にはグレード1の紋章を使う。 */}
-                    <img className="size-5" alt={f.specialty===1?'狩猟系':'採集系'} src={'/assets/images/characters/emblem-'+(f.specialty===1?'hunter':'gatherer')+'-1.png'}/>
+                    <SpecialtyEmblem specialty={f.specialty} level={f.level} size="size-5" />
                     <span className="exp-fairy-name">{f.name} <small>Lv {f.level}</small>
                         {f.bag && <span className="block text-xs">{f.bag.weight > f.bag.capacity ? '重量オーバー' : 'カバン満杯'}
                             {'（'+f.bag.weight.toLocaleString('ja-JP')+' / '+f.bag.capacity.toLocaleString('ja-JP')+'）'}</span>}

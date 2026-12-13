@@ -14,12 +14,15 @@ function ResidentRow({ resident }: { resident: Resident }) {
     const {openProfile} = useWorldSocial();
     const [failed, setFailed] = useState(false);
     return <>
-        <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#e2e8d8] text-green-950">
-            {resident.avatar_url && !failed
-                ? <img src={resident.avatar_url} loading="lazy" alt="" onError={() => setFailed(true)} className="size-full object-cover" />
-                : Array.from(resident.name)[0]}
-        </span>
-        <button type="button" onClick={() => openProfile(resident.id)} className="break-all text-left font-semibold underline decoration-amber-700/40 underline-offset-2">{resident.name}</button>
+        <button type="button" onClick={() => openProfile(resident.id)} aria-label={resident.name + 'の村民手帳を開く'}
+            className="flex min-w-0 items-center gap-2 rounded text-left">
+            <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#e2e8d8] text-green-950">
+                {resident.avatar_url && !failed
+                    ? <img src={resident.avatar_url} loading="lazy" alt="" onError={() => setFailed(true)} className="size-full object-cover" />
+                    : Array.from(resident.name)[0]}
+            </span>
+            <span className="break-all font-semibold underline decoration-amber-700/40 underline-offset-2">{resident.name}</span>
+        </button>
         <span className="ml-auto shrink-0 text-xs tabular-nums text-stone-600">{resident.joined_on
             ? <time dateTime={resident.joined_on}>{resident.joined_on.replaceAll('-', '/')}</time> : '—'}</span>
     </>;
@@ -28,7 +31,7 @@ function ResidentRow({ resident }: { resident: Resident }) {
 function FairyRow({ fairy }: { fairy: Fairy }) {
     return <>
         <div className="min-w-0">
-            <CharacterName name={fairy.name} specialty={fairy.specialty} />
+            <CharacterName name={fairy.name} specialty={fairy.specialty} level={fairy.level} hideLevel />
             <p className="ml-[30px] break-all text-xs text-stone-600">
                 {fairy.home_name ?? '所属村未設定'}{fairy.steps !== null && fairy.steps > 0 && `（${fairy.steps.toLocaleString('ja-JP')}マス先）`}
             </p>

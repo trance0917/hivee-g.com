@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import axios from 'axios';
 import { ItemImage } from '../panels/VillageHarvestItems';
 import { rarities } from '../itemRarity';
-import { duration, nextPhaseLabel, phase, type Reward, type Trip } from './types';
+import { duration, isMyActiveTrip, nextPhaseLabel, phase, type Reward, type Trip } from './types';
 import JournalIcon from './JournalIcon';
 
 type Tab = 'active' | 'results';
@@ -30,7 +30,9 @@ function Rewards({trip, onBag}: {trip: Trip; onBag: Props['onBag']}) {
             {m.unloaded_at_return === false && <small>帰着時はバッグに保管　<button type="button"
                 className="underline" onClick={() => onBag(m.id)} aria-label={m.name+'のバッグを開く'}>バッグを開く</button></small>}
             <ul>{(m.rewards ?? []).flatMap((r, i) =>
-                Array.from({length:r.quantity}, (_, unit) => <li key={i+'-'+unit} className={rarities[r.rarity].frame}>
+                Array.from({length:r.quantity}, (_, unit) => <li key={i+'-'+unit} className={'relative ' + rarities[r.rarity].frame}>
+                    {r.first_harvest && unit === 0 && <span aria-label="初めて収穫したアイテム"
+                        className="absolute -top-1 -right-1 rounded-full bg-red-700 px-1.5 font-sans text-[10px] leading-4 font-bold text-white shadow-sm">new</span>}
                     <span className="block size-9"><RewardImage reward={r}/></span>
                     {r.name}<small>{rarities[r.rarity].label}</small>
                     {r.mastery_bonus && <small>{r.mastery_bonus === 'tree' ? '精霊樹熟練ボーナス' : '熟練ボーナス'}</small>}
@@ -55,7 +57,7 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
     const [linked, setLinked] = useState<Trip>();
     const [linkError, setLinkError] = useState(false);
     const [attempt, setAttempt] = useState(0);
-    const active = trips.filter(t => t.state !== 'done' && t.members.some(m => m.mine && !m.settled_at));
+    const active = trips.filter(isMyActiveTrip);
     const recent = trips.filter(t => t.members.some(m => m.mine && m.rewards !== undefined));
     const reports = [...new Map([...older, ...recent].map(t => [t.id, t])).values()]
         .sort((a,b) => Date.parse(lastReturn(b)!) - Date.parse(lastReturn(a)!) || b.id-a.id);
@@ -131,7 +133,13 @@ export default function ExpeditionJournal({trips, now, unreadCount, hasOlder, in
     }
     return <div className="exp-journal">
         <div className="journal-tabs" role="group" aria-label="手帳の表示">
-            <button aria-pressed={tab==='active'} onClick={()=>setTab('active')}>遠征状況</button>
+            <button className="relative" aria-pressed={tab==='active'} onClick={()=>setTab('active')}>
+                遠征状況
+                {active.length > 0 && <>
+                    <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-2 rounded-full bg-[#91afc5]"/>
+                    <span className="sr-only">、進行中{active.length}件</span>
+                </>}
+            </button>
             <button aria-pressed={tab==='results'} onClick={()=>setTab('results')}>収穫結果{unreadCount>0 && ' · '+unreadCount.toLocaleString('ja-JP')+'件未読'}</button>
         </div>
         <div className="journal-list">

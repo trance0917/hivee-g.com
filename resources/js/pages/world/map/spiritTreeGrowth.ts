@@ -40,3 +40,12 @@ export function readSpiritTreeGrowth() {
 export function treeAtLevel(growth: SpiritTreeGrowth, level: number) {
     return growth.findLast(variant => level >= variant.level);
 }
+
+// 代用GLBや同じ段階内の大小に左右されず、種は0m、発芽で50m、以降は25mずつ上げる。
+const VILLAGE_SPROUT_HEIGHT_METERS = 50;
+const VILLAGE_HEIGHT_STEP_METERS = 25;
+
+export function villageHeight(level: number): number {
+    const stage = stages.findLastIndex(entry => level >= entry.sizes[0][0]) + 1;
+    return stage < 2 ? 0 : VILLAGE_SPROUT_HEIGHT_METERS + (stage - 2) * VILLAGE_HEIGHT_STEP_METERS;
+}

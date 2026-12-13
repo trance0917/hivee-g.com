@@ -1,4 +1,4 @@
-export type TravelPoint = { x: number; y: number; meter: number };
+export type TravelPoint = { x: number; y: number; meter: number; hex: string };
 export type TravelTrack = { points: TravelPoint[]; headings: number[]; start: number; end: number };
 
 /** 投影座標はxが東、yが南。GLBの正面（ローカル+Z）が進行方向を向く角度にする。 */
@@ -14,7 +14,7 @@ export function makeTravelTrack(points: TravelPoint[], start: number, end: numbe
     return { points, headings, start, end };
 }
 
-export function sampleTravelTrack({ points, headings, start, end }: TravelTrack, now: number) {
+export function sampleTravelTrack({ points, headings, start, end }: TravelTrack, now: number, heights: ReadonlyMap<string, number>) {
     // 経過時間から直接求めるので、非表示タブや再読込の後もコマ数に依存しない。
     const progress = Math.max(0, Math.min(1, (now - start) / (end - start)));
     const position = progress * headings.length;
@@ -22,6 +22,10 @@ export function sampleTravelTrack({ points, headings, start, end }: TravelTrack,
     const t = position - i;
     const from = points[i];
     const to = points[i + 1];
+    // 上りは境界の手前で高度を確保し、下りは境界を越えてから降りる。
+    const a = heights.get(from.hex) ?? 0;
+    const b = heights.get(to.hex) ?? 0;
+    const climb = a < b ? Math.min(1, t * 2) : Math.max(0, t * 2 - 1);
     let heading = headings[i];
     if (i > 0 && t < 0.18) {
         // 曲がり角では区間の最初だけ、前の向きから短い方の角度を通って回る。
@@ -32,6 +36,7 @@ export function sampleTravelTrack({ points, headings, start, end }: TravelTrack,
         x: from.x + (to.x - from.x) * t,
         y: from.y + (to.y - from.y) * t,
         meter: from.meter + (to.meter - from.meter) * t,
+        height: a + (b - a) * climb * climb * (3 - 2 * climb),
         heading,
         moving: progress < 1,
     };

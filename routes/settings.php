@@ -40,10 +40,13 @@ Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::c
     Route::get('/villages', function () {
         return view('settings.villages', [
             'prefectures' => Prefecture::ordered()->get(['id', 'name']),
-            'terrains' => Terrain::orderBy('sort_order')->orderBy('code')->get(['code', 'name']),
+            // 一括変更でも、選択先の地形を継承した結果が入村不可になるか画面で判定する。
+            'terrains' => Terrain::orderBy('sort_order')->orderBy('code')->get(['code', 'name', 'is_developable']),
         ]);
     })->name('villages');
-    Route::get('/api/villages', [VillageController::class, 'getRegistedVillages']);
+    // 村ごとの入村設定は Basic 認証と web の CSRF 保護を通す。
+    Route::get('/api/villages', [VillageController::class, 'getVillageSettings']);
+    Route::patch('/api/villages/{hex}/developability', [VillageController::class, 'updateDevelopability']);
     Route::post('/api/villages', [VillageController::class, 'saveVillages']);
 
     // 未登録の設定URLがゲームSPAに流れないようにする。

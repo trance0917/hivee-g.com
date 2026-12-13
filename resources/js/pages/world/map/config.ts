@@ -13,6 +13,8 @@ export const HOME_VILLAGE_OFFSET_Y_PX = 100;
 
 // テスト版の minzoom (= H3_RESOLUTION + 3) と同じ値で描画・計算の両方を制御。
 export const BG_GRID_MIN_ZOOM = H3_RESOLUTION + 3;
+// 白いマスの境界線が消える広域表示でも、村旗はもう1段階残す。
+export const VILLAGE_FLAG_MIN_ZOOM = BG_GRID_MIN_ZOOM - 1;
 
 /**
  * .env に VITE_MAPTILER_KEY を設定すると、元コードと同じ base-v4 を表示。

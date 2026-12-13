@@ -5,7 +5,8 @@ import { MAP_CENTER } from './config';
 import { createSproutSway } from './sproutSway';
 import { treeAtLevel, type SpiritTreeGrowth } from './spiritTreeGrowth';
 
-export type SpiritTree = { hexId: string; level: number };
+// 設定画面の比較用サンプルは平面上に置き、ワールドだけマスの標高を渡す。
+export type SpiritTree = { hexId: string; level: number; height?: number };
 type LoadModel = (url: string, onLoad: (model: Group) => void) => void;
 
 // 種のGLB内で金脈にだけ使う材質。最初の光の頂点から、次の頂点までを一拍とする。
@@ -36,7 +37,7 @@ export function createSpiritTreeModels(loadModel: LoadModel, repaint: () => void
     const pulses = new Map<string, SeedPulse>();
     const sproutSway = createSproutSway();
     // 同じGLBを使う村でも、インスタンスごとに異なる大きさを指定できる。
-    type TreeInstance = { hexId: string; maxSizeMeters: number };
+    type TreeInstance = { hexId: string; maxSizeMeters: number; height: number };
     let treesByStage = new Map<string, TreeInstance[]>();
     let lastStages = '';
 
@@ -128,11 +129,11 @@ export function createSpiritTreeModels(loadModel: LoadModel, repaint: () => void
             const alignGround = new Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z);
             const chunks = new Map<string, { hexId: string; matrix: Matrix4 }[]>();
 
-            for (const { hexId, maxSizeMeters } of hexes) {
+            for (const { hexId, maxSizeMeters, height } of hexes) {
                 const [lat, lng] = cellToLatLng(hexId);
                 const point = MercatorCoordinate.fromLngLat([lng, lat]);
                 const scale = (maxSizeMeters / longestSide) * point.meterInMercatorCoordinateUnits() / meter;
-                const matrix = new Matrix4().makeTranslation((point.x - origin.x) / meter, 0, (point.y - origin.y) / meter)
+                const matrix = new Matrix4().makeTranslation((point.x - origin.x) / meter, height * point.meterInMercatorCoordinateUnits() / meter, (point.y - origin.y) / meter)
                     .scale(new Vector3(scale, scale, scale))
                     .multiply(alignGround);
                 // 遠くの村は地域単位でカリングできるよう、近い木同士をまとめる。
@@ -180,11 +181,11 @@ export function createSpiritTreeModels(loadModel: LoadModel, repaint: () => void
 
     function setTrees(trees: SpiritTree[]) {
         const next = new Map<string, TreeInstance[]>();
-        for (const { hexId, level } of trees) {
+        for (const { hexId, level, height = 0 } of trees) {
             const stage = treeAtLevel(growth, level);
             if (!stage?.url) continue;
             const hexes = next.get(stage.url) ?? [];
-            hexes.push({ hexId, maxSizeMeters: stage.meters });
+            hexes.push({ hexId, maxSizeMeters: stage.meters, height });
             next.set(stage.url, hexes);
         }
 

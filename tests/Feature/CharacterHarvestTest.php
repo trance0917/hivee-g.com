@@ -244,6 +244,21 @@ final class CharacterHarvestTest extends TestCase
         $this->assertDatabaseCount('character_items', 0);
     }
 
+    public function test_inventory_usage_only_tracks_the_owners_capacity_without_loading_item_details(): void
+    {
+        $url = '/api/inventory?usage_only=1&user_id=2';
+        WarehouseStock::change(1, $this->item('arca'), 1000000);
+        WarehouseStock::change(1, $this->item('rice'), 200);
+        $this->getJson($url)->assertOk()->assertExactJson(['used' => 200, 'capacity' => 200]);
+
+        // 倉庫に届いた装備は1個ずつ数え、上限を超えても実数を返す。
+        EquipmentInstance::grant(1, $this->item('twig_bow'), 1);
+        $this->getJson($url)->assertOk()->assertExactJson(['used' => 201, 'capacity' => 200]);
+        $this->getJson('/api/inventory')->assertOk()->assertJsonPath('used', 201)->assertJsonCount(3, 'items');
+        WarehouseStock::change(1, $this->item('rice'), -2);
+        $this->getJson($url)->assertOk()->assertExactJson(['used' => 199, 'capacity' => 200]);
+    }
+
     public function test_inventory_keeps_copies_and_wearers_separate_and_currency_exact(): void
     {
         $this->getJson('/api/inventory')->assertOk()->assertJsonCount(0, 'items')->assertJsonPath('used', 0);
@@ -456,6 +471,11 @@ final class CharacterHarvestTest extends TestCase
             $this->putJson($url, $change)->assertNoContent();
             $this->assertDatabaseCount('user_items', 0);
             $this->assertSame(110, \App\Services\WeaponEffects::count(\App\Services\WeaponEffects::active(\App\Models\Character::findOrFail(1)), 'bag_capacity', 100));
+            $fairies = \App\Models\Character::whereKey(1)->get();
+            app(\App\Services\CharacterBag::class)->appendMenuStatus($fairies);
+            $this->assertSame(0, $fairies->first()->bag_weight);
+            $this->assertSame(110, $fairies->first()->bag_capacity);
+            $this->assertFalse($fairies->first()->relationLoaded('equippedItems'));
             $effects = \App\Services\WeaponEffects::active(\App\Models\Character::findOrFail(1));
             $this->assertSame($affinity === $specialty ? 2 : 1, \App\Services\WeaponEffects::count($effects, $stat, 1));
             $this->putJson($url, ['previous_item_id' => null, 'item_id' => null])->assertConflict();
@@ -553,6 +573,32 @@ final class CharacterHarvestTest extends TestCase
         $this->assertGreaterThanOrEqual(30*$count, DB::table('characters')->value('exp'));
         $this->assertNotEmpty($this->getJson('/api/expeditions')->json('trips.0.members.0.rewards'));
         $this->actingAs(User::findOrFail(2))->getJson('/api/expeditions')->assertJsonCount(0,'trips');
+    }
+
+    public function test_first_harvest_marks_only_the_first_copy_even_after_a_purchase_and_later_returns(): void
+    {
+        $rice = $this->item('rice');
+        WarehouseStock::change(1, $rice, 1);
+        $reward = ['item_id' => $rice, 'category' => 'harvest', 'quantity' => 2];
+        $ids = [];
+        for ($round = 0; $round < 2; $round++) {
+            $id = $this->postJson(self::URL, $this->booking())->assertOk()->json('id');
+            $ids[] = $id;
+            $trip = HarvestExpedition::findOrFail($id);
+            $this->travelTo($trip->harvest_at);
+            $this->clock();
+            $member = $trip->members()->sole();
+            $member->update(['rewards' => [$reward, $reward]]);
+            $this->travelTo($member->returns_at);
+            $this->clock();
+        }
+        $this->getJson("/api/expeditions/{$ids[0]}/result")->assertOk()
+            ->assertJsonPath('members.0.rewards.0.first_harvest', true)
+            ->assertJsonMissingPath('members.0.rewards.1.first_harvest');
+        $this->getJson("/api/expeditions/{$ids[1]}/result")->assertOk()
+            ->assertJsonMissingPath('members.0.rewards.0.first_harvest')
+            ->assertJsonMissingPath('members.0.rewards.1.first_harvest');
+        $this->assertDatabaseHas('user_harvest_collection', ['user_id' => 1, 'item_id' => $rice, 'harvested_quantity' => 8]);
     }
 
     public function test_collection_backfill_combines_old_harvests_and_returns_once_and_keeps_warehouse_acquisitions_at_zero(): void

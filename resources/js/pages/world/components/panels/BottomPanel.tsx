@@ -6,9 +6,10 @@ import {OPEN_DIRECT_CHAT} from '../social/browserNotices';
 import ChatPanel from '@/pages/world/components/panels/ChatPanel';
 import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { useWorldMapController } from '../../context/WorldMapContext';
+import { useWorldUIStore } from '../../stores/useWorldUIStore';
 import { useExperienceSync } from '../../hooks/useExperienceSync';
 import ExperienceGauge from './ExperienceGauge';
-import {phase,type Trip} from '../expeditions/types';
+import {activeTripFor, phase, type Trip} from '../expeditions/types';
 import HexInfoPanel from './HexInfoPanel';
 import { HarvestBagPanel } from '../inventory/FairyDetailsModal';
 import { FairyDestinationButton, HarvestBagButton, panelControlClass, rowActionClass } from '../FairyActionButtons';
@@ -49,19 +50,20 @@ export default function BottomPanel({onPick,cancelPick,onTrip,trips,onShop,fairy
     const selectedFairy = fairyPanel && characters.find(c => c.id === fairyPanel.fairyId);
     const actionFairy = fairyPanel?.kind === 'actions' && selectedFairy;
     const bagOwner = fairyPanel?.kind === 'bag' ? selectedFairy : null;
-    const activeTrip = (id: number) => trips.find(trip => trip.state !== 'done' && trip.members.some(member => member.mine && !member.settled_at && member.id === id));
+    const activeTrip = (id: number) => activeTripFor(trips, id);
     const unavailable = actionFairy && (activeTrip(actionFairy.id) ? '遠征中' : actionFairy.destination_village ? '移動中' : '');
     function startPicking(mode: DestinationMode) {
         if (!actionFairy || unavailable) return;
         onPick(actionFairy.id, mode);
     }
     // 表示と高さを別々に持ち、拡大中に閉じても同じ高さで開き直せるようにする。
-    const [isOpen, setIsOpen] = useState(true);
+    const isOpen = useWorldUIStore(state => state.bottomPanelOpen);
+    const setIsOpen = useWorldUIStore(state => state.setBottomPanelOpen);
     useEffect(() => {
         const showChat = () => setIsOpen(true);
         window.addEventListener(OPEN_DIRECT_CHAT, showChat);
         return () => window.removeEventListener(OPEN_DIRECT_CHAT, showChat);
-    }, []);
+    }, [setIsOpen]);
     const [isExpanded, setIsExpanded] = useState(false);
     const heightClass = isExpanded ? 'h-[calc(80dvh-3rem)]' : 'h-[min(200px,calc(80dvh-3rem))]';
 
@@ -79,9 +81,10 @@ export default function BottomPanel({onPick,cancelPick,onTrip,trips,onShop,fairy
                 {isOpen && actionFairy && <div className="absolute right-0 bottom-full z-10 mb-6 w-[min(100%,19rem)]">
                     <PanelFrame title={actionFairy.name} onClose={()=>onFairyPanel(null)}>
                         <div className="flex flex-wrap gap-2 px-2 pb-2 text-sm">
-                            <FairyDestinationButton mode="harvest" disabled={!!unavailable} onClick={()=>startPicking('harvest')} />
+                            {/* 荷下ろしに向かえるよう、満杯時も駐屯地の変更は残す。 */}
+                            <FairyDestinationButton mode="harvest" disabled={!!unavailable || !!actionFairy.bag_full} onClick={()=>startPicking('harvest')} />
                             <FairyDestinationButton mode="station" disabled={!!unavailable} onClick={()=>startPicking('station')} />
-                            {unavailable && <small className="w-full">{unavailable}</small>}
+                            {(unavailable || actionFairy.bag_full) && <small className="w-full">{unavailable || 'バッグがいっぱいです。荷下ろしすると採集に行けます。'}</small>}
                         </div>
                     </PanelFrame>
                 </div>}
@@ -142,7 +145,7 @@ export default function BottomPanel({onPick,cancelPick,onTrip,trips,onShop,fairy
                             ? ''
                             : 'pt-[5px] pb-[7px]'
                     }`} aria-controls={panelId}
-                        aria-expanded={isOpen} onClick={() => { onFairyPanel(null); cancelPick(); setIsOpen((open) => !open); }}>
+                        aria-expanded={isOpen} onClick={() => { onFairyPanel(null); cancelPick(); setIsOpen(!isOpen); }}>
                         {isOpen ? '×' : <img className="w-[36px]" src="/assets/images/menu/icon-user.png" />}
                     </button>
                 </div>

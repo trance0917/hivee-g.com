@@ -50,14 +50,14 @@ export function createVillageCrystals(map: WorldMap, origin: MercatorCoordinate,
         sync();
     }
 
-    function update(time: number) {
+    function update(time: number, heights: ReadonlyMap<string, number>) {
         if (!markers.size) return false;
         const angle = map.getBearing() * Math.PI / 180;
         const leftDownX = -Math.cos(angle) - Math.sin(angle);
         const leftDownZ = Math.cos(angle) - Math.sin(angle);
         const bounds = map.getBounds();
         let visible = false;
-        for (const { model, corners, center, ratio } of markers.values()) {
+        for (const [hex, { model, corners, center, ratio }] of markers) {
             if (bearing !== angle) {
                 // 地図を回したときも、画面の左下方向に最も近いH3頂点を使う。
                 const best = corners.reduce((a, b) => (b[0] - a[0]) * leftDownX + (b[1] - a[1]) * leftDownZ > 0 ? b : a);
@@ -69,7 +69,8 @@ export function createVillageCrystals(map: WorldMap, origin: MercatorCoordinate,
             visible = true;
             const phase = reducedMotion.matches ? 0 : time * Math.PI / 2100;
             model.rotation.y = phase;
-            model.position.y = (98 + 12 * Math.sin(phase)) * ratio;
+            // 浮遊の基準を村の上面に合わせる。成長後も同じ個体を利用する。
+            model.position.y = ((heights.get(hex) ?? 0) + 98 + 12 * Math.sin(phase)) * ratio;
         }
         bearing = angle;
         return visible;

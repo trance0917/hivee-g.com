@@ -36,9 +36,10 @@ final class WeaponEffects
     }
 
     /** 系統は装備を許可する条件ではなく、追加効果を発動する条件。遠征先でも有効。 */
-    public static function active(Character $fairy): Collection
+    public static function active(Character $fairy, ?Collection $equipment = null): Collection
     {
-        $equipment = $fairy->equippedItems()
+        // 複数の妖精を表示する場合は、効果まで一括取得済みの装備を使う。
+        $equipment ??= $fairy->equippedItems()
             ->with(['equipmentDefinition.effects', 'equipmentDefinition.weaponType.effects'])->get();
         $effects = collect();
         foreach ($equipment as $item) {

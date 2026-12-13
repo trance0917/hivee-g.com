@@ -15,7 +15,8 @@ export function FairyActionIcon({action, className}: {action: DestinationMode | 
 
 export function FairyDestinationButton({mode, ...props}: ButtonProps & {mode: DestinationMode}) {
     const harvest = mode === 'harvest';
-    return <button type="button" {...props} className={panelControlClass + ' whitespace-nowrap text-sm disabled:opacity-45'}>
+    // 地図上の丸いボタンと同じく、停止中は絵文字もグレーにする。
+    return <button type="button" {...props} className={panelControlClass + ' whitespace-nowrap text-sm disabled:grayscale disabled:cursor-not-allowed disabled:opacity-45'}>
         <FairyActionIcon action={mode}/> {harvest ? '採集に行く' : '駐屯地を移動する'}
     </button>;
 }

@@ -16,10 +16,13 @@ import {
     MAP_MIN_ZOOM, MAP_PITCH, MAP_STYLE_URL, MAP_ZOOM,
 } from '@/pages/world/map/config';
 import { addH3Layers, updateSelectedGrid, updateVisibleGrid } from '@/pages/world/map/h3Grid';
-import { attachRegisteredHexLayer, DESTINATION_LAYER } from '@/pages/world/map/registeredHexLayer';
+import { attachRegisteredHexLayer, drawVillageCells, DESTINATION_LAYER, RAISED_LAYER } from '@/pages/world/map/registeredHexLayer';
+import { villageHeight } from '../map/spiritTreeGrowth';
+import { villageProjector } from '../map/villageSurface';
 import type {DestinationMode} from './useFairyDestinations';
 import type { RegisteredHex } from '@/pages/world/map/registeredHexLayer';
 import { attachVillageHighlights } from '@/pages/world/map/villageHighlightLayer';
+import { attachVillageFlags } from '../map/villageFlags';
 import type { createWorldModelLayer } from '@/pages/world/map/worldModelLayer';
 import { showTravelRoute } from '../map/travelRoutePreview';
 import { mapCharacters } from '../map/mapCharacters';
@@ -52,6 +55,27 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
     const home = useUser()?.village;
     const homeHex: string | null = home?.hex_id ?? null;
     const homeLevel: number | undefined = home?.level;
+    // 所属村のレベルは既存の経験値通知で初期データが更新される。
+    // 地形・モデル・旗のすべてに同じ段階の高さを渡す。精霊樹がないマスは平面のまま。
+    const { spiritTrees, heights } = useMemo(() => {
+        const spiritTrees: SpiritTree[] = [];
+        const heights = new Map<string, number>();
+        for (const { hex_id: hexId, is_developable, level } of registered) {
+            if (is_developable !== true || typeof level !== 'number') continue;
+            const current = hexId === homeHex ? homeLevel ?? level : level;
+            const height = villageHeight(current);
+            spiritTrees.push({ hexId, level: current, height });
+            if (height > 0) heights.set(hexId, height);
+        }
+        return { spiritTrees, heights };
+    }, [registered, homeHex, homeLevel]);
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!ready || !map) return;
+        void drawVillageCells(map, registered, heights)?.catch(error => {
+            if (mapRef.current === map) console.error('[WorldMap] 登録済みマスの描画に失敗', error);
+        });
+    }, [ready, registered, heights]);
     const characters = useCharacters();
     useEffect(() => {
         const map = mapRef.current;
@@ -70,10 +94,29 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
             button.type='button'; button.className='exp-recruit-marker'; button.textContent='⚑';
             button.title='合同収穫の募集を見る'; button.setAttribute('aria-label',button.title);
             button.onclick=e=>{e.stopPropagation();recruit(hex);};
-            return new maplibregl.Marker({element:button}).setLngLat(recruitmentMarkerPosition(hex)).addTo(map);
+            const point = recruitmentMarkerPosition(hex);
+            const marker = new maplibregl.Marker({element:button}).setLngLat(point).addTo(map);
+            return {marker, point, height: heights.get(hex) ?? 0};
         });
-        return ()=>markers.forEach(m=>m.remove());
-    },[ready,recruitingHexes,destinationMode]);
+        // 合同収穫の旗も、回転・ズーム中に同じ村の上面へ追従させる。
+        const raised = markers.filter(m => m.height > 0);
+        function alignMarkers() {
+            if (!map) return;
+            const project = villageProjector(map);
+            for (const {marker, point, height} of raised) {
+                const base = map.project(point), top = project(point, height);
+                marker.setOffset([top.x - base.x, top.y - base.y]);
+            }
+        }
+        if (raised.length) {
+            alignMarkers();
+            map.on('move', alignMarkers);
+        }
+        return () => {
+            map.off('move', alignMarkers);
+            markers.forEach(({marker}) => marker.remove());
+        };
+    },[ready,recruitingHexes,destinationMode,heights]);
     const stationed = useMemo(() => mapCharacters(characters, trips), [characters, trips]);
     const expedition = trips.find(t => t.state !== 'done' && t.members.some(m => m.mine && m.id === mapFairy && !m.settled_at));
     const member = expedition?.members.find(m => m.id === mapFairy);
@@ -98,24 +141,25 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
             return showTravelRoute(map, path.split(','), null, returning ? 'returning' : 'outbound');
         }
     }, [ready, visibleFairy, path, returning]);
-    const spiritTrees = useMemo(() => {
-        const trees: SpiritTree[] = [];
-        for (const { hex_id: hexId, is_developable, level } of registered) {
-            if (is_developable !== true || typeof level !== 'number') continue;
-            // 所属村のレベルは既存の経験値通知で初期データが更新される。
-            trees.push({ hexId, level: hexId === homeHex ? homeLevel ?? level : level });
-        }
-        return trees;
-    }, [registered, homeHex, homeLevel]);
     const crystalHexes = useMemo(() => registered.filter(cell => cell.has_village_items).map(cell => cell.hex_id), [registered]);
+    useEffect(() => {
+        const map = mapRef.current;
+        if (ready && map) return attachVillageFlags(map, registered, heights);
+    }, [ready, registered, heights]);
+    const menuHeight = useEffectEvent((hex: string) => heights.get(hex) ?? 0);
     const centerRef = useRef(homeCenter);
 
     // 地図を作り直さず、クリック時点の最新の入村状態に従って振り分ける。
     const handleMapClick = useEffectEvent((event: maplibregl.MapMouseEvent, map: maplibregl.Map) => {
         // 移動先は小窓を閉じるまで固定する。ドラッグ・ホイール・ピンチはMapLibreに任せる。
         if (cellSelectionLocked) return;
+        // 傾いた視点では上面の真下に別の村があるため、立体に当たればそちらを優先する。
+        const clickedHex = () => {
+            const hit = heights.size ? map.queryRenderedFeatures(event.point, {layers: [RAISED_LAYER]})[0] : undefined;
+            return hit?.properties.hex_id ?? latLngToCell(event.lngLat.lat, event.lngLat.lng, H3_RESOLUTION);
+        };
         if (destinationMode) {
-            const hex = latLngToCell(event.lngLat.lat, event.lngLat.lng, H3_RESOLUTION);
+            const hex = clickedHex();
             if (destinations?.has(hex) && registered.some(v => v.hex_id === hex)) onDestination(hex);
             return;
         }
@@ -131,19 +175,21 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
         }
         if (hit && !hit.fairy.activity) {
             map.stop();
+            modelLayer.current?.hopFairy(hit.fairy.id);
             modelLayer.current?.closeFairyInfo();
             useWorldUIStore.getState().closeWindow('hexInfo');
             const x = hit.x, y = (hit.top + hit.bottom) / 2;
             const screen = map.getContainer();
-            // 真右のバッグまで円弧全体が画面に収まるようにする。
+            // 右下の帰還ボタンまで円弧全体が画面に収まるようにする。
             const safeX = Math.max(24, Math.min(x, screen.clientWidth - 124));
             const dx = x - safeX;
-            const dy = Math.min(0, y - Math.min(screen.clientHeight / 2, 186));
+            const safeY = Math.max(Math.min(screen.clientHeight / 2, 186), Math.min(y, screen.clientHeight - 106));
+            const dy = y - safeY;
             const location = map.unproject([x, y]);
             if (dx || dy) map.panBy([dx, dy], { duration: 0 });
             const center = map.project(location);
             onMenu({kind: 'fairy', fairyId: hit.fairy.id, name: hit.fairy.name, x: center.x, y: center.y,
-                cellWidth: projectedCellWidth(map, hit.fairy.hexId, location.lng)});
+                feetOffset: hit.bottom - y, cellWidth: projectedCellWidth(map, hit.fairy.hexId, location.lng)});
             return;
         }
         if (!onVillagePick && modelLayer.current?.inspectFairies(event.point)) {
@@ -151,7 +197,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
             return;
         }
         const clickLongitude = event.lngLat.lng;
-        const hex = latLngToCell(event.lngLat.lat, clickLongitude, H3_RESOLUTION);
+        const hex = clickedHex();
         void playSoundEffect('click-2');
         // 入村候補の選択と通常の村選択で共通。クリック・タップしたセルの精霊樹を成長段階に応じて動かす。
         modelLayer.current?.pulseTree(hex);
@@ -196,7 +242,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
             updateVisibleGrid(map);
             const hex = event.villageMenuHex;
             if (hex && hex === useWorldStore.getState().activeHex) {
-                onMenu(villageMenuAtDestination(map, hex, event.canStation === true));
+                onMenu(villageMenuAtDestination(map, hex, event.canStation === true, menuHeight(hex)));
             }
         };
         const closeMenu = () => onMenu(null);
@@ -260,7 +306,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
         if (modelLayer.current) {
             modelLayer.current.setHomeVillage(homeHex);
             modelLayer.current.setCharacters(stationed);
-            modelLayer.current.setTrees(spiritTrees);
+            modelLayer.current.setTrees(spiritTrees, heights);
             modelLayer.current.setCrystalHexes(crystalHexes);
             return;
         }
@@ -276,12 +322,12 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
             layer.setHomeVillage(homeHex);
             layer.setCharacters(stationed);
             showInitialPopup();
-            layer.setTrees(spiritTrees);
+            layer.setTrees(spiritTrees, heights);
             layer.setCrystalHexes(crystalHexes);
         }).catch((error) => {
             if (!cancelled) console.error('[WorldMap] 3Dレイヤーを追加できませんでした', error);
         });
         return () => { cancelled = true; };
-    }, [ready, homeHex, stationed, spiritTrees, crystalHexes]);
+    }, [ready, homeHex, stationed, spiritTrees, heights, crystalHexes]);
 
 }

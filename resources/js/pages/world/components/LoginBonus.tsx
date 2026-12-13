@@ -17,6 +17,17 @@ function StampBook({receipt}: {receipt: Receipt}) {
     const bubbleId = useId();
     const days = receipt.calendar.slice(start, start + 50);
     const detail = days.find(row => row.day === selected);
+    const receivedItems = receipt.rewards.map(item =>
+        item.quantity > 1 ? `${item.name} ×${item.quantity.toLocaleString('ja-JP')}` : item.name
+    ).join('、');
+
+    useEffect(() => {
+        // 親のダイアログが開いてから、当日のマスまで必要な分だけスクロールする。
+        const frame = requestAnimationFrame(() => {
+            calendar.current?.querySelector('[aria-current="date"]')?.scrollIntoView({ block: 'nearest' });
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [start, receipt.day]);
 
     useLayoutEffect(() => {
         const grid = calendar.current;
@@ -55,9 +66,14 @@ function StampBook({receipt}: {receipt: Receipt}) {
         setStart(offset);
     }
     return <>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
-            <h3 className="font-bold text-amber-950">連続 {receipt.day} 日目</h3>
-            <div className="flex items-center gap-2 text-xs">
+        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="flex min-w-0 flex-[1_1_15rem] flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <h3 className="font-bold text-amber-950">連続 {receipt.day} 日目</h3>
+                {receivedItems && <p className="min-w-0 flex-[1_1_9rem] text-xs text-stone-700">
+                    {receivedItems}を手に入れました。
+                </p>}
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-2 text-xs">
                 <button aria-label="前の50日" disabled={!start} className="p-1 disabled:opacity-30" onClick={()=>turnPage(0)}>‹</button>
                 {days[0].day}〜{days[49].day}日目
                 <button aria-label="次の50日" disabled={!!start} className="p-1 disabled:opacity-30" onClick={()=>turnPage(50)}>›</button>
@@ -70,11 +86,12 @@ function StampBook({receipt}: {receipt: Receipt}) {
                 select(null);
             }
         }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) select(null); }}>
-        <div key={start} onScroll={() => select(null)} className="max-h-[52dvh] overflow-y-auto overscroll-contain">
+        <div key={start} onScroll={() => select(null)} className="max-h-[min(42dvh,20rem)] overflow-y-auto overscroll-contain">
             <div className="grid grid-cols-5 gap-1 p-0.5">{days.map(row => {
                 const label = row.items.map(i => i.name + ' ×' + i.quantity).join('、');
                 const open = selected === row.day;
-                return <button key={row.day} type="button" aria-label={row.day+'日目 '+label+(row.received ? ' 受領済み' : '')}
+                const receivedToday = row.received && row.day === receipt.day;
+                return <button key={row.day} type="button" aria-current={receivedToday ? 'date' : undefined} aria-label={row.day+'日目 '+label+(row.received ? ' 受領済み' : '')}
                     ref={open ? anchor : undefined} aria-expanded={open} aria-controls={open ? bubbleId : undefined} onClick={()=>select(open ? null : row.day)}
                     className={'relative flex min-w-0 flex-col items-center gap-0.5 rounded border px-0.5 py-1 aria-expanded:ring-2 aria-expanded:ring-inset aria-expanded:ring-amber-700 ' +
                         (row.received ? 'border-stone-300 bg-stone-200/70 text-stone-600' : 'border-amber-800/20 bg-amber-50/80 text-amber-950')}>
@@ -82,7 +99,8 @@ function StampBook({receipt}: {receipt: Receipt}) {
                     <span className={'flex min-h-5 max-w-full flex-wrap justify-center gap-px '+(row.received ? 'grayscale opacity-55' : '')}>
                         {row.items.map(item=><ItemThumbnail key={item.id} item={item} className={row.items.length > 1 ? 'size-5' : 'size-8 max-w-full'}/>)}
                     </span>
-                    {row.received && <span aria-hidden="true" className="pointer-events-none absolute right-0.5 bottom-0.5 -rotate-12 rounded-sm border-2 border-double border-red-800/65 px-0.5 text-[10px] leading-tight font-bold text-red-800">受領</span>}
+                    {row.received && <span aria-hidden="true" className={'pointer-events-none absolute -rotate-12 rounded-sm border-2 border-double leading-tight font-bold text-red-800 ' +
+                        (receivedToday ? 'right-0 bottom-0 border-red-800 bg-red-50/90 px-1 text-[14px]' : 'right-0.5 bottom-0.5 border-red-800/65 px-0.5 text-[10px]')}>受領</span>}
                 </button>;
             })}</div>
         </div>

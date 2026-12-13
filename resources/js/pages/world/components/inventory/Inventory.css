@@ -2,9 +2,12 @@
   color: #483923;
   padding: 0 8px 14px;
   .capacity { display: flex; gap: 14px; align-items: center; padding: 17px 0 12px; font-size: 14px; }
-  progress { width: min(24vw,170px); height: 8px; border: 0; border-radius: 5px; background: #e6dcc6; overflow: hidden; }
+  progress { --fill: linear-gradient(#cba75a,#96743b); appearance: none; width: min(24vw,170px); height: 8px; border: 0; border-radius: 5px; background: #e6dcc6; overflow: hidden; }
   progress::-webkit-progress-bar { background: #e6dcc6; }
-  progress::-webkit-progress-value { background: linear-gradient(#cba75a,#96743b); }
+  /* 実数は上限より多くても表示し、ゲージの塗りだけを赤に替える。 */
+  progress[data-over-capacity="true"] { --fill: linear-gradient(#e26352,#b7352b); accent-color: #c84032; }
+  progress::-webkit-progress-value { background: var(--fill); }
+  progress::-moz-progress-bar { background: var(--fill); }
   .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
   .filters button { border: 1px solid #d9c9a6; border-radius: 4px; padding: 5px 14px; background: #fffcf5; }
   .filters button[aria-pressed="true"] { border-color: #ad8a4c; background: #f2e1be; }

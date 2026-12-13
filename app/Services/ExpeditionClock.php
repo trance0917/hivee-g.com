@@ -120,7 +120,7 @@ final class ExpeditionClock
                     DB::table('character_items')->insert($key + ['quantity' => $reward['quantity']]);
                 }
             }
-            HarvestCollection::record($owner->id, $member->rewards);
+            $rewards = HarvestCollection::record($owner->id, $member->rewards);
             app(ExperienceService::class)->awardOnce($fairy, 'harvest_expedition', $member->id, $member->exp);
             $bag = null;
             $unload = $owner->village_id === $fairy->village_id;
@@ -131,7 +131,7 @@ final class ExpeditionClock
                 $fairy->refresh();
                 $bag = app(CharacterBag::class)->bagLoad($fairy, WeaponEffects::active($fairy));
             }
-            $member->update(['settled_at' => $member->returns_at ?? $when, 'unloaded_at_return' => $unload]);
+            $member->update(['settled_at' => $member->returns_at ?? $when, 'unloaded_at_return' => $unload, 'rewards' => $rewards]);
             Notification::recordHarvestReturn($trip, $member, $owner, $fairy, $bag);
             $fairy->stationed_at = $member->settled_at;
             $fairy->harvest_expedition_id = null;

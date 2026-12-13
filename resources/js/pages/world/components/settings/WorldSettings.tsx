@@ -8,7 +8,8 @@ import NotificationOptions from './NotificationOptions';
 
 const sections = {profile:'プロフィール', fairies:'妖精のプロフィール', notifications:'通知設定'} as const;
 type Section = keyof typeof sections;
-const inputStyle = 'block mt-1 w-full rounded border border-amber-800/30 bg-white px-3 py-2 text-base';
+const inputStyle = 'block mt-1 w-full rounded border border-amber-800/30 bg-white text-base';
+const profileInputStyle = `${inputStyle} px-3 py-2`;
 
 function changeHint(changed: boolean, days: number, availableAt?: string | null) {
     if (!changed) return null;
@@ -67,18 +68,20 @@ export default function WorldSettings({close}: {close:()=>void}) {
         {section === 'profile' && <ProfileAvatar/>}
         {section === 'notifications' ? <NotificationOptions owner={user.id}/> : <form onSubmit={save} className="space-y-3">
             {section === 'profile' ? <>
-                <label className="block">ユーザー名<input required className={inputStyle} value={name} onChange={e=>setName(e.target.value)}/></label>
+                <label className="block">ユーザー名<input required className={profileInputStyle} value={name} onChange={e=>setName(e.target.value)}/></label>
                 {changeHint(nameChanged, 14, user.name_change_available_at)}
-                <label className="block">公開ID<input required className={inputStyle} autoCapitalize="none" spellCheck={false}
+                <label className="block">公開ID<input required className={profileInputStyle} autoCapitalize="none" spellCheck={false}
                     value={textId} onChange={e=>setTextId(e.target.value)} onBlur={()=>setTextId(toHalfWidthId(textId))}/></label>
                 {changeHint(idChanged, 30, user.text_id_change_available_at)}
                 <p className="text-xs text-stone-600">公開IDは半角英数字・ハイフン・アンダースコアで3〜16文字です。</p>
             </> : fairies.map(fairy => <label className="block" key={fairy.id}>{fairy.name} <small>Lv {fairy.level}</small>
-                <input required className={inputStyle} value={names[fairy.id] ?? fairy.name}
+                <input required className={`${inputStyle} px-2 py-1`} value={names[fairy.id] ?? fairy.name}
                     onChange={event=>setNames({...names, [fairy.id]:event.target.value})}/></label>)}
-            <button className="world-primary-button" disabled={busy || (section === 'fairies' ? !changes.length : !nameChanged && !idChanged)}>
-                {busy ? '保存中…' : '保存する'}</button>
-            {feedback && <p role="status">{feedback}</p>}
+            <div>
+                <button className="world-primary-button" disabled={busy || (section === 'fairies' ? !changes.length : !nameChanged && !idChanged)}>
+                    {busy ? '保存中…' : '保存する'}</button>
+                {feedback && <p role="status" className="mt-[3px] text-[13px]">{feedback}</p>}
+            </div>
             {error && <p role="alert" className="text-red-700">{error}</p>}
         </form>}
         {section === 'profile' && <a href="/account/withdraw" className="mt-5 inline-block text-xs text-stone-600 underline">退会手続き</a>}

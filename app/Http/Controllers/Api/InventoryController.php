@@ -10,7 +10,7 @@ class InventoryController extends Controller
 {
     public function show(Request $request, UserInventory $inventory)
     {
-        return response()->json($inventory->contents($request->user()->id));
+        return response()->json($inventory->contents($request->user()->id, $request->boolean('usage_only')));
     }
 
     public function discard(Request $request, UserInventory $inventory)

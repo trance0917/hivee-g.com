@@ -21,7 +21,7 @@ function Avatar({person, size = 'size-9'}:{person:Member; size?: 'size-9' | 'siz
         {person.avatar_url && !failed ? <img className="size-full object-cover" src={person.avatar_url} alt="" onError={()=>setFailed(true)}/> : Array.from(person.name)[0]}
     </span>;
 }
-export default function ResidentBook({id,viewer,onUser,close}:{id:number;viewer:number;onUser:(id:number)=>void;close:()=>void}) {
+export default function ResidentBook({id,viewer,onUser,close,onEditProfile}:{id:number;viewer:number;onUser:(id:number)=>void;close:()=>void;onEditProfile:()=>void}) {
     const [profile,setProfile]=useState<Profile|null>(null);
     const [tab,setTab]=useState<'following'|'followers'>('following');
     const [members,setMembers]=useState<Member[]>([]);
@@ -81,11 +81,16 @@ export default function ResidentBook({id,viewer,onUser,close}:{id:number;viewer:
         } catch(e) {setError(chatError(e));}
         finally {saving.current=false;setBusy(false);}
     }
-    return <SocialDialog title="村民手帳" close={close}>
+    return <SocialDialog title="村民手帳" close={close} headerAction={id === viewer &&
+        <button type="button" onClick={() => { close(); onEditProfile(); }}
+            className="mr-7 shrink-0 px-2 py-1 text-[11px] text-stone-600 underline underline-offset-2 hover:text-amber-950">プロフィールを変更</button>}>
         {profile ? <>
             <header className="flex flex-wrap items-center gap-3 border-b border-amber-200 pb-3"><Avatar person={profile} size="size-13.5"/>
                 <div><strong className="text-xl">{profile.name}</strong><p className="text-xs text-stone-600">{profile.text_id && '@'+profile.text_id}</p></div>
-                {id!==viewer && <button disabled={busy} aria-pressed={profile.is_following} onClick={follow} className="rounded border border-green-800 bg-[#44614b] px-3 py-1 text-white">{profile.is_following?'フォロー中':'フォローする'}</button>}
+                {id!==viewer && <button disabled={busy} aria-pressed={profile.is_following} onClick={follow}
+                    className="rounded border border-green-800 bg-[#44614b] px-3 py-1 text-white aria-pressed:bg-transparent aria-pressed:text-green-900">
+                    {profile.is_following?'フォロー中':'フォローする'}
+                </button>}
                 {profile.village && <div className="ml-auto"><small>所属村</small><p className="flex items-center gap-1">{profile.village.name}
                     <button type="button" disabled={!ready} aria-label="所属村を地図で見る" title="所属村を地図で見る"
                         className="inline-grid size-7 shrink-0 place-items-center rounded border leading-none hover:bg-amber-50"
@@ -94,7 +99,7 @@ export default function ResidentBook({id,viewer,onUser,close}:{id:number;viewer:
             </header>
             <div className="my-3 grid gap-4 sm:grid-cols-[1fr_36%]"><div className="space-y-4">
                 <section><h3 className="font-semibold">探索実績</h3><dl className="mt-1 grid grid-cols-3 divide-x rounded border border-stone-300 text-center">
-                    {([['訪れた狩場',profile.visited,'か所'],['総熟練度',profile.mastery,'pt'],['極めた狩場',profile.mastered,'か所']] as const).map(([label,n,unit],i)=><div key={label} className={'py-2 '+(i===1?'bg-[#395646] text-white':'')}><dt className="text-xs">{label}</dt><dd><b className="text-xl">{fmt.format(n)}</b> {unit}</dd>{i===2 && <small>熟練度100%</small>}</div>)}
+                    {([['訪れた狩場',profile.visited,'か所'],['総熟練度',profile.mastery,'pt'],['極めた狩場',profile.mastered,'か所']] as const).map(([label,n,unit])=><div key={label} className="py-2"><dt className="text-xs">{label}</dt><dd><b className="text-xl">{fmt.format(n)}</b> {unit}</dd></div>)}
                 </dl><p className="mt-2 flex justify-between text-xs text-green-900">精霊樹への熟練度貢献 <b>{fmt.format(profile.contribution)} pt</b></p></section>
                 <section><h3 className="font-semibold">収穫の記録</h3><dl className="mt-1 grid grid-cols-3 gap-1 text-center">
                     {(Object.keys(grades) as (keyof typeof grades)[]).map((key,i)=><div key={key} className={'rounded border py-2 '+['border-sky-200 bg-sky-50','border-purple-200 bg-purple-50','border-amber-200 bg-amber-50'][i]}><dt className="text-xs">{grades[key]}</dt><dd><b className="text-lg">{fmt.format(profile.loot[key])}</b> 個</dd></div>)}

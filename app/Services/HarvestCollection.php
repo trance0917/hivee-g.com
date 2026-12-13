@@ -7,12 +7,19 @@ use Illuminate\Support\Facades\DB;
 
 final class HarvestCollection
 {
-    /** 帰着確定と同じトランザクション内で、所有者のロック取得後に呼ぶ。 */
-    public static function record(int $owner, array $rewards): void
+    /** 所有者をロックした帰着処理内で累計を更新し、初収穫の印を付けた明細を返す。 */
+    public static function record(int $owner, array $rewards): array
     {
+        // 購入や製作だけで図鑑に載った品は、まだ収穫したことがない。
+        $harvested = DB::table('user_harvest_collection')->where('user_id', $owner)
+            ->whereIn('item_id', array_column($rewards, 'item_id'))->where('harvested_quantity', '>', 0)
+            ->lockForUpdate()->pluck('item_id')->flip();
         $totals = [];
-        foreach ($rewards as $reward) {
+        foreach ($rewards as $index => $reward) {
             $id = $reward['item_id'];
+            if (!isset($totals[$id]) && !$harvested->has($id)) {
+                $rewards[$index]['first_harvest'] = true;
+            }
             $totals[$id] = ($totals[$id] ?? 0) + $reward['quantity'];
         }
         foreach ($totals as $item => $quantity) {
@@ -21,6 +28,8 @@ final class HarvestCollection
                 DB::table('user_harvest_collection')->insert($key + ['harvested_quantity' => $quantity]);
             }
         }
+
+        return $rewards;
     }
 
     /** 図鑑と村詳細は同じ枠・同じ所有者の解禁条件を使う。未発見品の識別子や説明はクライアントに送らない。 */

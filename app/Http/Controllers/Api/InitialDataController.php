@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Character;
 use App\Models\User;
 use App\Services\CharacterArrivals;
+use App\Services\CharacterBag;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -56,6 +57,10 @@ class InitialDataController extends Controller
         // 選択待ちの枠だけを別に返す。ゲームで使う妖精一覧に未確定の名前や系統を流さない。
         $pending = $characters->first(fn (Character $fairy) => $fairy->specialty === null);
         $characters = $characters->whereNotNull('specialty')->values();
+        // ゲストの空コレクションは除き、メニューを開く前に満杯判定を渡す。
+        if ($characters->isNotEmpty()) {
+            app(CharacterBag::class)->appendMenuStatus($characters);
+        }
         foreach ($characters as $character) {
             $character->destinationVillage?->append('display_name')->makeHidden(['terrain', 'terrain_code']);
         }

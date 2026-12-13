@@ -114,12 +114,11 @@ class CreateCharacterTest extends TestCase
         });
         Schema::create('equipment_instances', function (Blueprint $t) {
             $t->id(); $t->unsignedInteger('user_id'); $t->unsignedInteger('carrier_id')->nullable();
+            // 初期データの重量集計では運搬中の装備も品目に結び付ける。
+            $t->unsignedInteger('item_id')->default(1);
         });
-    }
-
-    private function createTravelEquipmentTables(): void
-    {
-        Schema::create('items', function (Blueprint $t) { $t->id(); });
+        (require database_path('migrations/2026_11_30_010000_create_item_categories_table.php'))->up();
+        (require database_path('migrations/2026_11_30_010001_create_items_table.php'))->up();
         Schema::create('character_equipment', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('item_id'); $t->unsignedBigInteger('character_id'); $t->string('slot_code');
         });
@@ -232,7 +231,9 @@ class CreateCharacterTest extends TestCase
             ->assertJsonPath('id', 9)->assertJsonPath('name', '平地')->assertJsonPath('level', 1)
             ->assertJsonPath('residents_count', 1)->assertJsonPath('stationed_characters_count', 2);
         $preview = '/api/villages/882e60eaa3fffff?with_stationed_preview=1';
+        DB::table('characters')->where('user_id', $user->id)->update(['level' => 41, 'exp' => 45000]);
         $this->getJson($preview)->assertOk()->assertJsonCount(2, 'stationed_preview')
+            ->assertJsonPath('stationed_preview.0.level', 41)->assertJsonPath('stationed_preview.1.level', 1)
             ->assertJsonPath('stationed_preview.0.specialty', 1)->assertJsonPath('stationed_preview.1.specialty', 2);
         DB::table('characters')->where('user_id', $user->id)->update(['destination_village_id' => 8]);
         $this->getJson($preview)->assertOk()->assertJsonCount(1, 'stationed_preview')
@@ -242,8 +243,6 @@ class CreateCharacterTest extends TestCase
     private function createHarvestPreviewTables(): void
     {
         foreach ([
-            '2026_11_30_010000_create_item_categories_table',
-            '2026_11_30_010001_create_items_table',
             '2026_11_30_010002_create_terrain_harvest_items_table',
             '2026_12_01_010003_move_epic_items_into_terrain_harvest_items',
             '2026_12_02_010000_create_village_special_drop_tables',
@@ -665,6 +664,8 @@ class CreateCharacterTest extends TestCase
 
     public function test_arrivals_at_or_before_transfer_unload_at_the_old_home_and_later_arrivals_keep_their_bag(): void
     {
+        DB::table('item_categories')->insert(['id' => 1, 'code' => 'equipment', 'name' => '装備品']);
+        DB::table('items')->insert(['id' => 1, 'category_id' => 1, 'code' => 'ring', 'name' => '指輪', 'unit_weight' => 1]);
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
         $at = $this->freezeSecond();
         $owner = User::create(['name' => '移籍者']);
@@ -727,17 +728,19 @@ class CreateCharacterTest extends TestCase
     {
         $this->createHarvestPreviewTables();
         $url = '/api/world/villages';
-        DB::table('villages')->where('id', 8)->update(['level' => 3]);
+        DB::table('villages')->where('id', 8)->update(['level' => 3, 'flag_filename' => 'flag.png']);
 
         // 一覧はゲストにも返し、村の地形色と精霊樹に必要な項目を含める。
         $this->getJson($url.'?south=34.7&north=34.73&west=135.50&east=135.51')
             ->assertOk()->assertJsonCount(1)
             ->assertJsonPath('0.hex_id', '882e60eaa1fffff')
             ->assertJsonPath('0.terrain_color', '#aaccee')
+            ->assertJsonPath('0.flag_url', asset('storage/villages/8/flag.png'))
             ->assertJsonPath('0.is_developable', true)
             ->assertJsonPath('0.level', 3);
         $this->getJson($url.'?south=34.72&north=34.73&west=135.50&east=135.53')
-            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.hex_id', '882e60eaa3fffff');
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.hex_id', '882e60eaa3fffff')
+            ->assertJsonMissingPath('0.flag_url');
         $this->getJson($url.'?south=33&north=34&west=135&east=136')
             ->assertOk()->assertExactJson([]);
         $this->getJson($url)->assertUnprocessable()
@@ -759,6 +762,34 @@ class CreateCharacterTest extends TestCase
             ->assertOk()->assertJsonCount(2)
             ->assertJsonFragment(['hex_id' => '882e60eaa1fffff'])
             ->assertJsonFragment(['hex_id' => '882e60eaa3fffff']);
+    }
+
+    public function test_village_settings_store_only_developability_differences(): void
+    {
+        config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
+        $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
+        $hex = '882e60eaa1fffff';
+        $url = "/settings/api/villages/{$hex}/developability";
+        $this->patchJson($url, ['is_developable' => 0])->assertUnauthorized();
+        $this->patchJson($url, [], $headers)->assertJsonValidationErrors('is_developable');
+        $this->patchJson($url, ['is_developable' => 2], $headers)->assertJsonValidationErrors('is_developable');
+        $this->patchJson('/settings/api/villages/unknown/developability', ['is_developable' => 1], $headers)->assertNotFound();
+
+        // 既定値と同じ選択、および明示的な継承が、直前の上書きも解除することを確認する。
+        foreach ([[0, 1, 1], [0, 0, null], [1, 0, 0], [1, 1, null], [1, 0, 0], [1, null, null]] as [$base, $choice, $raw]) {
+            DB::table('terrains')->where('code', 'plain')->update(['is_developable' => $base]);
+            $expected = [
+                'hex_id' => $hex,
+                'terrain_is_developable' => (bool) $base,
+                'is_developable_override' => $raw === null ? null : (bool) $raw,
+                'is_developable' => (bool) ($raw ?? $base),
+            ];
+            $this->patchJson($url, ['is_developable' => $choice], $headers)->assertOk()->assertJson($expected);
+            $this->getJson('/settings/api/villages', $headers)->assertOk()->assertJsonFragment($expected);
+            $this->assertDatabaseHas('villages', ['hex_id' => $hex, 'is_developable' => $raw, 'can_pass' => null]);
+            $this->assertDatabaseHas('villages', ['id' => 9, 'is_developable' => null]);
+            $this->assertDatabaseHas('terrains', ['code' => 'plain', 'is_developable' => $base]);
+        }
     }
 
     public function test_settings_editor_registers_and_deletes_a_village_with_its_neighbors(): void
@@ -919,6 +950,62 @@ class CreateCharacterTest extends TestCase
         $this->assertDatabaseCount('user_social_accounts', 1);
     }
 
+    public function test_menu_bag_full_tracks_each_fairy_and_clears_after_unloading(): void
+    {
+        $owner = User::create(['name' => '村人']);
+        $owner->forceFill(['village_id' => 8])->save();
+        $this->actingAs($owner);
+        DB::table('item_categories')->insert(['id' => 1, 'code' => 'material', 'name' => '素材']);
+        DB::table('items')->insert(['id' => 1, 'category_id' => 1, 'code' => 'herb', 'name' => '薬草', 'unit_weight' => 10]);
+        // 通常品90と運搬装備10で上限ちょうど。別の妖精の荷物とは合算しない。
+        foreach ([1, 2] as $slot) {
+            $id = DB::table('characters')->insertGetId(['user_id' => $owner->id, 'name' => '妖精'.$slot,
+                'specialty' => 2, 'slot' => $slot, 'village_id' => 9]);
+            DB::table('character_items')->insert(['character_id' => $id, 'item_id' => 1, 'quantity' => 9]);
+            if ($slot === 1) {
+                DB::table('equipment_instances')->insert(['user_id' => $owner->id, 'carrier_id' => $id]);
+            }
+        }
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('characters.0.bag_full', true)
+            ->assertJsonPath('characters.0.bag_weight', 100)->assertJsonPath('characters.0.bag_capacity', 100)
+            ->assertJsonPath('characters.1.bag_weight', 90)->assertJsonPath('characters.1.bag_capacity', 100)
+            ->assertJsonPath('characters.1.bag_full', false)->assertJsonMissingPath('characters.0.equipped_items');
+        DB::table('character_items')->update(['quantity' => 11]);
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('characters.1.bag_full', true);
+        DB::table('character_items')->delete();
+        DB::table('equipment_instances')->update(['carrier_id' => null]);
+        DB::table('characters')->where('slot', 1)->update(['level' => 10]);
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('characters.0.bag_full', false)
+            ->assertJsonPath('characters.0.bag_weight', 0)->assertJsonPath('characters.0.bag_capacity', 127)
+            ->assertJsonMissingPath('characters.0.equipped_items');
+    }
+
+    public function test_character_can_progress_past_level_30_to_50_without_losing_experience(): void
+    {
+        Event::fake([ExperienceUpdated::class]);
+        $this->actingAs(User::create(['name' => 'test']));
+        $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $this->postJson('/api/characters', ['name' => 'こはる', 'specialty' => 1])->assertOk();
+        $fairy = Character::firstOrFail();
+        $service = app(ExperienceService::class);
+
+        foreach ([
+            [24650, 30, 0],
+            [25450, 30, 50],
+            [26250, 31, 0],
+            [66149, 49, 99.96],
+            [66150, 50, 100],
+            [67000, 50, 100],
+        ] as [$exp, $level, $percent]) {
+            $service->award($fairy, $exp - $fairy->exp);
+            $this->assertSame($exp, $fairy->refresh()->exp);
+            $this->getJson('/api/initial-data')->assertOk()
+                ->assertJsonPath('characters.0.level', $level)
+                ->assertJsonPath('characters.0.exp_progress_percent', $percent)
+                ->assertJsonPath('characters.0.bag_capacity', 100 + 3 * ($level - 1));
+        }
+    }
+
     public function test_initial_data_reflects_committed_experience_for_each_curve(): void
     {
         Event::fake([ExperienceUpdated::class]);
@@ -943,7 +1030,7 @@ class CreateCharacterTest extends TestCase
         $this->getJson('/api/initial-data')->assertJsonPath('characters.0.level', 3)
             ->assertJsonPath('characters.0.exp_progress_percent', 0);
         $service->award($character, 1000000);
-        $this->getJson('/api/initial-data')->assertJsonPath('characters.0.level', 30)
+        $this->getJson('/api/initial-data')->assertJsonPath('characters.0.level', 50)
             ->assertJsonPath('characters.0.exp_progress_percent', 100);
 
         // 目標達成側の外側のトランザクションが取り消されたら、保存も通知も取り消す。
@@ -968,7 +1055,6 @@ class CreateCharacterTest extends TestCase
 
     public function test_travel_rechecks_routes_and_ownership_and_finishes_once_at_the_deadline(): void
     {
-        $this->createTravelEquipmentTables();
         $this->freezeSecond();
         $url = '/api/villages/882e60eaa3fffff/travel';
         $this->getJson($url)->assertUnauthorized();
@@ -1016,7 +1102,6 @@ class CreateCharacterTest extends TestCase
 
     public function test_only_settlements_accept_stationing_including_after_a_preview_or_departure(): void
     {
-        $this->createTravelEquipmentTables();
         $owner = User::create(['name' => '旅人']);
         $this->actingAs($owner);
         $from = '882e60eaa1fffff';
@@ -1048,7 +1133,6 @@ class CreateCharacterTest extends TestCase
 
     public function test_candidates_show_and_sort_by_the_steps_on_the_actual_travel_path(): void
     {
-        $this->createTravelEquipmentTables();
         DB::table('terrains')->insert(['code' => 'mud', 'name' => '泥地', 'movement_cost' => 8]);
         foreach ([10 => 'mud', 11 => 'plain', 12 => 'plain'] as $id => $terrain) {
             DB::table('villages')->insert(['id' => $id, 'terrain_code' => $terrain, 'hex_id' => 'test'.$id,
@@ -1096,7 +1180,6 @@ class CreateCharacterTest extends TestCase
 
     public function test_village_counts_and_rosters_switch_at_arrival_and_preserve_the_scheduled_time(): void
     {
-        $this->createTravelEquipmentTables();
         $this->freezeSecond();
         $home = '/api/villages/882e60eaa1fffff';
         $away = '/api/villages/882e60eaa3fffff';

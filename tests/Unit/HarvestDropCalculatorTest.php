@@ -38,7 +38,7 @@ class HarvestDropCalculatorTest extends TestCase
     {
         $calculator = new HarvestDropCalculator;
         foreach (CharacterSpecialty::cases() as $specialty) {
-            foreach ([1, 20, 30] as $level) {
+            foreach ([1, 20, 30, 40, 50] as $level) {
                 $base = $calculator->weights($specialty, $level);
                 foreach ([1, 2, 3] as $n) {
                     $boosted = $calculator->weights($specialty, $level, $n);
@@ -59,11 +59,13 @@ class HarvestDropCalculatorTest extends TestCase
         $rules = \App\Services\ExpeditionRules::class;
         $this->assertSame(105, $rules::seconds(120, 11, 10));
         $this->assertSame(100, $rules::seconds(120, 11, 10, 1));
+        $this->assertSame(97, $rules::seconds(120, 50, 0));
         $this->assertSame(93, $rules::partySeconds(120, collect([['level'=>30,'specialty'=>2,'speed'=>5], ['level'=>1,'specialty'=>1,'speed'=>10]])));
         $this->assertSame(324, $rules::experience(120, 1, [1,30], 200));
         $this->assertSame(300, $rules::experience(120, 30, [1,30], 200));
         $this->assertSame(145, $rules::experience(100, 15, [1,15,30], 100));
         $this->assertSame(2, $rules::draws(20, 0));
+        $this->assertSame(3, $rules::draws(40, 0));
         $this->assertContains($rules::draws(50, 9), [12,13]);
     }
 

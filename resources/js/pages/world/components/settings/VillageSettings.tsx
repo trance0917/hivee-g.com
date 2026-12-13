@@ -3,6 +3,7 @@ import {useEffect, useState} from 'react';
 import ThumbnailEditor from '@/components/ThumbnailEditor';
 import SocialDialog from '../social/SocialDialog';
 import VillageNamingDialog from '../panels/VillageNamingDialog';
+import { VILLAGE_FLAG_CHANGED } from '../../map/registeredHexLayer';
 
 type Details = {
     name: string | null;
@@ -42,6 +43,7 @@ export default function VillageSettings({hex, close}: {hex: string; close: () =>
                 result = await axios.delete(url + '/flag', {data: {version}});
             }
             setDetails(previous => previous && {...previous, ...result.data});
+            window.dispatchEvent(new Event(VILLAGE_FLAG_CHANGED));
         } catch (cause) {
             if (axios.isAxiosError(cause) && cause.response?.status === 409) setRevision(n => n + 1);
             throw cause;

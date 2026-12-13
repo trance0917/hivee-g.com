@@ -1,5 +1,5 @@
 import { isValidCell } from 'h3-js';
-import type { Trip, Member } from '../components/expeditions/types';
+import { expeditionActivity, type Trip, type Member } from '../components/expeditions/types';
 
 export const activityLabels = {
     waiting: '出発待ち', rendezvous: '収穫開始まで', outbound: '到着まで', harvesting: '収穫完了まで',
@@ -34,20 +34,14 @@ export function mapCharacters(fairies: Fairy[], expeditions: Trip[]): MapCharact
         if (entry && entry.trip.state !== 'done') {
             const {trip, member} = entry;
             const route = member.route ?? trip.route;
-            const phase = member.awaiting_host ? 'rendezvous'
-                : trip.state === 'waiting' && member.departed_at ? 'outbound' : trip.state;
+            const {phase, deadline} = expeditionActivity(trip, member);
             if (['rendezvous', 'returning', 'harvesting'].includes(phase) && isValidCell(trip.target)) {
                 model.hexId = trip.target;
             }
-            let deadline = trip.next_at;
             if (phase === 'outbound') {
-                deadline = member.arrives_at ?? trip.harvest_at;
                 model.trip = track(route?.out.path, member.departed_at ?? trip.departed_at, deadline);
             } else if (phase === 'returning') {
-                deadline = member.returns_at ?? trip.return_at;
                 model.trip = track(route?.back.path, trip.return_departure_at, deadline);
-            } else if (phase === 'rendezvous') {
-                deadline = trip.harvest_at;
             }
             const until = Date.parse(deadline ?? '');
             if (Number.isFinite(until) && phase !== 'done') model.activity = {phase, until};

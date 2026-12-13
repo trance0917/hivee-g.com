@@ -62,8 +62,8 @@ export default function NotificationInbox({newest,unread,read,readAll,open,close
         </button>}>
         {bulkError && <p role="alert">{bulkError}</p>}
         {rows.map(row=><button type="button" key={row.id} className="block w-full rounded border-b border-amber-200 px-2 py-3 text-left hover:bg-amber-50"
-            onClick={()=>open(row)}><span className={row.read_at?'text-stone-600':'font-semibold'}>{row.message}</span>
-            <time className="block text-xs text-stone-600" dateTime={row.notified_at}>{new Date(row.notified_at).toLocaleString('ja-JP')}</time></button>)}
+            onClick={()=>open(row)}><span className={row.read_at?'text-stone-600':'font-semibold'}>{row.message}</span>{' '}
+            <time className="inline-block whitespace-nowrap text-xs text-stone-500/80" dateTime={row.notified_at}>{new Date(row.notified_at).toLocaleString('ja-JP')}</time></button>)}
         {more && <button disabled={loading || markingAll} className="my-2 underline" onClick={()=>void load(rows.at(-1)?.id)}>もっと見る</button>}
         {!rows.length && !loading && !failure && <p>お知らせはまだありません。</p>}
         {loading && <p role="status">読み込み中…</p>}

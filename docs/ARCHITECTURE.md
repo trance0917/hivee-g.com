@@ -1,5 +1,7 @@
 # Hivee — 技術構成・ソースコード案内
 
+各APIの入力・成功応答・認証条件・エラーと通信例は [APIリファレンス](API.md) を参照。
+
 > 初回調査日: 2026-11-15。初回プレイと通信表示は2026-11-24の作業ツリーで更新。  
 > 調査対象: `project-dump_20261115_144614.zip`。今回のコード変更後の差分も併記。  
 > この文書は**コードから確認した事実**を中心とする。推奨・改善案は区別して記す。  
@@ -50,7 +52,9 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 2026-12-05の確認では、成長表のLv4（発芽・大）とLv5（双葉・小）はどちらも350 m。既存テストは段階をまたいでも寸法が毎回増えることを期待しており、この検査が1件失敗している。[サイズ比較テスト](../tests/spiritTreeSamples.test.mjs)
 
-`/settings` はゲームSPAから独立したBladeの設定トップ。村の登録・削除は `/settings/villages` で行い、従来案の `/settings/map-setting` はそこへ転送する。地図エディターは `setting.hivee-g.com` の `MapSample2.tsx` を移植し、専用のReactエントリーポイントから起動する。
+`/settings` はゲームSPAから独立したBladeの設定トップ。村の入村設定・登録・削除は `/settings/villages` で行い、従来案の `/settings/map-setting` はそこへ転送する。地図エディターは `setting.hivee-g.com` の `MapSample2.tsx` を移植し、専用のReactエントリーポイントから起動する。
+
+初期モードは「入村設定」。登録済みの村を選ぶと、地形の既定値 `terrain_is_developable`、村の保存値 `is_developable_override`、実効値 `is_developable` を表示する。前2項目は管理用の一覧だけに追加する。操作は1つだけ表示し、継承中は地形と逆の可否（1 または 0）、上書き中は「地形に戻す」（null）を `PATCH /settings/api/villages/{hex}/developability` の `is_developable` に送って即時保存する。サーバーは地形の既定値と一致する場合も村の値を NULL に戻す。地形の変更・登録・削除は「登録・削除」に切り替えて複数マスを選ぶ。
 
 `routes/settings.php` にこの配下の画面とAPIを追加する。管理画面を使う環境の `.env` に `SETTINGS_BASIC_USERNAME` と `SETTINGS_BASIC_PASSWORD` を設定し、HTTPSで開く。設定をキャッシュしている環境ではキャッシュを作り直す。村の読み込みと登録・削除は `/settings/api/villages` を使い、書き込みはBasic認証とCSRFトークンを検証する。
 
@@ -101,7 +105,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 - ログインはSNSの識別子から本人を判定する。初めてのSNS連携は確認済みメールを正規化し、同じメールの現役アカウントに紐付ける。SNSから確認の証明を取得できない場合は10分有効のメールコードを使用する。メールのないSNSは識別子で登録する。
 - 現役の空でないメールには `users.active_email` の一意制約を使う。将来のメール登録はメール確認後、トランザクション内で `AccountIdentity::resolveVerifiedEmail` を共用し、パスワード設定時に `email_login_enabled_at` を記録する。メール・パスワードでの登録とログインは今後の機能。
 - `/account/withdraw` の確認画面からPOSTすると、SNS連携と認証資格を解除し、ユーザーを論理削除する。同じSNSやメールで再登録すると新しいユーザーIDが発行され、購入・妖精・個人チャットは以前のIDに残る。退会時点の公開ID（`text_id`）は旧アカウントに予約される。
-- ワールドの設定からプロフィール画像を変更・削除できる。本人が選んだ範囲を256×256のPNGで保存し、画面では丸く表示する。プロフィール画像の削除後は既定アイコンに戻る。
+- プロフィール画像と村旗は「画像を変更」から画像の選択・削除ができる。未設定なら直接ファイル選択を開き、削除時は確認を挟む。プロフィール画像は本人が選んだ範囲を256×256のPNGで保存し、画面では丸く表示する。削除後は既定アイコンに戻る。
 - 設定で変更したユーザー名は14日、公開IDは30日後に再変更できる。初回登録・導入前のアカウントは最初の編集が可能。変更時刻を項目ごとに記録し、保存時にユーザー行をロックして判定する。公開IDは大文字と小文字を区別しない。
 
 ### 初回入村と妖精作成
@@ -170,7 +174,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 |---|---|
 | `resources/js/pages/world/Index.tsx` | ワールド画面のレイアウト・パネル構成 |
 | `resources/js/pages/world/components/WorldMap.tsx` | 地図コンテナ |
-| `resources/js/pages/world/components/MapActionMenu.tsx` | 登録済みのマスまたは駐屯中の妖精を選ぶと、0度に駐屯、45度に採集のボタンを表示する。妖精には90度に収穫バッグのボタンも表示する。地図移動、外側のタップ、Escで閉じる。初回入村中は村選択を優先する。 |
+| `resources/js/pages/world/components/MapActionMenu.tsx` | 登録済みのマスまたは駐屯中の妖精を選ぶと、0度に駐屯、45度に採集を表示する。妖精は足元に名前、90度に収穫バッグ、所属村以外なら135度に帰還ボタンも表示する。地図移動、外側のタップ、Escで閉じる。初回入村中は村選択を優先する。 |
 | `resources/js/pages/world/components/guides/` | ワールドの画面ガイド。地図右上の説明本文は `WorldMapGuide.tsx`。新しいガイドは画面別のTSXで `<GuideModal title="…">` に本文を渡す。段落の間に `figure`・`img`（代替テキスト付き）・`figcaption` を置ける。アイコン、開閉、スクロールは共通。 |
 | `resources/js/pages/world/hooks/useWorldMap.ts` | MapLibreの生成、イベント、H3セルクリック、破棄 |
 | `resources/js/pages/world/context/WorldMapContext.tsx` | ズーム、視点リセット等のマップ操作API |
@@ -184,7 +188,9 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 ### 観測済みの挙動
 
+- トップパネルの「所属村」は「村民手帳」の左に表示する。地図の視点は保ったまま所属村を選択し、下部パネルを閉じていた場合も開いて村の詳細を表示する。
 - 村の詳細は最初に件数・収穫品を取得する。村人か妖精を開いた時だけ `GET /api/villages/{hex}/residents` または `GET /api/villages/{hex}/fairies` を呼ぶ。応答は `data` と `next_cursor`。「もっと見る」は `next_cursor` を次のリクエストの `cursor` に渡す。1回50件で、末尾では `next_cursor` がNULLになる。[一覧API](../app/Http/Controllers/Api/VillageRosterController.php)・[一覧の画面部品](../resources/js/pages/world/components/panels/VillageRoster.tsx)
+- 入村・駐屯できないマス（`can_join: false`）では「村人」「駐屯中の妖精」の件数・一覧と妖精の名前プレビューをまとめて非表示にする。収穫品は引き続き表示する。入村できる村は0人・0体でも両方の欄を表示する。
 - 村人は入村日順に名前・サムネイル・入村日を表示する。妖精は駐屯開始順に系統アイコン・名前・Lv・所有者の所属村を表示する。所属村から駐屯地までの距離は、移動候補と同じ通行可能な最小コスト経路の歩数。同じ村か経路不明なら村名だけを表示する。どちらの一覧も同じ日時はID順、日時不明は末尾とする。
 - 妖精は初回作成、購入後の選択確定、移動の到着時に `characters.stationed_at` を記録する。出発と同時に駐屯を解除し、移動中と購入後の未選択枠はどちらの村にも数えない。村詳細・妖精一覧の取得でもその村への期限済み移動を確定し、予定到着時刻を記録する。移行前の駐屯日時は推定しない。
 - 村詳細の回帰テストは、移動中の両村の件数、遅れて到着処理した場合の駐屯日時、迂回経路の歩数、同日時・日時不明を含む52件のページ境界を検証する。[機能テスト](../tests/Feature/CreateCharacterTest.php)・[駐屯開始日時のマイグレーション](../database/migrations/2026_12_05_040000_add_stationed_at_to_characters.php)
@@ -213,10 +219,13 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 所属村がなければ梅田（緯度 `34.699549`、経度 `135.486715`）を中心に開く。所属村は画面中央から100 CSS px上（初期ズームで約1マス）に表示する。入村直後・視点リセットも同じ配置。下部パネルの開閉・拡大・縮小では地図の視点を維持する。
 - 初回は未選択。所属村は明るい緑、妖精の滞在セルは明るい青で、縁に近い範囲にグラデーションを重ねる。同じセルが両方に該当する場合は緑の縁から内側の青へつなげて表示する。クリック座標からH3セルIDを求め、初回入村中は確認用の候補、通常時は独立した選択レイヤーで扱う。
 - 所有妖精の `characters[].stay_village` に滞在村のH3 IDと座標を含める。狩猟・採集に対応するGLBはセルの南東側から配置し、精霊樹を置く中央を空ける。同じセルの追加個体は東側で北へずらして描画する。下部パネルの各ボタンは妖精の滞在村またはユーザーの所属村へ地図の視点を移動する。
-- 自分の所属村では精霊樹の手前に普段着の村人モデル `map-villager-girl.glb` を1人表示する。移籍時にはユーザーの所属村に追従する。妖精の駐屯数・操作対象には含めない。
+- 自分の所属村では精霊樹の手前に普段着の村人モデル `map-villager-girl.glb` を1人、基準サイズの1.2倍で表示する。移籍時にはユーザーの所属村に追従する。妖精の駐屯数・操作対象には含めない。
+- 村旗があるマスは範囲取得APIの `flag_url` を使い、[村旗の描画処理](../resources/js/pages/world/map/villageFlags.ts)で中心から下端までの45%の位置に表示する。マスの表示サイズから求めた基準幅に、初期ズーム13では1.3倍（最大42px）、ズーム12以下では1.5倍の補正をかける。最小サイズは18px。ズーム11以上で左下のクリスタルが近い場合は右へ寄せる。村旗の保存・削除に成功したら表示範囲を再取得する。
+- ズーム11から10に引くと、[登録済みマスの白い境界線](../resources/js/pages/world/map/registeredHexLayer.ts)が徐々に薄くなり、10で消える。村旗は10まで表示し、10未満で隠す。地形色、所属村・駐屯地の縁取りは維持する。
 - インベントリ・お知らせなど閉じられるモーダルは背景をタップしても閉じられる。Escと同じキャンセル処理を通し、送信中や初回命名など各画面の制限を適用する。
 - 長いモーダルでは見出しと閉じるボタンを上部に残し、装飾枠の内側で本文をスクロールする。共通枠を使う画面では [PanelFrame](../resources/js/pages/world/components/panels/PanelFrame.tsx) の `scrollBody` を指定する。
 - 取得した村一覧のうち、実効 `is_developable` が真のセルの中央に精霊樹を配置する。地図のズーム11以上で表示し、GLBは段階ごとに1回読み込む。所属村のレベルは経験値通知で更新された初期データを反映する。
+- `/world` のマスは第1段階（種）が0m、第2段階（発芽）が50m。以降は精霊樹の成長表に従って1段階ごとに25m上がり、第3段階は75m、第4段階は100m、第10段階は250m。精霊樹のないマスは0mのまま。同じ段階内のサイズ変更や代用GLBには左右されない。精霊樹・妖精・村旗もこの高さに合わせる。表示専用で距離や移動時間には影響しない。
 - 第一段階（村Lv1〜2）の種が見えているとき、その村をクリックまたはタップすると金色の筋が一度光って元に戻る。地図の描画側で村ごとに再生し、成長度や経験値には影響しない。
 - ワールドでは最後にクリックしたセル1件をGeoJSONソース `hex-grid`、レイヤー `hex-fill` で強調し、村情報も同じセルを参照する。別のセルをクリックすると選択が入れ替わり、同じセルを押し直すと選択を維持する。
 - ワールドは初回と `moveend` で `GET /api/world/villages` を呼ぶ。必須の `south`・`north`・`west`・`east` で村の中心座標を絞り込み、取得した一覧をソース `registered-hex` の塗り・輪郭と精霊樹で共用する。セル境界用の余白に加え、表示範囲の各辺に約20%の余白を先読みする。読み込み済みの範囲内なら再取得せず、移動で不要になったリクエストは中断する。既存の `GET /api/get-registed-villages` と管理用 `GET /settings/api/villages` は従来の一覧を返す。
@@ -260,6 +269,18 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 村の登録・削除は管理画面の `POST /settings/api/villages` を使う。
 
 H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可否 `is_developable` は `Village` のアクセサで村の設定を優先し、NULLのときだけ地形を参照する。候補取得APIは実効 `is_developable` が真のときだけ `can_join: true` を返す。入村APIも保存前に再判定し、入村不可なら422を返す。
+
+### 所属・駐屯の確定時に確認する条件
+
+画面の表示状態にかかわらず、各POSTはトランザクション内で対象の村と地形をロックして読み直す。[Village](../app/Models/Village.php) の `allowsInitialMembership()` は `hasSpiritTree()` と同じ判定で、実効値が真のときだけ許可する。
+
+| 処理 | 確定時の確認 |
+| --- | --- |
+| [初回入村](../app/Http/Controllers/Api/VillageMembershipController.php) | ユーザー行をロックする。所属済みの同じ村への再送は変更なしで成功し、別の村への初回入村は409。未所属なら入村可否を確認する。 |
+| [移籍](../app/Http/Controllers/Api/VillageTransferController.php) | 本人の現在の所属・移籍トークン・待機条件を照合し、移籍先の精霊樹の有無を再確認する。 |
+| [駐屯地変更](../app/Http/Controllers/Api/CharacterTravelController.php) | 本人の所有妖精に限定してロックし、出発元・移動状態・目的地・経路・所要時間を確認する。帰還では現在の所属村も照合する。[到着時](../app/Services/CharacterArrivals.php)にも目的地を再確認する。 |
+
+管理画面で入村不可に変更しても、既存の所属村や駐屯地は変わらない。[初回妖精の作成・購入枠の確定](../app/Http/Controllers/Api/CreateCharacterController.php)と[追加枠の確保](../app/Services/ShopFairies.php)では駐屯可否を再判定していない。初回作成・枠確保時は所有者の所属村、購入枠の確定時は確保済みの村を使う。[対応方針は未決定](DECISIONS.md#village-disable)。
 
 ## 4. チャット機能の構造
 
@@ -390,7 +411,9 @@ vite.config.js                          # Vite / alias @ / TLS等
 
 ワールド上部の「インベントリ」は `GET /api/inventory` でログインユーザーの倉庫と装着中の現物を取得する。`POST /api/inventory/uses` は品目IDと操作UUIDを受け、1個の消費と付与を同じ取引で確定し最新の一覧を返す。[倉庫からのアイテム使用](INVENTORY.md#倉庫からのアイテム使用)
 
-トップパネルの「妖精」は選択時に `GET /api/characters/{character}/details` で本人所有の妖精1体を取得する。`CharacterBag` がスタック品と運搬中の装備個体を集計し、収穫遠征の受付と同じ重量・上限を返す。移動・遠征の状態が変わると開いている詳細も再取得する。[妖精の詳細とバッグ](INVENTORY.md#妖精の詳細とバッグ)
+トップパネルの倉庫超過マークには `GET /api/inventory?usage_only=1` で本人の使用数と上限だけを取得する。インベントリ表示中は明細取得・使用・廃棄の応答をゲージとマークで共有する。[倉庫の表示条件](INVENTORY.md#ユーザーのインベントリ)
+
+トップパネルの「妖精」は、1体なら詳細、複数なら一覧を開く。初期データの `characters[]` に `CharacterBag` が重量 `bag_weight`、装備補正込みの上限 `bag_capacity`、満杯判定 `bag_full` を一括で付ける。重量にはスタック品と運搬中の装備個体を含める。バッグの中身は詳細を開いた妖精だけ `GET /api/characters/{character}/details` で取得する。移動・遠征の状態が変わると開いている詳細も再取得する。[妖精の詳細とバッグ](INVENTORY.md#妖精の詳細とバッグ)
 
 装備・製作・手動荷下ろしの旧画面は撤去済み。妖精手帳に装備変更を追加するときは、既存の `GET /api/characters/{character}/weapons` で倉庫の武器、現在の装備、レシピ、帰還状態を取得できる。同じURLへのPUTには変更前と次の品目ID・装備個体IDを送る。`POST /api/characters/{character}/unload` は所属村での一括回収、`POST /api/workshop/crafts` は倉庫材料によるユーザー単位の製作を担当する。[武器と効果](INVENTORY.md#武器)
 

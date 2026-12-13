@@ -10,10 +10,15 @@ use Illuminate\Support\Facades\DB;
 
 final class UserInventory
 {
-    public function contents(int $owner): array
+    public function contents(int $owner, bool $usageOnly = false): array
     {
         // 同じ読み取りトランザクション内に一覧とゲージを揃える。
-        return DB::transaction(function () use ($owner) {
+        return DB::transaction(function () use ($owner, $usageOnly) {
+            // トップパネルの警告だけなら品目や装備の明細は読み込まない。
+            $usage = ['used' => WarehouseStock::used($owner), 'capacity' => WarehouseStock::capacity($owner)];
+            if ($usageOnly) {
+                return $usage;
+            }
             $stacks = DB::table('user_items as s')->join('items as i', 'i.id', '=', 's.item_id')
                 ->join('item_categories as c', 'c.id', '=', 'i.category_id')
                 ->where('s.user_id', $owner)->where('s.quantity', '>', 0)
@@ -54,7 +59,7 @@ final class UserInventory
                 $copy->weapon = $weapon ? WeaponEffects::describe($weapon) : null;
                 $rows->push($copy);
             }
-            return ['items' => $rows->values(), 'used' => WarehouseStock::used($owner), 'capacity' => WarehouseStock::capacity($owner)];
+            return ['items' => $rows->values()] + $usage;
         });
     }
 

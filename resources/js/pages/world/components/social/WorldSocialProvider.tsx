@@ -7,8 +7,8 @@ import ResidentBook from './ResidentBook';
 import NotificationInbox from './NotificationInbox';
 
 type Screen = {kind:'profile'; id:number} | {kind:'inbox'} | null;
-export default function WorldSocialProvider({userId, onResult, children}: {
-    userId?:number; onResult:(id:number)=>void; children:ReactNode;
+export default function WorldSocialProvider({userId, onResult, onEditProfile, children}: {
+    userId?:number; onResult:(id:number)=>void; onEditProfile:()=>void; children:ReactNode;
 }) {
     const [screen, setScreen] = useState<Screen>(null);
     const [unread, setUnread] = useState(0);
@@ -90,7 +90,7 @@ export default function WorldSocialProvider({userId, onResult, children}: {
     }
     return <SocialContext.Provider value={{unread,openProfile,openInbox,openNotice}}>
         {children}
-        {screen?.kind==='profile' && userId && <ResidentBook key={screen.id} id={screen.id} viewer={userId} onUser={openProfile} close={()=>setScreen(null)}/>}
+        {screen?.kind==='profile' && userId && <ResidentBook key={screen.id} id={screen.id} viewer={userId} onUser={openProfile} onEditProfile={onEditProfile} close={()=>setScreen(null)}/>}
         {screen?.kind==='inbox' && userId && <NotificationInbox newest={newest} unread={unread} error={error} read={read} readAll={readAll} open={openNotice} close={()=>setScreen(null)}/>}
     </SocialContext.Provider>;
 }

@@ -17,23 +17,23 @@
       "assets/maplibre-gl-worker-MfjJLauD.js"
     ]
   },
-  "_spiritTreeGrowth-CvyYGlvB.js": {
-    "file": "assets/spiritTreeGrowth-CvyYGlvB.js",
-    "name": "spiritTreeGrowth",
+  "_travelDuration-BZCFMvUD.js": {
+    "file": "assets/travelDuration-BZCFMvUD.js",
+    "name": "travelDuration",
     "imports": [
       "_config-CEfwjFor.js"
     ]
   },
-  "_worldModelLayer-CSfHs5H6.js": {
-    "file": "assets/worldModelLayer-CSfHs5H6.js",
+  "_worldModelLayer-zcqcZsFB.js": {
+    "file": "assets/worldModelLayer-zcqcZsFB.js",
     "name": "worldModelLayer",
     "imports": [
       "_config-CEfwjFor.js",
-      "_spiritTreeGrowth-CvyYGlvB.js"
+      "_travelDuration-BZCFMvUD.js"
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-CvtoY62a.css",
+    "file": "assets/app-Bq7D5kFi.css",
     "name": "app",
     "names": [
       "app.css"
@@ -42,35 +42,35 @@
     "isEntry": true
   },
   "resources/js/main.tsx": {
-    "file": "assets/main-D3BpvNL1.js",
+    "file": "assets/main-9wceHTYB.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,
     "imports": [
       "_config-CEfwjFor.js",
       "_maplibre-gl-worker-CObr-myw.js",
-      "_spiritTreeGrowth-CvyYGlvB.js"
+      "_travelDuration-BZCFMvUD.js"
     ],
     "dynamicImports": [
-      "_worldModelLayer-CSfHs5H6.js"
+      "_worldModelLayer-zcqcZsFB.js"
     ],
     "css": [
-      "assets/main-DEQOfoGn.css"
+      "assets/main-DGYgwVKq.css"
     ]
   },
   "resources/js/settings/spirit-tree-sizes.ts": {
-    "file": "assets/spirit-tree-sizes-BypA9xFi.js",
+    "file": "assets/spirit-tree-sizes-DbErKygu.js",
     "name": "spirit-tree-sizes",
     "src": "resources/js/settings/spirit-tree-sizes.ts",
     "isEntry": true,
     "imports": [
       "_config-CEfwjFor.js",
-      "_spiritTreeGrowth-CvyYGlvB.js",
-      "_worldModelLayer-CSfHs5H6.js"
+      "_travelDuration-BZCFMvUD.js",
+      "_worldModelLayer-zcqcZsFB.js"
     ]
   },
   "resources/js/settings/villages.tsx": {
-    "file": "assets/villages-B1wmPxVB.js",
+    "file": "assets/villages-mSkPKzSf.js",
     "name": "villages",
     "src": "resources/js/settings/villages.tsx",
     "isEntry": true,

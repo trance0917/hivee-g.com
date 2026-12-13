@@ -2,18 +2,16 @@ import DismissibleDialog from '@/components/DismissibleDialog';
 import { useUser } from '@/stores/useInitialDataStore';
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { phase, type Trip } from '../expeditions/types';
+import { activeTripFor, type Trip } from '../expeditions/types';
 import { SpecialtyEmblem } from '../panels/CharacterName';
+import { ExperienceBar } from '../panels/ExperienceGauge';
 import PanelFrame from '../panels/PanelFrame';
 import { rarities } from '../itemRarity';
 import ItemArtwork from '../ItemArtwork';
 import { ItemTile } from './InventoryItems';
+import FairyList, { statusFor, type Fairy } from './FairyList';
 import './Inventory.css';
 
-type Fairy = {
-    id: number; name: string; specialty: 1 | 2; level: number; exp: number;
-    village_id: number | null; destination_village_id: number | null;
-};
 type BagItem = {
     item_id: number; instance_id: number | null; code: string; name: string; category: string;
     rarity: keyof typeof rarities; quantity: number; unit_weight: number;
@@ -31,6 +29,12 @@ function useFairyDetails(fairy: Fairy, trip?: Trip) {
     const [failed, setFailed] = useState(false);
     const [revision, setRevision] = useState(0);
     useEffect(() => {
+        // 詳細と収穫バッグを同時に開いていても、荷物と大鷲の残数を両方に反映する。
+        const refresh = () => setRevision(n => n + 1);
+        window.addEventListener('hivee:eagle-collected', refresh);
+        return () => window.removeEventListener('hivee:eagle-collected', refresh);
+    }, []);
+    useEffect(() => {
         const request = new AbortController();
         setFailed(false);
         axios.get<Details>('/api/characters/' + fairy.id + '/details', { signal: request.signal, loadingScope: false })
@@ -44,23 +48,20 @@ function useFairyDetails(fairy: Fairy, trip?: Trip) {
     return {details, feedback, reload: () => setRevision(n => n + 1)};
 }
 
-type ReturnAction = (fairyId: number) => void;
+type BagProps = { fairy: Fairy; trip?: Trip; onShop: () => void; onReturnHome: (fairyId: number) => void };
+const actionClass = 'rounded border border-amber-800/40 px-2 py-1 text-xs hover:bg-amber-100';
 
-function ReturnHomeButton({fairy, details, trip, onReturnHome}: {fairy: Fairy; details: Details; trip?: Trip; onReturnHome: ReturnAction}) {
+function BagActions({fairy, details, trip, onReturnHome, onShop, reload, className}: BagProps & {
+    details: Details; reload: () => void; className: string;
+}) {
     const home = useUser()?.village_id;
-    if (!home || !fairy.village_id || fairy.village_id === home || fairy.destination_village_id ||
-        details.moving_to || details.expedition_id || trip) return null;
-    return <button type="button" className="rounded border border-amber-800/40 px-2 py-1 text-xs hover:bg-amber-100"
-        onClick={() => onReturnHome(fairy.id)}>所属村へ帰還</button>;
-}
-
-export function HarvestBagPanel({ fairy, trip, expanded, onClose, onShop, onReturnHome }: { fairy: Fairy; trip?: Trip; expanded: boolean; onClose: () => void; onShop: () => void; onReturnHome: ReturnAction }) {
-    const {details, feedback, reload} = useFairyDetails(fairy, trip);
     const [confirm, setConfirm] = useState(false);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const reference = useRef('');
-    const bag = details?.bag;
+    if (!fairy.village_id || fairy.destination_village_id || fairy.arrives_at || details.moving_to || details.expedition_id || trip) return null;
+    const hasItems = details.bag.items.length > 0;
+    const canReturn = !!home && fairy.village_id !== home;
     async function collect() {
         if (busy) return;
         setBusy(true);
@@ -75,10 +76,32 @@ export function HarvestBagPanel({ fairy, trip, expanded, onClose, onShop, onRetu
             window.dispatchEvent(new Event('hivee:eagle-collected'));
         } catch (e) {
             setMessage(axios.isAxiosError(e) && e.response?.data?.message || '回収できませんでした。');
+            reload();
         } finally {
-            setBusy(false); setConfirm(false); reload();
+            setBusy(false); setConfirm(false);
         }
     }
+    return <div className={'flex flex-wrap items-center justify-end gap-2 text-right text-xs empty:hidden ' + className}>
+        {confirm && hasItems ? <>
+            <p className="w-full">{details.has_eagle ? '1羽派遣し、収穫物をすべて回収しますか？' : 'ショップで籠持ちの大鷲を購入すると、駐屯中の妖精の収穫物をすぐに倉庫へ届けられます。'}</p>
+            <button type="button" disabled={busy} className={actionClass} onClick={details.has_eagle ? collect : onShop}>
+                {details.has_eagle ? (busy ? '回収中…' : '回収する') : 'ショップへ行く'}
+            </button>
+            <button type="button" disabled={busy} className="underline" onClick={() => setConfirm(false)}>キャンセル</button>
+        </> : <>
+            {canReturn && <button type="button" className={actionClass} onClick={() => onReturnHome(fairy.id)}>所属村へ帰還</button>}
+            {hasItems && <button type="button" className={details.has_eagle ? actionClass : 'text-[12px] underline'}
+                onClick={() => { setMessage(''); setConfirm(true); }}>
+                {details.has_eagle ? '大鷲で回収する' : 'すぐに回収するには？'}
+            </button>}
+        </>}
+        {message && <p role="status" className="w-full">{message}</p>}
+    </div>;
+}
+
+export function HarvestBagPanel({ fairy, trip, expanded, onClose, onShop, onReturnHome }: BagProps & { expanded: boolean; onClose: () => void }) {
+    const {details, feedback, reload} = useFairyDetails(fairy, trip);
+    const bag = details?.bag;
     return <PanelFrame title={fairy.name + 'の収穫バッグ'} onClose={onClose}
         headerAction={bag && <span className={'mr-7 shrink-0 text-[12px] tabular-nums ' + (bag.full ? 'text-amber-800' : 'text-stone-600')}>
             重量 {number.format(bag.weight)} / {number.format(bag.capacity)}
@@ -88,15 +111,8 @@ export function HarvestBagPanel({ fairy, trip, expanded, onClose, onShop, onRetu
                 {bag.items.map(item => <ItemTile key={bagItemKey(item)} item={item} />)}
             </ul> : <p className="py-4 text-center text-[13px] text-stone-600">バッグは空です。</p>)}
         </div>
-        {details && !feedback && <div className="flex flex-wrap items-center justify-end gap-2 px-2 pb-2 text-right text-xs empty:hidden">
-            {!confirm && <ReturnHomeButton fairy={fairy} details={details} trip={trip} onReturnHome={onReturnHome}/>}
-            {!!bag?.items.length && !!fairy.village_id && !fairy.destination_village_id && !details.expedition_id && !trip && (confirm ? <>
-                <p className="w-full">{details.has_eagle ? '1羽派遣し、収穫物をすべて回収しますか？' : 'ショップで籠持ちの大鷲を購入すると、駐屯中の妖精の収穫物をすぐに倉庫へ届けられます。'}</p>
-                <button disabled={busy} className="rounded border border-amber-800/40 px-2 py-1" onClick={details?.has_eagle ? collect : onShop}>{details?.has_eagle ? (busy ? '回収中…' : '回収する') : 'ショップへ行く'}</button>
-                <button disabled={busy} className="ml-3 underline" onClick={()=>setConfirm(false)}>キャンセル</button>
-            </> : <button className={details.has_eagle ? 'rounded border border-amber-800/40 px-2 py-1' : 'text-[12px] underline'} onClick={()=>setConfirm(true)}>{details.has_eagle ? '大鷲で回収する' : 'すぐに回収するには？'}</button>)}
-        </div>}
-        {message && <p role="status" className="px-2 pb-2 text-xs">{message}</p>}
+        {details && !feedback && <BagActions fairy={fairy} trip={trip} details={details} reload={reload}
+            onReturnHome={onReturnHome} onShop={onShop} className="px-2 pb-2" />}
     </PanelFrame>;
 }
 
@@ -104,16 +120,30 @@ function bagItemKey(item: BagItem) {
     return item.instance_id === null ? 'item-' + item.item_id : 'gear-' + item.instance_id;
 }
 
-function FairyDetails({ fairy, trip, onReturnHome }: { fairy: Fairy; trip?: Trip; onReturnHome: ReturnAction }) {
-    const {details, feedback} = useFairyDetails(fairy, trip);
+function FairyDetails({ fairy, trip, onReturnHome, onShop }: BagProps) {
+    const {details, feedback, reload} = useFairyDetails(fairy, trip);
     if (feedback || !details) return feedback;
     const {bag} = details;
-    const status = trip ? phase[trip.state] : details.moving_to ? details.moving_to + 'へ移動中' : details.expedition_id ? '遠征中' : '駐屯中';
+    // 駐屯地名と現在の行動を分けて、移動中も両方を確認できるようにする。
+    const activity = trip && statusFor(fairy, trip);
+    const status = activity?.label ?? (details.moving_to ? details.moving_to + 'へ移動中' : details.expedition_id ? '遠征中' : '駐屯中');
+    const statusColor = activity?.returning ? 'bg-red-50 text-red-800'
+        : trip || details.moving_to || details.expedition_id ? 'bg-sky-50 text-sky-800' : 'bg-[#e8f0df] text-[#416039]';
     return <>
-        <div className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-amber-900/15 pb-3 text-sm">
-            <strong>Lv {details.level}</strong><span>経験値 {details.exp_progress_percent.toFixed(2)}%</span>
-            <span>駐屯地　{details.garrison ?? '未設定'}</span><span className="text-[#5d7158]">{status}</span>
-        </div>
+        <ExperienceBar kind="character" name={fairy.name} level={details.level} percent={details.exp_progress_percent} />
+        <dl className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-900/15 pb-2">
+            <div className="flex min-w-0 items-baseline gap-2">
+                <dt className="shrink-0 text-xs text-stone-600">駐屯地</dt>
+                <dd className="break-all text-sm font-semibold">{details.garrison ?? '未設定'}</dd>
+            </div>
+            <div className="ml-auto min-w-0">
+                <dt className="sr-only">状態</dt>
+                <dd className={'flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ' + statusColor}>
+                    <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
+                    <span className="break-all">{status}</span>
+                </dd>
+            </div>
+        </dl>
         <section aria-label="妖精のバッグ">
             <div className="flex flex-wrap items-baseline justify-between gap-1">
                 <h3 className="font-semibold">バッグ</h3>
@@ -123,7 +153,8 @@ function FairyDetails({ fairy, trip, onReturnHome }: { fairy: Fairy; trip?: Trip
                 max={Math.max(1, bag.capacity)} value={Math.min(bag.weight, bag.capacity)} />
             {bag.full && <p className="mb-2 text-xs text-amber-900">{bag.weight > bag.capacity ? '重量超過' : '重量上限に到達'}・荷下ろしすると再び収穫に出発できます。</p>}
             <BagItems items={bag.items} />
-            <div className="mt-2 text-right"><ReturnHomeButton fairy={fairy} details={details} trip={trip} onReturnHome={onReturnHome}/></div>
+            <BagActions fairy={fairy} trip={trip} details={details} reload={reload}
+                onReturnHome={onReturnHome} onShop={onShop} className="mt-2" />
         </section>
     </>;
 }
@@ -146,12 +177,16 @@ function BagItems({ items }: { items: BagItem[] }) {
     </ul>;
 }
 
-export default function FairyDetailsModal({ fairies, trips, onClose, onReturnHome }: { fairies: Fairy[]; trips: Trip[]; onClose: () => void; onReturnHome: ReturnAction }) {
+export default function FairyDetailsModal({ fairies, trips, clockOffset, onClose, onReturnHome, onShop }: {
+    fairies: Fairy[]; trips: Trip[]; clockOffset: number; onClose: () => void;
+    onReturnHome: BagProps['onReturnHome']; onShop: () => void;
+}) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const [selectedId, select] = useState(fairies[0]?.id);
-    const index = Math.max(0, fairies.findIndex(fairy => fairy.id === selectedId));
-    const fairy = fairies[index];
+    const [selectedId, select] = useState<number | null>(null);
     const multiple = fairies.length > 1;
+    const index = multiple ? fairies.findIndex(fairy => fairy.id === selectedId) : 0;
+    const fairy = fairies[index];
+    const title = fairy ? '妖精の詳細' : '妖精一覧';
     useEffect(() => {
         const element = dialog.current;
         element?.showModal();
@@ -160,14 +195,14 @@ export default function FairyDetailsModal({ fairies, trips, onClose, onReturnHom
     function step(direction: number) {
         select(fairies[(index + direction + fairies.length) % fairies.length].id);
     }
-    const trip = trips.find(t => t.state !== 'done' && t.members.some(m => m.mine && !m.settled_at && m.id === fairy?.id));
-    return <DismissibleDialog ref={dialog} aria-label="妖精の詳細" onCancel={e => { e.preventDefault(); onClose(); }}
-        className="pointer-events-auto fixed inset-0 m-auto max-h-[95dvh] w-[min(96vw,35rem)] border-0 bg-transparent p-3 backdrop:bg-white/40 backdrop:backdrop-blur-sm">
-        <PanelFrame scrollBody title="妖精の詳細" onClose={onClose}>
-            {fairy && <div className="px-2 pb-3 sm:px-4">
+    return <DismissibleDialog ref={dialog} aria-label={title} onCancel={e => { e.preventDefault(); onClose(); }}
+        className={`pointer-events-auto fixed inset-0 m-auto max-h-[95dvh] border-0 bg-transparent p-3 backdrop:bg-white/40 backdrop:backdrop-blur-sm ${fairy ? 'w-[min(96vw,35rem)]' : 'w-[min(96vw,46rem)]'}`}>
+        <PanelFrame scrollBody title={title} onClose={onClose}
+            headerAction={multiple && fairy && <button type="button" className="mr-8 text-xs underline" onClick={() => select(null)}>‹ 一覧に戻る</button>}>
+            {!fairy ? <FairyList fairies={fairies} trips={trips} clockOffset={clockOffset} onSelect={select}/> : <div className="px-2 pb-3 sm:px-4">
                 <div className="mb-3 flex items-center gap-2">
                     {multiple && <button type="button" className={arrowClass} aria-label="前の妖精" onClick={() => step(-1)}>‹</button>}
-                    <SpecialtyEmblem specialty={fairy.specialty} />
+                    <SpecialtyEmblem specialty={fairy.specialty} level={fairy.level} />
                     {multiple ? <>
                         <select aria-label="表示する妖精" value={fairy.id} onChange={e => select(Number(e.target.value))}
                             className="min-w-0 flex-1 truncate rounded border border-amber-900/25 bg-[#fffaf0] p-1.5 font-semibold">
@@ -177,7 +212,7 @@ export default function FairyDetailsModal({ fairies, trips, onClose, onReturnHom
                         <button type="button" className={arrowClass} aria-label="次の妖精" onClick={() => step(1)}>›</button>
                     </> : <h3 className="break-all text-lg font-semibold">{fairy.name}</h3>}
                 </div>
-                <FairyDetails key={fairy.id} fairy={fairy} trip={trip} onReturnHome={onReturnHome} />
+                <FairyDetails key={fairy.id} fairy={fairy} trip={activeTripFor(trips, fairy.id)} onReturnHome={onReturnHome} onShop={onShop} />
             </div>}
         </PanelFrame>
     </DismissibleDialog>;

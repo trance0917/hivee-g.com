@@ -45,7 +45,7 @@ class VillageMembershipController extends Controller
             $details['stationed_preview'] = $village->stationedCharacters()
                 ->orderByRaw('CASE WHEN user_id = ? THEN 0 ELSE 1 END', [$request->user()->id])
                 ->orderByRaw('CASE WHEN stationed_at IS NULL THEN 1 ELSE 0 END')
-                ->orderBy('stationed_at')->orderBy('id')->limit(10)->get(['id', 'name', 'specialty']);
+                ->orderBy('stationed_at')->orderBy('id')->limit(10)->get(['id', 'name', 'specialty', 'level']);
         }
 
         if ($request->boolean('with_hunting_mastery')) {

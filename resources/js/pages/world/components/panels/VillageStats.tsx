@@ -3,8 +3,8 @@ import VillageRoster, { type RosterKind } from './VillageRoster';
 import FairyGlyph from '../FairyGlyph';
 import CharacterName from './CharacterName';
 
-type Props = { hex: string; residents: number; stationed: number; ownStationed: string;
-    preview: { id: number; name: string; specialty: 1 | 2 }[] };
+export type StationedFairy = { id: number; name: string; specialty: 1 | 2; level: number };
+type Props = { hex: string; residents: number; stationed: number; ownStationed: string; preview: StationedFairy[] };
 
 function Stat({ label, value, unit, children, expanded, onClick, controls }: {
     label: string; value: number; unit: string; children: ReactNode; expanded: boolean; onClick: () => void; controls: string;
@@ -24,11 +24,12 @@ function Stat({ label, value, unit, children, expanded, onClick, controls }: {
 
 /** 村人と妖精を紋章と件数で区別し、各ボタン全体で一覧を切り替える。 */
 export default function VillageStats({ hex, residents, stationed, ownStationed, preview }: Props) {
+    // 入村可能な村だけで使うため、人数・体数がゼロでも両方の一覧を開ける。
     const [open, setOpen] = useState<RosterKind | null>(null);
     const listId = useId();
     const toggle = (kind: RosterKind) => setOpen(current => current === kind ? null : kind);
     return <>
-        <div className="grid grid-cols-2 gap-1.5 py-1">
+        <div className="grid auto-cols-fr grid-flow-col gap-1.5 py-1">
             <Stat label="村人" value={residents} unit="人" controls={listId} expanded={open === 'residents'} onClick={() => toggle('residents')}>
                 <g className="text-[#90653b]">
                     <circle cx="10" cy="8" r="3.2" fill="#f0dbb8" />
@@ -42,7 +43,7 @@ export default function VillageStats({ hex, residents, stationed, ownStationed, 
         </div>
         {open !== 'fairies' && preview.length > 0 && <ul aria-label="駐屯している妖精の名前" className="mb-1 flex flex-wrap items-center gap-1">
             {preview.map(fairy => <li key={fairy.id} className="rounded border border-purple-900/15 bg-purple-50/60 px-1.5 py-0.5 text-xs">
-                <CharacterName name={fairy.name} specialty={fairy.specialty} compact />
+                <CharacterName name={fairy.name} specialty={fairy.specialty} level={fairy.level} hideLevel compact />
             </li>)}
             {stationed > preview.length && <li><button type="button" onClick={() => setOpen('fairies')} className="px-1 text-xs text-purple-900 underline">ほか{(stationed - preview.length).toLocaleString('ja-JP')}体</button></li>}
         </ul>}

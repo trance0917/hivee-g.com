@@ -4,7 +4,7 @@ export type WeaponInfo = { type: string; specialty: 1 | 2; base: string[]; bonus
 
 export function WeaponAffinity({ weapon }: { weapon: WeaponInfo }) {
     return <span className="inline-flex items-center gap-1 text-xs text-amber-900">
-        <SpecialtyEmblem specialty={weapon.specialty} compact />
+        <SpecialtyEmblem specialty={weapon.specialty} size="size-4" />
         {weapon.specialty === 1 ? '狩猟系' : '採集系'}ボーナス
     </span>;
 }

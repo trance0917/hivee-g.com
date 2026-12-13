@@ -2,12 +2,13 @@ import { cellToBoundary, cellToLatLng } from 'h3-js';
 import type { FlyToOptions, Map } from 'maplibre-gl';
 import { useWorldStore } from '../stores/useWorldStore';
 import { useWorldUIStore } from '../stores/useWorldUIStore';
+import { villageProjector } from './villageSurface';
 
 export type MapMenuAnchor = {
     x: number;
     y: number;
     cellWidth: number;
-} & ({ kind: 'village'; hex: string; canStation: boolean } | { kind: 'fairy'; fairyId: number; name: string });
+} & ({ kind: 'village'; hex: string; canStation: boolean } | { kind: 'fairy'; fairyId: number; name: string; feetOffset: number });
 
 // 日付変更線でも、選んだ村と各頂点を同じ地図コピーに投影する。
 function nearestLongitude(lng: number, reference: number): number {
@@ -32,11 +33,16 @@ export function projectedCellWidth(map: Map, hex: string, longitude: number): nu
     return Math.max(...xs) - Math.min(...xs);
 }
 
-export function selectVillageOnMap(map: Map, hex: string, longitude: number, canStation: boolean | null, camera?: FlyToOptions): void {
+export function openVillageInfo(hex: string): void {
     useWorldStore.getState().setActiveHex(hex);
     useWorldUIStore.getState().openWindow('hexInfo');
+}
+
+export function selectVillageOnMap(map: Map, hex: string, longitude: number, canStation: boolean | null, camera?: FlyToOptions): void {
+    openVillageInfo(hex);
     if (canStation === null) return;
-    const { top, right, bottom, left } = map.getPadding();
+    // 余白の指定がない辺も、中央への移動量を有限値に保つ。
+    const { top = 0, right = 0, bottom = 0, left = 0 } = map.getPadding();
     // 所属村の初期表示用paddingを維持しつつ、今回の目的地だけを画面中央に合わせる。
     const view = { center: cellCenter(hex, longitude), offset: [(right - left) / 2, (bottom - top) / 2] as [number, number] };
     const menu = { villageMenuHex: hex, canStation };
@@ -44,12 +50,14 @@ export function selectVillageOnMap(map: Map, hex: string, longitude: number, can
     else map.easeTo({ ...view, duration: 320 }, menu);
 }
 
-export function villageMenuAtDestination(map: Map, hex: string, canStation: boolean): MapMenuAnchor | null {
+export function villageMenuAtDestination(map: Map, hex: string, canStation: boolean, height = 0): MapMenuAnchor | null {
     const center = cellCenter(hex, map.getCenter().lng);
     const { x, y } = map.project(center);
     const container = map.getContainer();
     // ドラッグ等でアニメーションが中断されてもmoveendは届く。到着してから開く。
     if (Math.hypot(x - container.clientWidth / 2, y - container.clientHeight / 2) > 2) return null;
 
-    return { kind: 'village', hex, canStation, x, y, cellWidth: projectedCellWidth(map, hex, center[0]) };
+    // カメラの到着は地表座標、丸い操作メニューの中心はマスの上面で判定する。
+    const screen = villageProjector(map)(center, height);
+    return { kind: 'village', hex, canStation, x: screen.x, y: screen.y, cellWidth: projectedCellWidth(map, hex, center[0]) };
 }

@@ -3,7 +3,7 @@ import axios from 'axios';
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
 import { VILLAGE_STOCK_CHANGED } from '../villageStockEvents';
-import { MAP_MIN_ZOOM } from './config';
+import { BG_GRID_MIN_ZOOM, MAP_MIN_ZOOM, VILLAGE_FLAG_MIN_ZOOM } from './config';
 
 /** MapSample3 と同じAPIレスポンス。 */
 export type RegisteredHex = {
@@ -12,6 +12,7 @@ export type RegisteredHex = {
     terrain_name: string;
     terrain_color: string;
     name?: string | null;
+    flag_url?: string;
     is_developable?: boolean;
     level?: number;
     has_village_items: boolean;
@@ -19,8 +20,10 @@ export type RegisteredHex = {
 
 const SOURCE_ID = 'registered-hex';
 const FILL_ID = 'registered-hex-fill';
+export const RAISED_LAYER = 'registered-hex-raised';
 const BORDER_ID = 'registered-hex-border';
 export const DESTINATION_LAYER = 'fairy-destinations';
+export const VILLAGE_FLAG_CHANGED = 'hivee:village-flag-changed';
 const API_URL = '/api/world/villages';
 const CELL_MARGIN_DEGREES = 0.012;
 const PREFETCH_MARGIN_RATIO = 0.2;
@@ -64,7 +67,7 @@ function isRegisteredHex(item: unknown): item is RegisteredHex {
         && typeof data.terrain_name === 'string';
 }
 
-function createPolygon(item: RegisteredHex): Feature<Polygon> {
+function createPolygon(item: RegisteredHex, height: number): Feature<Polygon> {
     // GeoJSONに必要な [経度, 緯度] の順番で取得する。
     const ring = cellToBoundary(item.hex_id, true).map(([lng, lat]) => [lng, lat]);
     if (ring.length > 0) {
@@ -76,11 +79,22 @@ function createPolygon(item: RegisteredHex): Feature<Polygon> {
         type: 'Feature',
         properties: {
             hex_id: item.hex_id,
+            height,
             label: item.name || item.terrain_name || item.terrain_code,
             color: item.terrain_color || '#3b82f6',
         },
         geometry: { type: 'Polygon', coordinates: [ring] },
     };
+}
+
+// 取得範囲が同じでも所属村のレベルが変われば、精霊樹と同時に地形も更新する。
+export function drawVillageCells(map: MapLibreMap, cells: RegisteredHex[], heights: ReadonlyMap<string, number>) {
+    const source = map.getSource<GeoJSONSource>(SOURCE_ID);
+    if (!source) return;
+    return source.setData({
+        type: 'FeatureCollection',
+        features: cells.map(cell => createPolygon(cell, heights.get(cell.hex_id) ?? 0)),
+    });
 }
 
 /**
@@ -104,9 +118,22 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
             id: FILL_ID,
             type: 'fill',
             source: SOURCE_ID,
+            filter: ['==', ['get', 'height'], 0],
             paint: {
                 'fill-color': ['get', 'color'],
                 'fill-opacity': 0.4,
+            },
+        }, beforeId);
+    }
+    // 0mのマスは従来の平面のまま。立体部分の下に同じ地形色を重ねない。
+    if (!map.getLayer(RAISED_LAYER)) {
+        map.addLayer({
+            id: RAISED_LAYER, type: 'fill-extrusion', source: SOURCE_ID,
+            filter: ['>', ['get', 'height'], 0],
+            paint: {
+                'fill-extrusion-color': ['get', 'color'],
+                'fill-extrusion-height': ['get', 'height'],
+                'fill-extrusion-opacity': 0.4,
             },
         }, beforeId);
     }
@@ -120,10 +147,12 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
             id: BORDER_ID,
             type: 'line',
             source: SOURCE_ID,
+            minzoom: VILLAGE_FLAG_MIN_ZOOM,
             paint: {
                 'line-color': '#ffffff',
                 'line-width': 1,
-                'line-opacity': 1,
+                // 地形色や所属村の強調は残し、村旗が見える最後の1段で白線だけを消す。
+                'line-opacity': ['interpolate', ['linear'], ['zoom'], VILLAGE_FLAG_MIN_ZOOM, 0, BG_GRID_MIN_ZOOM, 1],
             },
         }, beforeId);
     }
@@ -171,18 +200,10 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
                     unique.set(item.hex_id, item);
                 }
             }
-            const data: FeatureCollection<Polygon> = {
-                type: 'FeatureCollection',
-                features: [...unique.values()].map(createPolygon),
-            };
             if (controller.signal.aborted) return;
-            const source = map.getSource<GeoJSONSource>(SOURCE_ID);
-            if (!source) return;
             // セルの地形色と精霊樹は同じ範囲の一覧で差し替える。
-            const rendered = source.setData(data);
             loadedBounds = requested;
             onRegisteredHexes([...unique.values()]);
-            await rendered;
         } catch (error) {
             if (loadedBounds === requested) loadedBounds = null;
             if (!controller.signal.aborted) {
@@ -193,17 +214,19 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
         }
     }
 
-    function refreshStock() {
+    function refreshVillages() {
         loadedBounds = null;
         pending?.controller.abort();
         pending = null;
         void refreshViewport();
     }
-    window.addEventListener(VILLAGE_STOCK_CHANGED, refreshStock);
+    window.addEventListener(VILLAGE_STOCK_CHANGED, refreshVillages);
+    window.addEventListener(VILLAGE_FLAG_CHANGED, refreshVillages);
     map.on('moveend', refreshViewport);
     void refreshViewport();
     return () => {
-        window.removeEventListener(VILLAGE_STOCK_CHANGED, refreshStock);
+        window.removeEventListener(VILLAGE_STOCK_CHANGED, refreshVillages);
+        window.removeEventListener(VILLAGE_FLAG_CHANGED, refreshVillages);
         map.off('moveend', refreshViewport);
         pending?.controller.abort();
     };

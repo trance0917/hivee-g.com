@@ -6,15 +6,18 @@ import { orderReference } from '../shop/shopTypes';
 import { categories, ItemDetails, ItemTile, type InventoryItem } from './InventoryItems';
 import ItemUseConfirmation from './ItemUseConfirmation';
 import ItemDiscardConfirmation from './ItemDiscardConfirmation';
+import { isOverCapacity, type WarehouseUsage } from './useWarehouseWarning';
 import './Inventory.css';
 
-type Inventory = { items: InventoryItem[]; capacity: number; used: number };
+type Inventory = WarehouseUsage & { items: InventoryItem[] };
 
-export default function InventoryModal({ userId, onClose, bonusDate, onLoginBonus }: {
-    userId: number; onClose: () => void; bonusDate: string; onLoginBonus: () => void;
+export default function InventoryModal({ userId, onClose, stockRevision, onLoginBonus, onUsage }: {
+    userId: number; onClose: () => void; stockRevision: object; onLoginBonus: () => void;
+    onUsage: (usage: WarehouseUsage) => void;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const sending = useRef(false);
+    const reading = useRef<AbortController | null>(null);
     const loadingScope = useId();
     const [stock, setStock] = useState<Inventory | null>(null);
     const [revision, setRevision] = useState(0);
@@ -31,16 +34,24 @@ export default function InventoryModal({ userId, onClose, bonusDate, onLoginBonu
         return () => element?.close();
     }, []);
     useEffect(() => {
+        // 開いたまま帰着した場合も、ゲージとトップパネルに同じ倉庫の実数を反映する。
+        if (sending.current) return;
         const controller = new AbortController();
+        reading.current = controller;
         axios.get<Inventory>('/api/inventory', { signal: controller.signal, loadingScope })
             .then(({ data }) => { if (!controller.signal.aborted) setStock(data); })
             .catch(() => { if (!controller.signal.aborted) setError('持ち物を読み込めませんでした。'); });
         return () => controller.abort();
-    }, [loadingScope, revision, bonusDate]);
+    }, [loadingScope, revision, stockRevision]);
+    useEffect(() => {
+        if (stock) onUsage(stock);
+    }, [stock, onUsage]);
 
     async function submitAction(path: string, key: string, payload: Record<string, unknown>, message: (data: Inventory) => string) {
         if (sending.current) return;
         sending.current = true;
+        // 使用・廃棄前の読み込みが後から届いても、操作後の残数を戻さない。
+        reading.current?.abort();
         setItemToUse(null);
         setItemToDiscard(null);
         setBusy(true);
@@ -82,6 +93,7 @@ export default function InventoryModal({ userId, onClose, bonusDate, onLoginBonu
     }
     const visible = stock?.items.filter(item => category === 'all' || item.category === category) ?? [];
     const active = visible.find(item => item.key === selected) ?? visible[0];
+    const overCapacity = stock !== null && isOverCapacity(stock);
     return <><DismissibleDialog ref={dialog} aria-label="インベントリ" onCancel={e => { e.preventDefault(); if (!sending.current) onClose(); }}
         className="pointer-events-auto fixed inset-0 m-auto max-h-[94dvh] w-[min(98vw,58rem)] border-0 bg-transparent p-3 backdrop:bg-white/45 backdrop:backdrop-blur-sm">
         <PanelFrame scrollBody title="インベントリ" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
@@ -91,7 +103,9 @@ export default function InventoryModal({ userId, onClose, bonusDate, onLoginBonu
                 }}>再読み込み</button></p>}
                 {stock && <>
                     <div className="capacity"><span>倉庫　{stock.used.toLocaleString()} / {stock.capacity.toLocaleString()} 個</span>
-                        <progress aria-label="倉庫使用数" max={stock.capacity} value={Math.min(stock.used, stock.capacity)} />
+                        <progress aria-label="倉庫使用数" data-over-capacity={overCapacity}
+                            aria-valuetext={`${stock.used} / ${stock.capacity} 個${overCapacity ? '、上限超過' : ''}`}
+                            max={stock.capacity} value={Math.min(stock.used, stock.capacity)} />
                         <button type="button" onClick={onLoginBonus} disabled={busy} className="ml-auto text-sm underline">ログインボーナス</button>
                     </div>
                     <div className="filters" role="group" aria-label="品目の分類">
