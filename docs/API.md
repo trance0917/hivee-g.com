@@ -564,12 +564,13 @@ Content-Type: application/json
 
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
-| `GET /settings/api/villages` | 管理 | なし | [登録村全件](#map)の各要素に `terrain_is_developable, is_developable_override` を追加した配列 |
-| `PATCH /settings/api/villages/{hex}/developability` | 管理 | `is_developable: 真偽値/null`。キーは必須 | `{hex_id,terrain_code,terrain_name,terrain_color,is_developable,terrain_is_developable,is_developable_override}` |
+| `GET /settings/api/villages` | 管理 | なし | [登録村全件](#map)の各要素に `terrain_is_developable, is_developable_override, disable_reason` を追加した配列 |
+| `PATCH /settings/api/villages/{hex}/developability` | 管理 | `is_developable: 真偽値/null`。キーは必須 | `{hex_id,terrain_code,terrain_name,terrain_color,is_developable,terrain_is_developable,is_developable_override,disable_reason}` |
 | `POST /settings/api/villages` | 管理 | `mode, prefecture_id, terrain_code, villages, neighbors?` | 更新後の管理用の登録村全件 |
 
 - 入村可否を地形に戻す場合は `{"is_developable":null}`。地形の既定値と同じ指定も上書き値がnullになる。表示に使う実効値は `is_developable`。
-- 現状の PATCH は村人や駐屯中の妖精がいても入村不可に変更できる。既存の所属・駐屯は解除されない。[変更制限の検討事項（U-030）](DECISIONS.md#village-disable)を参照。
+- `disable_reason` は村人または駐屯中の妖精がいる場合の理由文。いずれもいなければ null。現在の実効値が可で、変更後に不可になるときだけ制限する。入村可への復旧は可能。
+- PATCH と一括保存（`mode: save`）は保存時にも判定する。対象に保護された村があれば HTTP 409 を返し、`message` に該当の H3 セル ID と理由を含める。一括保存は新規登録や隣接関係を含めて全件中止する。[判定範囲（U-030）](DECISIONS.md#village-disable)
 - 一括操作の `mode` は `save` または `delete`。`prefecture_id` は既存の整数ID、`terrain_code` は既存の地形コード。`villages` は1件以上で、各要素は `hex_id`（32文字以内）、`latitude, longitude`（数値）。削除時にもこれらの入力が必要。
 - `save` はH3ごとに登録・更新する。`neighbors` は任意で `[[起点H3,隣接H3],…]`。各文字列は32文字以内。対象内の起点と存在する別の村の組を双方向に登録する。**`delete` は村と関係する隣接情報を削除する**。
 

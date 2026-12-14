@@ -792,6 +792,88 @@ class CreateCharacterTest extends TestCase
         }
     }
 
+    public function test_village_settings_recheck_residents_at_save_and_allow_reopening(): void
+    {
+        config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
+        $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
+        $hex = '882e60eaa1fffff';
+        $url = "/settings/api/villages/{$hex}/developability";
+        $this->getJson('/settings/api/villages', $headers)->assertOk()
+            ->assertJsonFragment(['hex_id' => $hex, 'disable_reason' => null]);
+
+        // 一覧を開いた後に村人が増えた場合も、妖精が0体の時点で拒否する。
+        $user = User::forceCreate(['name' => '村人', 'village_id' => 8]);
+        $this->patchJson($url, ['is_developable' => 0], $headers)->assertStatus(409)
+            ->assertJsonPath('message', $hex.'　村人がいるため、入村不可にできません。');
+        $this->assertDatabaseHas('villages', ['id' => 8, 'is_developable' => null]);
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'village_id' => 8]);
+
+        // 旧データを入村可に修復したり、許可する地形に戻したりする操作は妨げない。
+        DB::table('villages')->where('id', 8)->update(['is_developable' => false]);
+        $this->patchJson($url, ['is_developable' => null], $headers)->assertOk()
+            ->assertJsonPath('is_developable', true)->assertJsonPath('is_developable_override', null)
+            ->assertJsonPath('disable_reason', '村人がいるため、入村不可にできません。');
+    }
+
+    public function test_village_settings_protect_a_visiting_fairy_when_reverting_to_blocked_terrain(): void
+    {
+        config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
+        $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
+        $hex = '882e60eaa3fffff';
+        $url = "/settings/api/villages/{$hex}/developability";
+        DB::table('terrains')->insert(['code' => 'sea', 'name' => '海', 'is_developable' => false]);
+        DB::table('villages')->where('id', 9)->update(['terrain_code' => 'sea', 'is_developable' => true]);
+        $user = User::forceCreate(['name' => '旅人', 'village_id' => 8]);
+        $fairy = Character::forceCreate(['user_id' => $user->id, 'village_id' => 9, 'name' => '花',
+            'slot' => 1, 'specialty' => 1, 'stationed_at' => now()]);
+        $this->getJson('/settings/api/villages', $headers)->assertOk()
+            ->assertJsonFragment(['hex_id' => $hex, 'disable_reason' => '駐屯中の妖精がいるため、入村不可にできません。']);
+
+        // 地形継承と地形と同じ0の指定は、どちらも実効値が不可になる。
+        foreach ([null, 0] as $choice) {
+            $this->patchJson($url, ['is_developable' => $choice], $headers)->assertStatus(409);
+        }
+        $this->assertDatabaseHas('villages', ['id' => 9, 'is_developable' => 1]);
+        $this->assertDatabaseHas('characters', ['id' => $fairy->id, 'village_id' => 9]);
+
+        // 村詳細と同じく、移動中は出発元に駐屯中とは数えない。
+        $fairy->forceFill(['destination_village_id' => 8, 'stationed_at' => null])->save();
+        $this->patchJson($url, ['is_developable' => null], $headers)->assertOk()
+            ->assertJsonPath('is_developable', false)->assertJsonPath('disable_reason', null);
+    }
+
+    public function test_bulk_terrain_change_cannot_disable_occupied_villages_or_partially_save(): void
+    {
+        config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
+        $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
+        DB::table('prefectures')->insert(['id' => 27, 'name' => '大阪府']);
+        DB::table('terrains')->insert(['code' => 'sea', 'name' => '海', 'is_developable' => null]);
+        User::forceCreate(['name' => '村人', 'village_id' => 8]);
+        $occupied = '882e60eaa1fffff';
+        $new = '882e60eaa5fffff';
+        $payload = [
+            'mode' => 'save', 'prefecture_id' => 27, 'terrain_code' => 'sea',
+            'villages' => [
+                ['hex_id' => $new, 'latitude' => 34.7, 'longitude' => 135.5],
+                ['hex_id' => '882e60eaa3fffff', 'latitude' => 34.72, 'longitude' => 135.52],
+                ['hex_id' => $occupied, 'latitude' => 34.71, 'longitude' => 135.51],
+            ],
+            'neighbors' => [[$new, $occupied]],
+        ];
+        $this->postJson('/settings/api/villages', $payload, $headers)->assertStatus(409);
+        $this->assertDatabaseMissing('villages', ['hex_id' => $new]);
+        $this->assertDatabaseHas('villages', ['id' => 8, 'terrain_code' => 'plain']);
+        $this->assertDatabaseHas('villages', ['id' => 9, 'terrain_code' => 'plain']);
+        $this->assertDatabaseCount('village_neighbors', 0);
+
+        // 地形を変更しても村の上書きで入村可が維持される場合は保存できる。
+        DB::table('villages')->where('id', 8)->update(['is_developable' => true]);
+        $this->postJson('/settings/api/villages', $payload, $headers)->assertOk();
+        $this->assertDatabaseHas('villages', ['id' => 8, 'terrain_code' => 'sea', 'is_developable' => 1]);
+        $this->assertDatabaseHas('villages', ['hex_id' => $new]);
+        $this->assertDatabaseCount('village_neighbors', 2);
+    }
+
     public function test_settings_editor_registers_and_deletes_a_village_with_its_neighbors(): void
     {
         $this->withoutVite();

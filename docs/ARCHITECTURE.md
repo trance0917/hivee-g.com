@@ -56,6 +56,8 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 初期モードは「入村設定」。登録済みの村を選ぶと、地形の既定値 `terrain_is_developable`、村の保存値 `is_developable_override`、実効値 `is_developable` を表示する。前2項目は管理用の一覧だけに追加する。操作は1つだけ表示し、継承中は地形と逆の可否（1 または 0）、上書き中は「地形に戻す」（null）を `PATCH /settings/api/villages/{hex}/developability` の `is_developable` に送って即時保存する。サーバーは地形の既定値と一致する場合も村の値を NULL に戻す。地形の変更・登録・削除は「登録・削除」に切り替えて複数マスを選ぶ。
 
+管理用の一覧は村詳細と同じ `residents` と `stationedCharacters` の有無を `withExists` で一括取得し、`disable_reason` で制限理由を返す。画面では実効値が可から不可になる操作を無効にする。[VillageController](../app/Http/Controllers/Api/VillageController.php) は保存時に対象の村行をロックしてから `loadExists` で再判定し、制限に該当すれば409を返す。地形の一括変更では上書きのない既存村を保存前に調べ、1件でも該当したら全件の保存を中止する。
+
 `routes/settings.php` にこの配下の画面とAPIを追加する。管理画面を使う環境の `.env` に `SETTINGS_BASIC_USERNAME` と `SETTINGS_BASIC_PASSWORD` を設定し、HTTPSで開く。設定をキャッシュしている環境ではキャッシュを作り直す。村の読み込みと登録・削除は `/settings/api/villages` を使い、書き込みはBasic認証とCSRFトークンを検証する。
 
 - 設定トップの「チャット禁止の管理」から `/settings/chat-control` を開く。名前・公開ID（`users.text_id`）の部分一致でユーザーを検索し、ID順に50人ずつ表示する。ページを移動しても検索語を保持する。各行で分・時間・日を指定してチャット禁止を設定・変更でき、禁止中は期限と解除ボタンを表示する。
@@ -280,7 +282,7 @@ H3セル1個を村1つの単位とする。通過可否 `can_pass` と入村可�
 | [移籍](../app/Http/Controllers/Api/VillageTransferController.php) | 本人の現在の所属・移籍トークン・待機条件を照合し、移籍先の精霊樹の有無を再確認する。 |
 | [駐屯地変更](../app/Http/Controllers/Api/CharacterTravelController.php) | 本人の所有妖精に限定してロックし、出発元・移動状態・目的地・経路・所要時間を確認する。帰還では現在の所属村も照合する。[到着時](../app/Services/CharacterArrivals.php)にも目的地を再確認する。 |
 
-管理画面で入村不可に変更しても、既存の所属村や駐屯地は変わらない。[初回妖精の作成・購入枠の確定](../app/Http/Controllers/Api/CreateCharacterController.php)と[追加枠の確保](../app/Services/ShopFairies.php)では駐屯可否を再判定していない。初回作成・枠確保時は所有者の所属村、購入枠の確定時は確保済みの村を使う。[対応方針は未決定](DECISIONS.md#village-disable)。
+管理画面では[村人・駐屯中の妖精がいる村の入村不可への変更を禁止する](DECISIONS.md#village-disable)。既存の所属・駐屯を自動解除する処理はない。[初回妖精の作成・購入枠の確定](../app/Http/Controllers/Api/CreateCharacterController.php)と[追加枠の確保](../app/Services/ShopFairies.php)では駐屯可否を再判定していない。初回作成・枠確保時は所有者の所属村、購入枠の確定時は確保済みの村を使う。
 
 ## 4. チャット機能の構造
 
