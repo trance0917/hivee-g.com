@@ -86,6 +86,23 @@ final class GpsHarvestTest extends TestCase
         $this->postJson(self::URL, $this->claim())->assertUnauthorized();
     }
 
+    public function test_treasure_moves_only_once_when_a_gps_receipt_is_retried(): void
+    {
+        // 2候補なら必ず反対側に移り、再送では現在地や抽選結果が変化しない。
+        app(\App\Services\TreasureChests::class)->save(null, [
+            'name'=>'森の箱', 'enabled'=>1, 'quantity'=>3, 'item_id'=>$this->item('twin_harvest_bell'),
+            'cells'=>[self::HOME,self::AWAY],
+        ]);
+        DB::table('treasure_chests')->update(['village_id'=>2]);
+        $request = $this->claim();
+        foreach ([1,2] as $attempt) {
+            $this->postJson(self::URL, $request)->assertOk()->assertJsonPath('last_result.rewards.1.treasure','森の箱');
+        }
+        $this->assertDatabaseCount('treasure_finds',1);
+        $this->assertDatabaseHas('treasure_chests',['village_id'=>1,'generation'=>2]);
+        $this->assertDatabaseHas('user_items',['item_id'=>$this->item('twin_harvest_bell'),'quantity'=>3]);
+    }
+
     public function test_status_checks_do_not_use_the_limit_for_confirming_a_harvest(): void
     {
         // 15回の照会で確定用の制限に達しないことと、画面に渡す通常品の確率を確認する。

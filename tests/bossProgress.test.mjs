@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { contributionPercent, nextBossPoll } from '../resources/js/pages/world/components/bosses/bossProgress.ts';
+import { bossHit, contributionPercent, nextBossPoll } from '../resources/js/pages/world/components/bosses/bossProgress.ts';
+
+test('地形による攻撃力は武器・果実・相性に乗算し、1撃を最後に一度だけ切り捨てる', () => {
+    // 武器なし、同じ地形2マス、周囲がすべて同じ地形、最低ダメージの順に確認する。
+    assert.equal(bossHit(1, 0, 0, 100, 0), 20);
+    assert.equal(bossHit(1, 0, 0, 100, 5), 21);
+    assert.equal(bossHit(1, 10, 30, 125, 0), 35);
+    assert.equal(bossHit(1, 10, 30, 125, 10), 39);
+    assert.equal(bossHit(21, 50, 0, 100, 30), 117);
+    assert.equal(bossHit(1, 0, 0, 1, 30), 1);
+});
 
 test('貢献率は実際に境界を超えるまで次の抽選段階に見せない', () => {
     assert.equal(contributionPercent(990, 100000), '0.99');

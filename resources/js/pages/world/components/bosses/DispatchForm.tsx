@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import axios from 'axios';
 import {path,when,type Fairy,type Detail,type Act,type Supply,type Party} from './state';
+import {bossHit} from './bossProgress';
 
 function Limit({max,value,set}:{max:number;value:number;set:(n:number)=>void}) {
     return <label>攻撃回数　{max===1?'1回':<select value={value} onChange={e=>set(Number(e.target.value))}>
@@ -38,7 +39,9 @@ export function Deploy({data,act,headers}:{data:Detail;act:Act;headers:Record<st
     const buff=(key:string)=>supplies.find(s=>s.kind===key)?.value??0;
     const cap=1+Math.floor(f.level/12)+buff('wing');
     const count=Math.min(limit??cap,cap);
-    const hit=Math.max(1,Math.floor((18+2*f.level)*(100+f.weapon)*(100+buff('fruit'))*(f.type===1?rules.hunt:rules.gather)/1e6));
+    // 地形補正はレア率と共通。派遣済みの妖精の予測には保存済みの1撃をそのまま使う。
+    const affinity=f.type===1?rules.hunt:rules.gather;
+    const hit=bossHit(f.level,f.weapon,buff('fruit'),affinity,rules.terrain_bonus_percent);
     const taken=Math.floor(rules.counter*(100-buff('guard'))/100);
     const max=Math.floor((90+10*f.level)*(100+f.armor)*(100+buff('dew'))/10000);
     const toggle=(item:Supply)=>{
@@ -65,6 +68,9 @@ export function Deploy({data,act,headers}:{data:Detail;act:Act;headers:Record<st
             <Limit max={cap} value={count} set={n=>setLimit(n===cap?undefined:n)}/>
             <span>HP {f.hp} / {max}　1撃 {hit}　反撃 {taken}</span>
         </div>
+        {rules.terrain_bonus_percent>0 && <p className="mt-1 text-sm text-emerald-800">
+            所属村の地形で攻撃力＋{rules.terrain_bonus_percent}%　1撃 {bossHit(f.level,f.weapon,buff('fruit'),affinity,0)} → <strong>{hit}</strong>
+        </p>}
         <Forecast hp={f.hp} hit={hit} taken={taken} limit={count} boss={e.hp} exp={rules.exp}/>
         <p className="text-xs text-red-800">戦闘不能になると、50%の確率でバッグの中身をすべて失います。装備と倉庫は対象外です。</p>
         <button className="raid-primary" disabled={!ready(f) || data.now>=e.next_at} onClick={()=>act(async()=>{

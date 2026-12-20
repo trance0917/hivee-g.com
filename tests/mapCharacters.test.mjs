@@ -16,7 +16,8 @@ const trip = { members: [{ id: 7, mine: true }], origin: home, target,
     departed_at: start, harvest_at: arrive, return_departure_at: leave, return_at: back };
 
 // 派遣の時刻はサーバーで秒、歩行・カウントダウン側でミリ秒。
-const raid = {character_id:7,event_id:12,name:'ベニガラ',target,sent_at:100,arrives_at:160,next_at:200,
+// 浅瀬の妖怪を使い、派遣中の名前も開催データから引き継ぐ。
+const raid = {character_id:7,event_id:12,name:'栄螺鬼',target,sent_at:100,arrives_at:160,next_at:200,
     return_started_at:null,returns_at:null,route:{out:[home,target],back:[target,gridRing(home,1)[1],home]}};
 
 test('討伐も往路・現地待機・帰還で地図から消えず、右下と同じタイミングで切り替わる', () => {

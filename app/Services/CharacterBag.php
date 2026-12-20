@@ -36,7 +36,8 @@ final class CharacterBag
         $weights = $loaded->isEmpty() ? collect() : $this->entries($loaded->modelKeys())->groupBy('bag.character_id')
             ->selectRaw('bag.character_id, SUM(bag.quantity * i.unit_weight) AS weight')
             ->pluck('weight', 'character_id');
-        $characters->load(['equippedItems.equipmentDefinition.effects', 'equippedItems.equipmentDefinition.weaponType.effects']);
+        // セット効果も妖精ごとの追加問い合わせなしで計算する。
+        $characters->load(['equippedItems.equipmentDefinition.effects', 'equippedItems.equipmentDefinition.weaponType.effects', 'equippedItems.equipmentDefinition.equipmentSet.effects']);
         foreach ($characters as $fairy) {
             $effects = WeaponEffects::active($fairy, $fairy->equippedItems);
             $fairy->unsetRelation('equippedItems');

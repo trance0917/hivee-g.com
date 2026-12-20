@@ -1,5 +1,11 @@
 import type { Detail } from './state';
 
+// 派遣確定時の Dispatch と同じ順序で、地形を含む全倍率を掛けた後に一度だけ切り捨てる。
+export function bossHit(level: number, weapon: number, fruit: number, affinity: number, terrain: number) {
+    const power = (18 + 2 * level) * (100 + weapon) * (100 + fruit) * affinity * (100 + terrain);
+    return Math.max(1, Math.floor(power / 100_000_000));
+}
+
 // 戦績・個人順位・村別順位で、抽選条件に未到達の値を切り上げない。
 export function contributionPercent(damage: number, maxHp: number) {
     return (Math.floor(damage * 10000 / maxHp) / 100).toFixed(2);

@@ -27,6 +27,8 @@ use App\Http\Middleware\RequireProfileSetup;
 use App\Http\Middleware\EnsureChatAllowed;
 
 Route::get('/initial-data', InitialDataController::class);
+// Stripeのサーバーだけが通知を確定できる。ブラウザの認証やリダイレクトには依存しない。
+Route::post('/stripe/webhook', \App\Http\Controllers\Api\StripeWebhookController::class);
 // トップで公開済みのお知らせだけを未ログインでも読めるようにする。
 Route::get('/announcements', AnnouncementController::class);
 Route::get('/chat/messages', [ChatController::class, 'index']);
@@ -114,6 +116,9 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('/expeditions/{id}/members/{fairy}', [ExpeditionController::class, 'update'])->whereNumber(['id','fairy']);
             Route::delete('/expeditions/{id}/members/{fairy}', [ExpeditionController::class, 'leave'])->whereNumber(['id','fairy']);
         });
+        // 進捗・受取可能な配布はログイン本人だけに返す。
+        Route::get('/adventure', [\App\Http\Controllers\Api\AdventureController::class, 'show']);
+        Route::post('/adventure/claim', [\App\Http\Controllers\Api\AdventureController::class, 'claim'])->middleware('throttle:30,1,adventure-');
         Route::get('/inventory', [InventoryController::class, 'show']);
         Route::post('/inventory/discards', [InventoryController::class, 'discard'])->middleware('throttle:30,1,discard-');
         Route::post('/inventory/uses', [InventoryController::class, 'useItem'])->middleware('throttle:30,1,item-use-');

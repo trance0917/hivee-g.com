@@ -10,7 +10,8 @@ class ShopOrder extends Model
 {
     public $timestamps = false;
 
-    protected $hidden = ['id', 'user_id'];
+    // Stripe側の照合に使う番号は管理者用。プレイヤーにはHivee取引番号を返す。
+    protected $hidden = ['id', 'user_id', 'provider_reference', 'payment_intent', 'stripe_live'];
 
     protected function casts(): array
     {

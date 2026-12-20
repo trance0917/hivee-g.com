@@ -85,6 +85,8 @@ final class CharacterHarvestTest extends TestCase
     {
         // 主催の所属村には地形補正なし。参加者の所属村だけ、行き先と同じ地形が2マス。
         DB::table('users')->where('id', 1)->update(['village_id' => 2]);
+        // DBを直接更新したので、認証済みのモデルも移籍後の状態にする。
+        $this->actingAs(User::findOrFail(1));
         foreach ([3, 4] as $cell) {
             DB::table('villages')->insert(['id' => $cell, 'center_village_id' => 1, 'hex_id' => 'outer'.$cell,
                 'name' => '周囲'.$cell, 'terrain_code' => 'plain']);
@@ -584,6 +586,8 @@ final class CharacterHarvestTest extends TestCase
     public function test_collection_backfill_combines_old_harvests_and_returns_once_and_keeps_warehouse_acquisitions_at_zero(): void
     {
         (require database_path('migrations/2026_12_05_020000_create_shop_transactions.php'))->up();
+        // 注文と同じテスト用DBで期限・充当先も追う。
+        (require database_path('migrations/2026_12_20_030000_add_shop_settlement.php'))->up();
         (require database_path('migrations/2026_12_07_080000_create_login_bonus_tables.php'))->up();
         $this->postJson(self::URL, $this->booking())->assertOk();
         $this->travel(95)->seconds();
@@ -983,6 +987,56 @@ final class CharacterHarvestTest extends TestCase
         $gain = DB::transaction(fn () => HuntingMastery::recordGps(2, null, 2));
         $this->assertSame(['personal_gain_bps' => 120, 'tree_gain_bps' => 0], $gain);
         $this->assertDatabaseMissing('village_mastery_contributions', ['user_id' => 2]);
+    }
+
+    public function test_simultaneous_treasure_finds_transfer_the_chest_once(): void
+    {
+        if (!getenv('EXPEDITION_TEST_SOCKET')) {
+            $this->markTestSkipped('使い捨てMariaDBで宝箱のロックを検証する');
+        }
+        // 別々の所有者から同じマスに同時に到着しても、最初の確定だけが箱を移せる。
+        app(\App\Services\TreasureChests::class)->save(null, [
+            'name'=>'宝箱A','quantity'=>1,'enabled'=>1,'item_id'=>$this->item('rice'),'cells'=>['home','away'],
+        ]);
+        DB::table('treasure_chests')->update(['village_id'=>1]);
+        DB::disconnect();
+        $children = [];
+        foreach ([1,2] as $owner) {
+            [$read,$write] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+            $pid = pcntl_fork();
+            if ($pid === 0) {
+                fclose($write);
+                fread($read,1);
+                try {
+                    $result = DB::transaction(function () use ($owner) {
+                        $found = app(\App\Services\TreasureChests::class)->findAt(1, $owner, 'fairy');
+                        usleep(80000);
+                        return $found;
+                    }, 3);
+                    exit(count($result));
+                } catch (\Throwable $error) {
+                    fwrite(STDERR, $error->getMessage());
+                    exit(2);
+                }
+            }
+            $this->assertGreaterThan(0,$pid);
+            fclose($read);
+            $children[$pid] = $write;
+        }
+        foreach ($children as $write) {
+            fwrite($write, '1');
+            fclose($write);
+        }
+        $counts = [];
+        foreach (array_keys($children) as $pid) {
+            pcntl_waitpid($pid,$status);
+            $this->assertTrue(pcntl_wifexited($status));
+            $counts[] = pcntl_wexitstatus($status);
+        }
+        sort($counts);
+        $this->assertSame([0,1], $counts);
+        $this->assertDatabaseCount('treasure_finds',1);
+        $this->assertDatabaseHas('treasure_chests',['village_id'=>2,'generation'=>2]);
     }
 
     public function test_two_simultaneous_applications_for_last_seat_consume_only_the_winners_stock(): void

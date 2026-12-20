@@ -66,6 +66,8 @@ final class GpsHarvest
             // 表示後の移籍にも対応し、確定時の所属と測位した地形から再計算する。
             $bonus = VillageTerritory::bonusPercent($user->village_id, $village->terrain_code);
             $rewards = $this->draw($village->id, $slots, $mastery, $this->weights($bonus));
+            // 位置と待ち時間の確認を通った収穫だけが箱を動かす。再送は保存済みの明細を返す。
+            array_push($rewards, ...app(TreasureChests::class)->findAt($village->id, $owner, 'gps'));
             foreach ($rewards as $item) {
                 WarehouseStock::change($owner, $item['item_id'], $item['quantity']);
             }

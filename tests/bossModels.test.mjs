@@ -8,7 +8,10 @@ import {bossGroundOffset, prepareBossModel} from '../resources/js/pages/world/ma
 // 本番と同じGLTFLoaderで各ファイルを単独で開く。差し替えによる立ち位置のずれや翼・斧の不自然な飛び出しも検出する。
 for (const code of ['tomori', 'shio', 'gonta', 'yuki']) {
     test(code + ' のGLBは1MB以内で装飾によらずマス中央で待機・威嚇できる', async () => {
-        const bytes = readFileSync(new URL(`../public/assets/images/bosses/${code}.glb`, import.meta.url));
+        // 討伐詳細と地図にそれぞれ同じコードの妖怪素材がそろっていることも確認する。
+        const art = readFileSync(new URL(`../public/assets/images/yokai/${code}.webp`, import.meta.url));
+        assert.equal(art.toString("ascii", 8, 12), "WEBP");
+        const bytes = readFileSync(new URL(`../public/assets/images/yokai/${code}.glb`, import.meta.url));
         assert.ok(bytes.length <= 1_000_000);
         const {scene, animations} = await new GLTFLoader().parseAsync(
             bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ''

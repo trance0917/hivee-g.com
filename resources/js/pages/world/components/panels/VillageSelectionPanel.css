@@ -18,7 +18,8 @@
 .village-intro { width: min(96vw, 650px); }
 .village-key-join { --key-color: #91caf3; --key-ink: #174b72; }
 .village-key-found { --key-color: #a2e4b5; --key-ink: #1a5b44; }
-.village-key-disabled { --key-color: #c2c8c9; --key-ink: #565e62; }
+/* 地図上の半透明のグレーに凡例の色見本を合わせ、文字の濃さは保つ。 */
+.village-key-disabled { --key-color: #d5d8d8; --key-ink: #565e62; }
 .village-intro-paths {
     display: grid;
     grid-template-columns: 1fr 1fr;

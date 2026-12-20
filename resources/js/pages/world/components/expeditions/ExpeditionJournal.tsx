@@ -30,11 +30,13 @@ function Rewards({trip, onBag}: {trip: Trip; onBag: Props['onBag']}) {
             {m.unloaded_at_return === false && <small>帰着時はバッグに保管　<button type="button"
                 className="underline" onClick={() => onBag(m.id)} aria-label={m.name+'のバッグを開く'}>バッグを開く</button></small>}
             <ul>{(m.rewards ?? []).flatMap((r, i) =>
-                Array.from({length:r.quantity}, (_, unit) => <li key={i+'-'+unit} className={'relative ' + rarities[r.rarity].frame}>
+                // 宝箱はまとめて1枠で発見を知らせる。
+                Array.from({length:r.treasure ? 1 : r.quantity}, (_, unit) => <li key={i+'-'+unit} className={'relative ' + rarities[r.rarity].frame}>
                     {r.first_harvest && unit === 0 && <span aria-label="初めて収穫したアイテム"
                         className="absolute -top-1 -right-1 rounded-full bg-red-700 px-1.5 font-sans text-[10px] leading-4 font-bold text-white shadow-sm">new</span>}
                     <span className="block size-9"><RewardImage reward={r}/></span>
-                    {r.name}<small>{rarities[r.rarity].label}</small>
+                    {r.treasure && <small className="font-bold text-amber-800">宝箱「{r.treasure}」発見！</small>}
+                    {r.name}{r.treasure && ' ×'+r.quantity}<small>{rarities[r.rarity].label}</small>
                     {r.mastery_bonus && <small>{r.mastery_bonus === 'tree' ? '精霊樹熟練ボーナス' : '熟練ボーナス'}</small>}
                 </li>))}</ul>
             <small>獲得EXP　＋{m.exp?.toLocaleString('ja-JP')}</small>

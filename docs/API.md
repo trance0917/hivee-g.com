@@ -68,7 +68,7 @@ console.log(data.name, data.stationed_characters_count, data.stationed_preview);
 | 409 | 先行操作や状態変化。最新データを取得し直し、必要なら再選択する。村名の競合では `initial_data` が付く。 |
 | 422 | 入力違反、対象外の操作など。`errors` があれば項目ごとに表示し、なければ `message` を使う。 |
 | 429 | 回数制限。応答の `Retry-After` があればその秒数を待つ。 |
-| 503 | ボーナス未設定、模擬決済や管理画面の設定など、対象機能の状態を確認する。 |
+| 503 | ボーナス未設定、決済の受付や管理画面の設定など、対象機能の状態を確認する。 |
 
 入力エラー例（422）
 
@@ -362,7 +362,7 @@ Content-Type: application/json
 `GET /map` の `preview` は出現前なら `true`。予告中も `GET /{event}` で開催時に確定した[ドロップ表](WORLD_BOSSES.md#drop-guide)を取得できる。
 
 - `event.rules.loot` は「参加貢献ドロップ」N品、「討伐ドロップ」M品の順。各品は `id, code, name, rarity, category` を持つ。旧開催・旧履歴で `category` がない場合は `other` を使う。
-- `event.rules.rates` は参加・貢献・討伐の順に並ぶ3配列（長さ N, N, M）。`rates[0][i]` と `rates[1][i]` は `loot[i]`、`rates[2][j]` は `loot[N+j]` の百分率。等級や並びは固定しない。`event.rules.terrain_bonus_percent` は本人の地形ボーナス。`rates` は補正後の確率で、初回派遣後は同じ開催中の補正率を固定する。
+- `event.rules.rates` は参加・貢献・討伐の順に並ぶ3配列（長さ N, N, M）。`rates[0][i]` と `rates[1][i]` は `loot[i]`、`rates[2][j]` は `loot[N+j]` の百分率。等級や並びは固定しない。`event.rules.terrain_bonus_percent` は本人の攻撃力と報酬に共通の地形ボーナス。派遣前は1撃の予測に1回掛け、派遣後は `party[].stats.hit` の確定値を使う。`rates` は補正後の確率で、初回派遣後は同じ開催中の補正率を固定する。
 
 定刻の確定待ち・更新の競合は409。情報を読み直し、次回分へ自動転用しない。未参加者のチャットは403、討伐終了から6時間後は410。管理画面は `/settings/bosses`。詳しくは[運用と判定](WORLD_BOSSES.md)を参照。
 
@@ -467,7 +467,7 @@ Content-Type: application/json
 | `GET /api/characters/{character}/weapons` | 設定済 | なし | `{at_home,specialty,equipped_id,equipped_instance_id,carried,weapons,recipes}` |
 | `PUT /api/characters/{character}/weapons` | 設定済 30 | `previous_item_id: 正整数/null, item_id: 正整数/null`。個体指定は `previous_instance_id?, instance_id?` を両方送る | 204 |
 | `POST /api/characters/{character}/unload` | 設定済 30 | なし | 204。所属村で荷下ろし |
-| `POST /api/workshop/crafts` | 設定済 30 | `recipe_id` 正整数、`reference` | 204。製作後は倉庫を再取得する |
+| `POST /api/workshop/crafts` | 設定済 30 | `recipe_id` 正整数、`reference`、討伐工房は表示した必要数 `expected_cost` | 204。製作後は倉庫を再取得する。必要数が変更されていたら409。 |
 | `GET /api/world/harvest-collection` | 設定済 | なし | [図鑑](#collection) `{terrain,village}` |
 | `POST /api/world/login-bonus` | 設定済 30 | なし | [当日のログインを記録し候補を照会](#login-bonus) |
 | `POST /api/world/login-bonus/claim` | 設定済 30 | `date, offer_token, item_ids[]` | [選んだ報酬を倉庫へ付与](#login-bonus) |
@@ -527,15 +527,25 @@ Content-Type: application/json
 
 [インベントリ](../app/Services/UserInventory.php) · [装備と製作](../app/Http/Controllers/Api/CharacterWeaponController.php) · [図鑑](../app/Services/HarvestCollection.php) · [ログイン報酬](../app/Services/LoginBonus.php) · [所持品の仕様](INVENTORY.md)
 
+## ガイドの進捗・初回報酬・デイリー・贈り物
+
+| API | 条件 | 入力 | 成功応答 |
+| --- | --- | --- | --- |
+| `GET /api/adventure` | 設定済 | なし | `steps` は項目名と達成フラグの組、`day` は日本日付、`rewards` は初回・帰着・奉納・未受取の配布（先頭50件）、`recipes` は討伐工房の完成品・必要数・使用可能数。 |
+| `POST /api/adventure/claim` | 設定済 30 | `key` は一覧で受け取った識別子 | 204。受取済みの再送も204。未達成・別人・日付の違う未受取分は409。 |
+
+報酬は `{key,label,item,item_id,quantity,ready,claimed}`。製作は既存の `POST /api/workshop/crafts` を使用する。遠征・GPS収穫の結果は宝箱発見時だけ報酬行に `treasure`（箱名）が付く。配置候補と次の位置は返さない。
+
 <a id="shop"></a>
 ## ショップ
 
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
-| `GET /api/shop` | 設定済 | なし | `{balance,paid_balance,gachas,products,fairy_offer,bundles,packs,mock_payments}` |
-| `POST /api/shop/orders` | 設定済 30 | `reference, kind, code, quantity`。種類に応じて `unit_coins, quote` も必須 | 注文明細1件 |
+| `GET /api/shop` | 設定済 | なし | `{balance,paid_balance,gachas,products,fairy_offer,bundles,packs,mock_payments,stripe_payments,lots:[{remaining,expires_at}],legacy_paid}` |
+| `POST /api/shop/orders` | 設定済 30 | `reference, kind, code, quantity`。種類に応じて `unit_coins, quote` も必須 | 注文明細1件。Stripeで支払い可能な保留注文には checkout_url を追加。 |
 | `GET /api/shop/orders/{reference}` | 設定済 | パスに注文時のUUID | 自分の注文明細1件。見つからなければ404 |
 | `GET /api/shop/orders` | 設定済 | `kind` 必須。`topup` はコイン購入、`item` はそれ以外すべて。`page?` 1以上 | ID降順20件。`{current_page,data,per_page,next_page_url,prev_page_url,…}`。`data` が明細配列で、総件数は含まない。 |
+| `POST /api/stripe/webhook` | Stripe署名 | 生のイベント本文と `Stripe-Signature` | 受理・処理済み・対象外は204。署名不正400、注文不一致409、署名鍵未設定503。 |
 
 ### 商品から注文を組み立てる
 
@@ -543,7 +553,7 @@ Content-Type: application/json
 
 | `kind` | `code` の参照先 | `quantity` | `unit_coins` | 注意点 |
 | --- | --- | --- | --- | --- |
-| `topup` | `packs[].code` | 1 | 省略 | 模擬決済。`mock_payments` が無効なら503。購入ボーナスも有料残高に入る。 |
+| `topup` | `packs[].code` | 1 | 省略 | Stripeは `amount_jpy` と `bonus_coins` を照合する。支払いを確認するまで pending。販売停止中は503。 |
 | `item` | `products[].code` | 個数 | `price` | 通常購入 |
 | `bulk` | `products[].code` | **実際の個数**。`bulk_offer.size` の倍数 | **単品の `price`** | `bulk_offer` がある品のみ。10個ごとに9個分の支払い。 |
 | `fairy` | `fairy_offer.code` | 1 | `fairy_offer.price` | 購入した枠の妖精作成は[妖精・移動](#fairies)を参照。 |

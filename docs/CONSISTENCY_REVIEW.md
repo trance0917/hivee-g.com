@@ -43,7 +43,7 @@
 ### 移籍後の村チャットと妖精の回復
 
 - **村チャット（修正済み）**　[保存時の候補](../app/Http/Controllers/Api/ChatController.php)を[配信時の住民](../app/Events/ChatMessage.php)で絞り、転出者に新着を配信しない。[村ID](../app/Models/ChatMessage.php)を[画面](../resources/js/pages/world/components/panels/ChatPanel.tsx)でも照合し、移籍前の履歴・送信応答・新着を新村に混ぜない。配信保留中に転出・転入した場合を[回帰テスト](../tests/Feature/ChatDisplayNameTest.php)に追加。
-- **討伐帰着の遅延（未修正）**　[移籍処理](../app/Http/Controllers/Api/VillageTransferController.php)は駐屯移動・収穫を先に進めるが、討伐帰着は別処理。所属村AにHP40/100で帰着予定、5分後にBへ移籍、さらに1分後に精算した場合、Lv変動がなければ40＋5×3＋1＝56のところ、全6分が移籍後の回復率で46になりうる。[討伐の点検結果](WORLD_BOSSES.md#仕様と実装の差2026年12月20日のコード確認未修正)
+- **討伐帰着の遅延（修正済み）**　[移籍処理](../app/Http/Controllers/Api/VillageTransferController.php)で帰着済みの討伐を精算してから所属を変える。所属村AにHP40/100で帰着予定、5分後にBへ移籍し、さらに1分後に状態を確認するテストで、レベル変動なしなら40＋5×3＋1＝56となることを確認した。[帰着処理と移籍](WORLD_BOSSES.md#帰着処理と移籍)
 
 ### 開村条件と移動経路
 

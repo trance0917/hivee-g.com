@@ -15,6 +15,9 @@ export default function LegalLinks({context}: {context: 'home' | 'login' | 'shop
                     {label}{inDialog && <span className="sr-only">（新しいタブで開く）</span>}
                 </a>
             ))}
+            {/* ゲームや決済の途中でも注文番号を手元に残して問い合わせられる。 */}
+            {context !== 'login' && <><a href="/faq" className="py-2 underline" target={inDialog ? '_blank' : undefined} rel="noopener">よくある質問</a>
+                <a href="/contact" className="py-2 underline" target={inDialog ? '_blank' : undefined} rel="noopener">お問い合わせ</a></>}
         </nav>
     );
 }

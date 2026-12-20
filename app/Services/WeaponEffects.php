@@ -43,7 +43,7 @@ final class WeaponEffects
     {
         // 複数の妖精を表示する場合は、効果まで一括取得済みの装備を使う。
         $equipment ??= $fairy->equippedItems()
-            ->with(['equipmentDefinition.effects', 'equipmentDefinition.weaponType.effects'])->get();
+            ->with(['equipmentDefinition.effects', 'equipmentDefinition.weaponType.effects', 'equipmentDefinition.equipmentSet.effects'])->get();
         $effects = collect();
         foreach ($equipment as $item) {
             $definition = $item->equipmentDefinition;
@@ -55,6 +55,12 @@ final class WeaponEffects
             if ($type && $type->bonus_specialty === $fairy->specialty) {
                 $effects = $effects->concat($type->effects);
             }
+        }
+        // 同一妖精・同一セットの異なる部位だけを数え、到達した各段階の効果を一度ずつ加える。
+        $sets = $equipment->pluck('equipmentDefinition')->filter(fn ($d) => $d?->set_id)->groupBy('set_id');
+        foreach ($sets as $pieces) {
+            $count = $pieces->pluck('slot_code')->unique()->count();
+            $effects = $effects->concat($pieces->first()->equipmentSet->effects->where('required_pieces', '<=', $count));
         }
         return $effects;
     }

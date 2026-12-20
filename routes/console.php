@@ -9,6 +9,8 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 Schedule::command('telescope:prune --hours=24')->daily();
+// 期限の判定は購入時にも行う。定期実行は未ログインの残高を少しずつ整理する。
+Schedule::call(fn () => \App\Services\ShopWallet::expireDue())->name('shop:expire-coins')->everyMinute()->withoutOverlapping(5);
 // 配信時にも期限を判定する。ブラウザの強制終了などで残った一時データだけを削除する。
 Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('chat_locations')
     ->where('expires_at', '<=', now())->delete())->name('chat:expire-locations')->everyMinute();

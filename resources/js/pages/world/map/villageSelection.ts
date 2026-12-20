@@ -13,7 +13,8 @@ export function villageChoice(cell: Cell) {
     if (cell.center_hex_id === null && cell.can_found === true) {
         return { center: cell.hex_id, color: '#8ee4a1' };
     }
-    return { center: null, color: '#9da2a5' };
+    // 広域表示で選択不可の外周が目立ちすぎないよう、淡いグレーにする。
+    return { center: null, color: '#c5c9cc' };
 }
 
 /** 開村候補は隣接6マス、既存村は実際に所属する土地だけを囲む。旧来の1マス村にも対応する。 */

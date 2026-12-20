@@ -15,8 +15,8 @@ export function prepareBossModel(source: Group) {
     pose.rotation.x = MODEL_TILT_RADIANS;
     const bounds = new Box3().setFromObject(pose, true);
     const feet = new Box3();
-    // 固定された脚はRoot直下。シラハヤテの翼や尾が傾きで足より下になっても、脚を基準にする。
-    // ヨイカガリのように可動の腕で接地する個体は全体の底面と原点を使う。
+    // 固定された脚はRoot直下。烏天狗（旧シラハヤテ）の翼や尾が傾きで足より下になっても、脚を基準にする。
+    // 衣蛸（旧ヨイカガリ）のように可動の腕で接地する個体は全体の底面と原点を使う。
     for (const part of source.getObjectByName('Root')?.children ?? []) {
         if (part instanceof Mesh) feet.expandByObject(part, true);
     }

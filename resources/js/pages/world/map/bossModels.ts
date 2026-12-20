@@ -126,7 +126,8 @@ export function createBossModels(map: WorldMap, markers: Map<number, BossMarker>
                 const template = templates.get(code);
                 if (!template) {
                     // 共通ローダーで4種を各1回だけ取得。取得中に消えた開催を復活させない。
-                    loadModel('/assets/images/bosses/' + encodeURIComponent(code) + '.glb', source => {
+                    // コードは既存の開催と共通。旧モデルのブラウザキャッシュと区別する。
+                    loadModel('/assets/images/yokai/' + encodeURIComponent(code) + '.glb', source => {
                         templates.set(code, prepareBossModel(source));
                         map.triggerRepaint();
                     });

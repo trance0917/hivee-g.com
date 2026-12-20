@@ -10,6 +10,8 @@ import {Deploy,Waiting,Heals} from './DispatchForm';
 import {contributionPercent, nextBossPoll} from './bossProgress';
 import './boss.css';
 
+// 独自名の開催には読みを付けず、標準名だけにふりがなを表示する。
+const readings: Record<string,string> = {衣蛸:'ころもだこ', 栄螺鬼:'さざえおに', 山童:'やまわろ', 烏天狗:'からすてんぐ'};
 const grades=['normal','rare','super_rare','epic'] as const;
 const pools=['参加','貢献','討伐'];
 type RecordRow={id:number;name:string;code:string;start:number;end:number|null;hp:number;max:number};
@@ -79,7 +81,7 @@ function History({act}:{act:Act}){
         <h3>討伐履歴</h3>
         {!rows.length && <p>地図でボスを見つけて妖精を派遣すると、ここに記録されます。</p>}
         {rows.map(row=><button key={row.id} className="raid-card mb-2 w-full" onClick={()=>open({id:row.id})}>
-            <img alt="" className="rounded object-cover object-right" style={{width:80,height:50}} src={'/assets/images/bosses/'+row.code+'.webp'}/>
+            <img alt="" className="rounded object-cover object-right" style={{width:80,height:50}} src={'/assets/images/yokai/'+row.code+'.webp'}/>
             <span className="grow">{row.name}<small>{when(row.start)}〜　HP {row.hp} / {row.max}</small></span>
             <b>{row.end?row.hp?'時間切れ':'討伐成功':'出現中'} ›</b></button>)}
         {more && <button className="underline" onClick={()=>load(rows.at(-1)?.id).catch(e=>fail(message(e)))}>さらに表示</button>}
@@ -121,15 +123,20 @@ function DetailView({target,data,act}:{target:Target;data:Detail;act:Act}){
     const bonus=won?Array.from(new Set(party.map(s=>s.character_id))).reduce((sum,id)=>sum+Math.floor(party.filter(s=>s.character_id===id).reduce((n,s)=>n+s.xp,0)/5),0):0;
     const pct=contributionPercent(damage,r.hp);
     return <>
-        <div className="raid-hero" style={{backgroundImage:'linear-gradient(90deg,#092540f7,rgba(14,36,60,.64) 44%,transparent 76%),url(/assets/images/bosses/'+r.code+'.webp)'}}>
+        <div className="raid-hero" style={{backgroundImage:'linear-gradient(90deg,#092540f7,rgba(14,36,60,.64) 44%,transparent 76%),url(/assets/images/yokai/'+r.code+'.webp)'}}>
             <div>⌖ {r.area}　·　{preview?'出現予告':e.ended_at?won?'討伐成功':'時間切れ':'出現中'}</div>
-            <h2>{r.name}</h2>
+            <h2>{Object.hasOwn(readings,r.name)?<ruby>{r.name}<rt>{readings[r.name]}</rt></ruby>:r.name}</h2>
             <div className="raid-meter"><b>HP</b><span>{e.hp.toLocaleString()} / {r.hp.toLocaleString()}</span></div>
             <div className="raid-track"><div style={{width:100*e.hp/r.hp+'%'}}/></div>
             <small>{preview?'出現 '+when(e.starts_at):e.ended_at?'終了 '+when(e.ended_at):e.next_at<=now?'戦闘結果を集計中…':'次回戦闘 '+when(e.next_at)}　·　{data.count}体参加</small>
         </div>
         <div className="raid-line"><span>{e.period/60}分ごと · {when(e.ends_at)}まで（日本時間）</span>
             <span>反撃 {r.counter}　狩猟 {r.hunt}%　採集 {r.gather}%　EXP {r.exp} / 撃</span></div>
+        {/* 報酬表を閉じたままでも派遣前の効果が分かるようにし、過去の討伐には遡って表示しない。 */}
+        {!e.ended_at && r.terrain_bonus_percent>0 && <p className="border-l-2 border-emerald-800/50 bg-emerald-800/5 px-2 py-1 text-sm text-emerald-900">
+            所属村の地形ボーナス　<strong>攻撃力＋{r.terrain_bonus_percent}%</strong>・レア以上＋{r.terrain_bonus_percent}%
+            <span className="ml-2 inline-block text-xs">{party.length?'初回派遣時に確定済み':'初回派遣時に確定'}</span>
+        </p>}
         <Guide rules={r}/>
         {!preview && <>
             <div className="raid-tabs">{['報酬・戦績','個人ランキング','村別ランキング'].map((name,i)=>

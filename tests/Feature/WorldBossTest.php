@@ -72,6 +72,8 @@ final class WorldBossTest extends TestCase
             ->assertJsonPath('event.rules.rates.2', [0, 100, 0, 0]);
         $this->postJson($url.'/sorties', ['character' => 1, 'reference' => (string) Str::uuid()])->assertOk();
         $this->assertSame(5, BossSortie::sole()->stats['terrain_bonus_percent']);
+        // 武器がない場合も実際の出現地に応じて基礎攻撃力20に5%を乗算する。
+        $this->assertSame(21, BossSortie::sole()->stats['hit']);
 
         // 派遣後に移籍しても当人の表示と精算は同じ。ほかの参加者向けの開催マスタに補正を混ぜない。
         DB::table('users')->where('id', 1)->update(['village_id' => 2]);
@@ -82,6 +84,35 @@ final class WorldBossTest extends TestCase
             ->assertJsonPath('rewards.1.id', $event->rules['loot'][1]['id'])
             ->assertJsonPath('rewards.6.id', $event->rules['loot'][5]['id']);
         $this->assertSame($rates, $event->refresh()->rules['rates']);
+    }
+
+    public function test_boss_attack_uses_first_terrain_multiplier_after_equipment_supply_and_affinity(): void
+    {
+        // 中心を除く平地2マス。村外に出現したボスにも同じ10%を使う。
+        foreach ([3, 4] as $cell) {
+            DB::table('villages')->insert(['id' => $cell, 'center_village_id' => 1, 'hex_id' => 'outer'.$cell, 'name' => '周囲'.$cell, 'terrain_code' => 'plain']);
+        }
+        $event = $this->spawn(500, village: 2);
+        $url = self::URL.$event->id;
+        $this->withHeader('X-Boss-Ticket', $this->discover()[0]['ticket']);
+        DB::table('characters')->where('id', 1)->update(['specialty' => 2]);
+        DB::table('characters')->insert(['id' => 2, 'user_id' => 1, 'village_id' => 1]);
+        $ids = DB::table('items')->whereIn('code', ['twig_bow', 'boss_fruit_30'])->pluck('id', 'code');
+        Character::findOrFail(1)->equippedItems()->attach($ids['twig_bow'], ['slot_code' => 'weapon']);
+        DB::table('user_items')->insert(['user_id' => 1, 'item_id' => $ids['boss_fruit_30'], 'quantity' => 1]);
+        $this->getJson($url)->assertOk()->assertJsonPath('event.rules.terrain_bonus_percent', 10);
+        $this->postJson($url.'/sorties', ['character' => 1, 'reference' => (string) Str::uuid(),
+            'supplies' => ['boss_fruit_30'], 'terrain_bonus_percent' => 99])->assertOk();
+        // 地形の前に35.75を丸めると38になる。申告値は使わず、35.75 × 1.10 の最後で切り捨てる。
+        $this->assertSame(39, BossSortie::sole()->stats['hit']);
+        DB::table('users')->where('id', 1)->update(['village_id' => 2]);
+        $this->actingAs(User::findOrFail(1));
+        $this->postJson($url.'/sorties', ['character' => 2, 'reference' => (string) Str::uuid()])->assertOk();
+        $this->getJson($url.'?status=1')->assertOk()->assertJsonPath('event.rules.terrain_bonus_percent', 10)
+            ->assertJsonPath('party.0.stats.hit', 22);
+        $this->step(900);
+        $this->assertSame([39, 22], BossSortie::orderBy('id')->pluck('damage')->all());
+        $this->assertSame(439, $event->refresh()->hp);
     }
 
     public function test_scheduler_wakes_up_only_when_it_has_work(): void
@@ -225,6 +256,24 @@ final class WorldBossTest extends TestCase
         $this->assertDatabaseHas('boss_sorties', ['id' => 1, 'reason' => 'defeat']);
     }
 
+    public function test_late_boss_return_precedes_transfer_and_recovers_at_the_old_rate(): void
+    {
+        $event = $this->spawn(20, village: 2);
+        $this->withHeader('X-Boss-Ticket', $this->discover()[0]['ticket']);
+        $this->postJson(self::URL.$event->id.'/sorties', ['character' => 1, 'reference' => (string) Str::uuid()])->assertOk();
+        $s = BossSortie::sole();
+        $s->update(['damage' => 1, 'hp' => 40, 'returns_at' => $this->start + 100]);
+        $user = User::findOrFail(1);
+        $settlement = app(Settlement::class);
+        $settlement->beforeTransfer($user, $this->start + 99);
+        $this->assertNull($s->fresh()->settled_at);
+        $at = $this->start + 400;
+        // 旧所属の5分は3%ずつ、新所属での1分は1%。同じ精算が届いても戻さない。
+        $settlement->beforeTransfer($user, $at);
+        $settlement->arrive($s->id, $at + 60);
+        $this->assertSame(5600, FairyHealth::units(Character::findOrFail(1), 2, $at + 60, 100));
+    }
+
     public function test_map_journey_and_combat_start_only_after_arrival(): void
     {
         $e = $this->spawn(20, village: 2);
@@ -234,7 +283,7 @@ final class WorldBossTest extends TestCase
         $this->assertGreaterThan($this->start, $s->arrives_at);
         $this->getJson(self::URL.$e->id)->assertOk()->assertJsonMissingPath('party.0.stats.route');
         $this->getJson('/api/expeditions')->assertOk()->assertJsonCount(1, 'bosses')
-            ->assertJsonPath('bosses.0.name', 'ベニガラ')->assertJsonPath('bosses.0.target', 'away')
+            ->assertJsonPath('bosses.0.name', '栄螺鬼')->assertJsonPath('bosses.0.target', 'away')
             ->assertJsonPath('bosses.0.route.out', ['home', 'away'])->assertJsonPath('bosses.0.route.back', ['away', 'home'])
             ->assertJsonPath('bosses.0.sent_at', $this->start)->assertJsonPath('bosses.0.arrives_at', $s->arrives_at)
             ->assertJsonPath('bosses.0.next_at', $this->start + 900)->assertJsonPath('bosses.0.return_started_at', null)
@@ -312,7 +361,7 @@ final class WorldBossTest extends TestCase
     // 設定画面側でも実際の受付条件とスナップショットを検証する。
     public function test_boss_names_and_materials_stay_together_without_replacing_custom_labels(): void
     {
-        $names = ['tomori' => 'ヨイカガリ', 'shio' => 'ベニガラ', 'gonta' => 'ザンガ', 'yuki' => 'シラハヤテ'];
+        $names = ['tomori' => '衣蛸', 'shio' => '栄螺鬼', 'gonta' => '山童', 'yuki' => '烏天狗'];
         $templates = Catalog::templates();
         foreach ($names as $code => $name) {
             $this->assertSame($name, $templates[$code]['name']);
@@ -324,14 +373,18 @@ final class WorldBossTest extends TestCase
 
         // 旧環境を再現し、初期値だけが新規環境と同じ内容になることを確認する。
         $migration = require database_path('migrations/2026_12_17_010000_rename_initial_boss_materials.php');
+        // 直前の妖怪への変更も戻して、初期マスタから順番に更新した場合を再現する。
+        $yokai = require database_path('migrations/2026_12_20_070000_rename_yokai_bosses.php');
+        $yokai->down();
         $migration->down();
         $this->assertDatabaseHas('items', ['code' => 'boss_tomori_0', 'name' => 'トモリの吸盤']);
         DB::table('items')->where('code', 'boss_yuki_0')->update(['name' => '特別な綿毛']);
         DB::table('items')->where('code', 'boss_shio_7')->update(['description' => '特別な説明']);
         $migration->up();
+        $yokai->up();
         $templates['yuki']['loot'][0]['name'] = '特別な綿毛';
         $this->assertSame($templates, Catalog::templates());
-        $this->assertDatabaseHas('items', ['code' => 'boss_yuki_0', 'description' => 'シラハヤテとの戦いで得られる素材。']);
+        $this->assertDatabaseHas('items', ['code' => 'boss_yuki_0', 'description' => '烏天狗との戦いで得られる素材。']);
         $this->assertDatabaseHas('items', ['code' => 'boss_shio_7', 'description' => '特別な説明']);
     }
 
@@ -401,12 +454,12 @@ final class WorldBossTest extends TestCase
         $event = BossEvent::sole();
         $this->assertSame($groups, RewardRates::dropIds($event->rules));
         $this->assertSame($rates, $event->rules['rates']);
-        $this->assertSame('ヨイカガリの夜光墨', $event->rules['loot'][0]['name']);
+        $this->assertSame('衣蛸の夜光墨', $event->rules['loot'][0]['name']);
         $adjusted = RewardRates::forParticipant($event->rules, 30);
         $this->assertSame(array_map('floatval', $rates[0]), TerrainDropBonus::percentages($adjusted[0]));
         foreach (['code=tomori&template='.$id, 'copy='.$event->id] as $query) {
             $this->get($url.'/form?'.$query)->assertOk()
-                ->assertSeeTextInOrder(['参加貢献ドロップ', 'ヨイカガリの夜光墨', '討伐ドロップ', 'ヨイカガリの夜光墨'])
+                ->assertSeeTextInOrder(['参加貢献ドロップ', '衣蛸の夜光墨', '討伐ドロップ', '衣蛸の夜光墨'])
                 ->assertSee('name="rates[1][7]" value="12.5"', false)
                 ->assertSee('name="rates[2][0]" value="100"', false)
                 ->assertDontSee('name="rates[2][1]"', false);
@@ -565,7 +618,7 @@ final class WorldBossTest extends TestCase
         $this->assertArrayNotHasKey('loot', $saved);
         $this->get('/settings/bosses/form?code=tomori&template='.$id)->assertOk()->assertSeeText(['週末向け', '上級者用'])
             ->assertSee('name="hp" value="7500"', false)->assertSee('name="rates[0][3]" value="0.1"', false)
-            ->assertSeeText('ヨイカガリの吸盤')->assertDontSeeText('任意の素材');
+            ->assertSeeText('衣蛸の吸盤')->assertDontSeeText('任意の素材');
         $this->get('/settings/bosses/form?code=shio')->assertOk()->assertDontSeeText('上級者用');
         $this->get('/settings/bosses/form?code=shio&template='.$id)->assertNotFound();
         $this->postJson('/settings/bosses', $params)->assertUnprocessable()->assertJsonValidationErrors(['hex', 'start', 'day', 'hour']);
@@ -580,7 +633,7 @@ final class WorldBossTest extends TestCase
             'hour' => 0, 'period' => 60, 'lead' => 3, 'scale' => 120] + Catalog::templates()['tomori'];
         $id = $this->postJson('/settings/bosses', $params)->assertCreated()->json('id');
         $source = BossEvent::findOrFail($id);
-        $this->assertSame('ヨイカガリ', $source->rules['name']);
+        $this->assertSame('衣蛸', $source->rules['name']);
         // 戦闘後のHPや倍率適用済みの反撃は、次の開催の基礎値に使わない。
         $source->update(['hp' => 35]);
         $this->get('/settings/bosses/form?copy='.$id)->assertOk()->assertSeeText('複製（未登録）')

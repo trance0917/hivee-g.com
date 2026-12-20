@@ -19,7 +19,8 @@ test('青の周辺からも村の中心へ進み、開村できる中心は薄�
         { hex_id: center, is_developable: true },
         { ...founding, center_hex_id: 'invalid' },
     ]) {
-        assert.deepEqual(villageChoice(forbidden), { center: null, color: '#9da2a5' });
+        // 淡いグレーのマスは判定前も含めて選択先を持たない。
+        assert.deepEqual(villageChoice(forbidden), { center: null, color: '#c5c9cc' });
         assert.equal(villageArea([forbidden], center), undefined);
     }
 });

@@ -115,6 +115,15 @@ return [
     'ignore_paths' => [
         // 現地収穫の測位情報・プレビュー・収穫結果をリクエスト履歴に残さない。
         'api/world/gps-harvest*',
+        // 署名・決済用URL・連絡先をリクエスト記録に残さない。
+        'api/stripe/*',
+        'api/shop/orders*',
+        'contact*',
+        'email/*',
+        // 個人情報を含む問い合わせは受付テーブルだけに記録する。
+        'settings/support*',
+        'settings/ledger*',
+        'settings/purchases*',
         // 通常チャットの一時的な現在地をリクエスト履歴に残さない。
         'api/chat/location',
         'login/*',
@@ -186,7 +195,8 @@ return [
             'level' => 'error',
         ],
 
-        Watchers\MailWatcher::class => env('TELESCOPE_MAIL_WATCHER', true),
+        // 認証コードの本文をローカルのメール履歴にも残さない。
+        Watchers\MailWatcher::class => env('TELESCOPE_MAIL_WATCHER', false),
 
         Watchers\ModelWatcher::class => [
             'enabled' => env('TELESCOPE_MODEL_WATCHER', true),

@@ -13,7 +13,8 @@ export type HarvestReceipt = Site & {
     harvested_at: string; personal_gain_bps: number; tree_gain_bps: number;
     rewards: {
         item_id: number; code: string; name: string; category: string; rarity: ItemRarity;
-        quantity: number; village_bonus: boolean; mastery_bonus: 'personal' | 'tree' | null; is_new?: boolean;
+        // 発見時に限り宝箱の名前が付く。
+        treasure?: string; quantity: number; village_bonus: boolean; mastery_bonus: 'personal' | 'tree' | null; is_new?: boolean;
     }[];
 };
 export type HarvestStatus = {

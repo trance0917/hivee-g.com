@@ -30,6 +30,9 @@ final class ExpeditionHarvest
         $treeBps = (int) $members->max('tree_start_bps');
         // 出発時の所属村ごとに目的地の地形を照合する。合同遠征でも他の村の地形補正は共有しない。
         $terrainBonuses = [];
+        // 合同収穫は受付順の先頭が発見者。同じ遠征で箱を何度も探索せず、追加分はEXP計算から外す。
+        $finder = $members->sortBy('id')->first();
+        $treasure = app(TreasureChests::class)->findAt($trip->target_id, $finder->user_id, 'fairy');
         foreach ($members as $m) {
             $terrainBonus = $terrainBonuses[$m->home_id] ??= VillageTerritory::bonusPercent($m->home_id, $trip->target->terrain_code);
             $fairy = $m->fairy;
@@ -51,6 +54,9 @@ final class ExpeditionHarvest
                 $awards[] = $this->awardLine($special[0], $special[1], 1, true);
             }
             $base = array_sum(array_map(fn ($a) => $a['quantity'] * ExpeditionRules::EXPERIENCE[$a['rarity']], $awards));
+            if ($m === $finder) {
+                array_push($awards, ...$treasure);
+            }
             $m->update(['rewards' => $awards, 'exp' => ExpeditionRules::experience($base, $m->level, $members->pluck('level')->all(), $nectarSixths / 6)]);
             HuntingMastery::record($m, $trip->target_id);
         }

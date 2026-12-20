@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { FairyActionIcon } from '../FairyActionButtons';
 import GuideModal from './GuideModal';
+import AdventurePanel from './AdventurePanel';
 
 // 地図を見ながら読み返せるよう、知りたい項目だけを展開する。
 function GuideTopic({ title, children }: PropsWithChildren<{ title: string }>) {
@@ -18,6 +19,8 @@ function GuideTopic({ title, children }: PropsWithChildren<{ title: string }>) {
 export default function WorldMapGuide() {
     return (
         <GuideModal title="ワールドマップのガイド">
+            {/* 初回の達成状況を確認してから、下の操作説明へ進める。 */}
+            <AdventurePanel />
             <section className="space-y-2">
                 <h3 className="font-semibold text-amber-950">はじめての収穫</h3>
                 {/* 妖精は先に選び、どちらの方法でも所属村を確定した後に迎える。 */}
@@ -41,9 +44,11 @@ export default function WorldMapGuide() {
                     </ul>
                     <p>川や橋、浅瀬など、中心にできない地形でも周りの土地になることがあります。</p>
                 </GuideTopic>
-                <GuideTopic title="村の土地でレア率はどう変わる？">
+                <GuideTopic title="村の土地でレア率やボスへの攻撃力はどう変わる？">
                     <p>中心を除く周囲の土地を、地形別に1マスにつき＋5％で数えます。例えば山が3マスなら、村の外を含むすべての山でレア以上の確率が1.15倍になります。</p>
                     <p>元の確率が10％なら11.5％です。妖精の収穫遠征、現地収穫、ボス討伐に効果があり、村独自の抽選にはかかりません。</p>
+                    {/* ボスの種類ではなく、その開催の出現マスと所属村の周囲を照合する。 */}
+                    <p>山に出現したボスへの攻撃力も同じく1.15倍。武器や果実、系統相性を反映した1撃が40なら46になります。武器なしでも有効です。攻撃力と報酬の補正は、そのボスに初めて派遣したときに決まり、移籍や再派遣でも変わりません。</p>
                 </GuideTopic>
                 {/* 地図の四隅からできることを、スマホの表示場所も含めて案内する。 */}
                 <GuideTopic title="村の情報や持ち物、設定はどこ？">
@@ -143,6 +148,9 @@ export default function WorldMapGuide() {
                     <p>閉じたときは「持ち物」の「ログインボーナス」から開き直せます。お休みした日があっても、次は続きの日数から進みます。</p>
                 </GuideTopic>
 
+                <GuideTopic title="隠し宝箱はどこで見つかる？">
+                    <p>隠し宝箱が置かれたマスで最初に収穫すると、必ず中身を獲得します。遠征と現地収穫の両方で見つかります。合同の場合は受付順で最初の妖精が持ち帰ります。見つかった箱は別のマスへ移ります。</p>
+                </GuideTopic>
                 <GuideTopic title="収穫にはどのくらい時間がかかる？">
                     <p>妖精の候補に出る時間は<strong>片道</strong>です。「所要時間」には出発待ち・往路・収穫・復路が含まれます。合同収穫では仲間の到着を待つこともあります。</p>
                     <p>今いるマスでの<strong>駐屯地収穫</strong>は単独限定で、妖精1体につき1日3回までです。日付は日本時間の午前0時に切り替わります。0マスでも行きと帰りに各1マス分の時間がかかります。</p>

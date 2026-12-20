@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\VillageController;
 use App\Http\Controllers\Settings\AnnouncementController;
+use App\Http\Controllers\Settings\OperationsController;
+use App\Http\Controllers\Settings\RewardsController;
 use App\Http\Controllers\Settings\BossSettingsController;
 use App\Http\Controllers\Settings\ChatControlController;
 use App\Http\Controllers\Settings\ItemMasterController;
@@ -20,6 +22,24 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::class)->group(function () {
     Route::view('/', 'settings.index')->name('index');
+    // 調査と報酬の設定も既存の管理認証とCSRF保護の内側に置く。
+    Route::controller(OperationsController::class)->group(function () {
+        Route::get('operations', 'index')->name('operations');
+        Route::get('users/{id}', 'player')->whereNumber('id')->name('player');
+        Route::get('purchases', 'transactions')->defaults('onlyPurchases', true)->name('purchases');
+        Route::get('ledger', 'transactions')->name('ledger');
+        Route::get('sales', 'sales')->name('sales');
+        Route::get('support', 'support')->name('support');
+        Route::patch('support/{id}', 'respond')->whereNumber('id')->name('respond');
+    });
+    Route::controller(RewardsController::class)->group(function () {
+        Route::get('gifts', 'gifts')->name('gifts');
+        Route::post('gifts', 'distribute')->middleware('throttle:20,1,distribute-')->name('distribute');
+        Route::get('treasures', 'treasures')->name('treasures');
+        Route::post('treasures/{id?}', 'saveTreasure')->whereNumber('id')->name('treasures.save');
+        Route::get('forge', 'forge')->name('forge');
+        Route::patch('forge/{id}', 'cost')->whereNumber('id')->name('forge.cost');
+    });
     // 記事の公開・取り下げは設定画面の認証とWebのCSRF検証を通す。
     Route::resource('announcements', AnnouncementController::class)
         ->only(['index', 'create', 'store', 'edit', 'update'])->whereNumber('announcement');

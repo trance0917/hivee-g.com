@@ -16,15 +16,36 @@ final class Settlement
 {
     public function __construct(private ExperienceService $exp) {}
 
+    // 旧所属での回復を区切る前に、定時処理を待っている本人の帰着だけを確定する。
+    public function beforeTransfer(User $owner, int $at): void
+    {
+        foreach ($owner->characters()->lockForUpdate()->get() as $fairy) {
+            if ($fairy->boss_sortie_id) {
+                $this->arrive($fairy->boss_sortie_id, $at);
+                $fairy->refresh();
+            }
+            if ($fairy->hp_since !== null) {
+                FairyHealth::pause($fairy, $owner->village_id, $at);
+                FairyHealth::resume($fairy, $at);
+                $fairy->save();
+            }
+        }
+    }
+
     // 帰着と成功加算は別の台帳。どちらが先に実行されても単一のユーザー行で直列化。
     public function arrive(int $id, int $now): void
     {
         DB::transaction(function () use ($id, $now) {
-            $s = BossSortie::whereKey($id)->whereNull('settled_at')->where('returns_at', '<=', $now)->lockForUpdate()->first();
+            // 移籍処理と同じく所有者を先にロックし、先行精算を再確認する。
+            $owner = BossSortie::whereKey($id)->whereNull('settled_at')->where('returns_at', '<=', $now)->value('user_id');
+            if (!$owner) {
+                return;
+            }
+            $u = User::withTrashed()->lockForUpdate()->findOrFail($owner);
+            $s = BossSortie::whereKey($id)->where('user_id', $owner)->whereNull('settled_at')->where('returns_at', '<=', $now)->lockForUpdate()->first();
             if (! $s) {
                 return;
             }
-            $u = User::withTrashed()->lockForUpdate()->findOrFail($s->user_id);
             $f = Character::where('user_id', $u->id)->where('boss_sortie_id', $id)->lockForUpdate()->findOrFail($s->character_id);
             if (! $s->damage) {
                 foreach ($s->stats['items'] as $item) {

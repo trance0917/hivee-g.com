@@ -27,7 +27,8 @@ final class Dispatch
     {
         // 確定時は選択した1体だけを再計算し、別の駐屯地まで経路を探索しない。
         $fairies = $u->characters()->when($only !== null, fn ($q) => $q->whereKey($only))
-            ->with(['equippedItems.equipmentDefinition.effects', 'equippedItems.equipmentDefinition.weaponType.effects'])->get()->filter(self::available(...));
+            // 戦闘予測にも装備セットの効果を含める。
+            ->with(['equippedItems.equipmentDefinition.effects', 'equippedItems.equipmentDefinition.weaponType.effects', 'equippedItems.equipmentDefinition.equipmentSet.effects'])->get()->filter(self::available(...));
         $paths = $event && $fairies->count() ? $this->booking->journeys(Village::findOrFail($event->village_id), $fairies->pluck('village_id')->unique()->values()->all()) : [];
 
         // 表示HPと次の回復予定を同じ時刻で計算し、詳細画面での再取得を必要な時だけ行う。
@@ -74,7 +75,7 @@ final class Dispatch
         abort_unless(! $e->ended_at && $e->starts_at <= $at && $e->next_at > $at, 409, '戦闘の締切を過ぎました。最新の状況を確認してください。');
     }
 
-    /** 同じ開催での再派遣・複数の妖精・移籍でも、本人の初回派遣時の抽選率を使い続ける。 */
+    /** 同じ開催での再派遣・複数の妖精・移籍でも、本人の初回派遣時の抽選率と攻撃補正を使い続ける。 */
     public static function terrainBonus(User $user, BossEvent $event, ?BossSortie $first): int
     {
         if ($first !== null) {
@@ -125,8 +126,15 @@ final class Dispatch
             abort_unless($limit >= 1 && $limit <= $cap, 422, '攻撃回数を確認してください。');
             $weapon = (int) $effects->where('stat_code', 'boss_attack_pct')->sum('value');
             abort_if($quote['weapon'] !== $weapon || $quote['max'] !== $max || $quote['speed'] !== ExpeditionRules::speed($effects), 409, '装備が変わりました。');
+            // 開催と本人をロックした後に決める。最初の派遣が無傷で帰還しても補正を変えない。
+            $first = BossSortie::where('event_id', $e->id)->where('user_id', $u->id)->orderBy('id')->first(['stats']);
+            $terrain = self::terrainBonus($u, $e, $first);
             $rate = $e->rules[$f->specialty->value === 1 ? 'hunt' : 'gather'];
-            $hit = max(1, intdiv((18 + 2 * $f->level) * (100 + $weapon) * (100 + ($buffs['fruit'] ?? 0)) * $rate, 1000000));
+            // 武器・果実・相性に地形を乗算し、1撃の確定時だけ切り捨てる。連戦時は保存済みの hit を使う。
+            $hit = max(1, intdiv(
+                (18 + 2 * $f->level) * (100 + $weapon) * (100 + ($buffs['fruit'] ?? 0)) * $rate * (100 + $terrain),
+                100_000_000
+            ));
             $taken = intdiv($e->rules['counter'] * (100 - ($buffs['guard'] ?? 0)), 100);
             // 倉庫ロック下で一度だけ引き落とす。未攻撃の派遣のみ帰着時に戻す。
             foreach ($ids as $item) {
@@ -134,9 +142,7 @@ final class Dispatch
             }
             $stats = compact('cap', 'hit', 'taken', 'buffs') + ['level' => $f->level, 'name' => $f->name, 'items' => $ids, 'origin' => $f->village_id,
                 'back' => $quote['back'], 'route' => $quote['route'], 'max' => FairyHealth::max($f, $effects, $buffs['dew'] ?? 0)];
-            // 開催と本人をロックした後に決める。最初の派遣が無傷で帰還しても補正を変えない。
-            $first = BossSortie::where('event_id', $e->id)->where('user_id', $u->id)->orderBy('id')->first(['stats']);
-            $stats['terrain_bonus_percent'] = self::terrainBonus($u, $e, $first);
+            $stats['terrain_bonus_percent'] = $terrain;
             $s = BossSortie::create(['event_id' => $e->id, 'user_id' => $u->id, 'character_id' => $f->id, 'home_id' => $u->village_id, 'reference' => $ref,
                 'stats' => $stats, 'sent_at' => $at, 'arrives_at' => $arrival, 'hp' => $hp, 'hit_limit' => $limit]);
             $f->boss_sortie_id = $s->id;

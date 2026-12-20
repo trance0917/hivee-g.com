@@ -3,7 +3,8 @@ import type { WeaponInfo } from '../WeaponDetails';
 import type { ItemRarity } from '../itemRarity';
 
 export type Kind = 'topup' | 'item';
-type OrderKind = Kind | 'fairy' | 'bundle' | 'bulk' | 'gacha';
+// 失効はサーバーだけが起票する。決済URLは注文開始の応答にのみ含まれる。
+type OrderKind = Kind | 'fairy' | 'bundle' | 'bulk' | 'gacha' | 'expiry';
 export type BundleItem = {id:number; name:string; code:string; category:string; rarity:ItemRarity; quantity:number};
 export type GachaPrize = Omit<BundleItem, 'quantity'> & { chance_bp:number };
 export type Gacha = {code:string; name:string; price:number; quote:string; days_left:number|null; prizes:GachaPrize[]};
@@ -32,9 +33,12 @@ export type Pack = {
     bonus_coins: number;
     bonus_percent: number;
 };
-export type Catalog = { balance: number; paid_balance: number; gachas: Gacha[]; products: Product[]; bundles: Bundle[]; packs: Pack[]; mock_payments: boolean; fairy_offer: FairyOffer };
-export type Intent = { reference: string; kind: OrderKind; code: string; quantity: number; unit_coins?: number; quote?: string };
+export type Catalog = { balance: number; paid_balance: number; gachas: Gacha[]; products: Product[]; bundles: Bundle[]; packs: Pack[]; mock_payments: boolean; stripe_payments: boolean; fairy_offer: FairyOffer;
+    lots: {remaining:number; expires_at:string}[]; legacy_paid:number };
+export type Intent = { reference: string; kind: Exclude<OrderKind,'expiry'>; code: string; quantity: number; unit_coins?: number; quote?: string; amount_jpy?: number; bonus_coins?: number };
 export type Order = {
+    checkout_url?: string;
+    product_code: string;
     reference: string;
     kind: OrderKind;
     bundle_details?: {contents:BundleItem[]; note:string|null} | null;

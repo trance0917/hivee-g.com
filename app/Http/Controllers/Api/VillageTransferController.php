@@ -64,13 +64,7 @@ class VillageTransferController extends Controller
             }
             CharacterArrivals::settleForOwner($owner, $at);
             // 移籍前の回復率を、移籍後の経過時間に適用しない。
-            foreach ($owner->characters()->lockForUpdate()->get() as $fairy) {
-                if ($fairy->hp_since !== null) {
-                    \App\Services\Bosses\FairyHealth::pause($fairy, $owner->village_id, $at->timestamp);
-                    \App\Services\Bosses\FairyHealth::resume($fairy, $at->timestamp);
-                    $fairy->save();
-                }
-            }
+            app(\App\Services\Bosses\Settlement::class)->beforeTransfer($owner, $at->timestamp);
             VillageSuccession::handOver($owner, $villages->get($owner->village_id), $input['successor_id'] ?? null);
             $owner->enterVillage($target, $at);
             $owner->village_transfer_available_at = $hours ? $at->copy()->addHours($hours) : null;

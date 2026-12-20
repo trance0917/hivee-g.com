@@ -110,6 +110,8 @@ trait WorldFixture
         (require database_path('migrations/2026_12_16_110100_create_gps_harvest_states.php'))->up();
         // 初期武器の旧レシピを作成した後に、本体と同じ順序で廃止品を除去する。
         (require database_path('migrations/2026_12_17_030000_remove_arca.php'))->up();
+        // 妖精・GPSで同じ箱の現在地を使う。
+        (require database_path('migrations/2026_12_20_040000_create_treasure_chests.php'))->up();
         DB::table('terrains')->where('code', 'plain')->update(['harvest_seconds' => 0]);
         Schema::create('village_neighbors', function (Blueprint $t) {
             $t->string('hex_id'); $t->string('neighbor_hex_id');

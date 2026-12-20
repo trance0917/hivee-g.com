@@ -106,6 +106,8 @@ export function Receipt({ order: o, refresh }: { order: Order; refresh: () => vo
                   ['受取合計', <CoinAmount amount={e.delta}/>],
                   ['決済方法', o.provider === 'mock' ? '模擬決済' : 'Stripe'],
               ]
+            // 自動失効は商品購入や有料ガチャの使用数に含めない。
+            : o.kind === 'expiry' ? [['失効したコイン', <CoinAmount amount={-e.delta}/>]]
             : o.kind === 'gacha' ? [
                   ['ガチャ', o.product_name], ['抽選回数', number(o.quantity) + '回'],
                   ['使用した有料コイン', <CoinAmount amount={-e.delta}/>],
@@ -125,7 +127,7 @@ export function Receipt({ order: o, refresh }: { order: Order; refresh: () => vo
     );
     return (
         <>
-            <p className="shop-success">{o.kind === 'fairy' ? '妖精の追加が完了しました' : o.kind === 'topup' ? '決済が完了しました' : '商品を倉庫に届けました'}</p>
+            <p className="shop-success">{o.kind === 'expiry' ? 'コインの有効期限が切れました' : o.kind === 'fairy' ? '妖精の追加が完了しました' : o.kind === 'topup' ? '決済が完了しました' : '商品を倉庫に届けました'}</p>
             {o.gacha_details && <ol className="my-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="抽選結果">
                 {o.gacha_details.wins.map((id, i) => {
                     const prize = o.gacha_details!.prizes.find(p => p.id === id)!;

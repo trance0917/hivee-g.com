@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Item;
-use App\Models\ShopCoinEntry;
 use App\Models\ShopOrder;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -17,8 +16,7 @@ class ShopCheckout
     public function balances(int $userId): array
     {
         // 所有者と連番の索引で最後の仕訳を読む。ショップコインの残高は倉庫の在庫と独立して管理する。
-        $entry = ShopCoinEntry::where('user_id', $userId)->latest('id')->first(['balance_after', 'paid_balance_after']);
-        return ['balance' => (int) $entry?->balance_after, 'paid_balance' => (int) $entry?->paid_balance_after];
+        return array_intersect_key(ShopWallet::overview($userId), ['balance' => true, 'paid_balance' => true]);
     }
 
     public function balance(int $userId): int
@@ -28,7 +26,7 @@ class ShopCheckout
 
     public function purchase(int $userId, array $intent): ShopOrder
     {
-        return DB::transaction(function () use ($userId, $intent) {
+        $order = DB::transaction(function () use ($userId, $intent) {
             // 残高が0で仕訳がまだ無い初回でも直列化できる。収穫処理とも所有者ロックの順序を合わせる。
             $user = User::query()->lockForUpdate()->findOrFail($userId);
             $order = ShopOrder::where('user_id', $userId)->where('reference', $intent['reference'])->first();
@@ -44,18 +42,27 @@ class ShopCheckout
             }
 
             $now = CarbonImmutable::now();
-            ['balance' => $balance, 'paid_balance' => $paid] = $this->balances($userId);
+            $before = ShopWallet::amounts($userId, $now);
+            ['balance' => $balance, 'paid_balance' => $paid] = $before;
             if ($intent['kind'] === 'topup') {
-                if (! config('shop.mock_payments')) {
+                $stripe = StripeCheckout::enabled();
+                if (!$stripe && !StripeCheckout::mock()) {
                     throw ValidationException::withMessages(['payment' => '現在コインの購入を停止しています。'])->status(503);
                 }
                 $pack = $this->catalog->packs()->get($intent['code']);
                 if (! $pack || $intent['quantity'] !== 1) {
                     throw ValidationException::withMessages(['code' => 'コインプランを選び直してください。']);
                 }
-                $terms = ['provider' => 'mock', 'product_name' => $pack['base_coins'].'コインパック',
+                $terms = ['provider' => $stripe ? 'stripe' : 'mock', 'product_name' => $pack['base_coins'].'コインパック',
                     'amount_jpy' => $pack['amount_jpy'], 'base_coins' => $pack['base_coins'],
                     'bonus_percent' => $pack['bonus_percent'], 'bonus_coins' => $pack['bonus_coins']];
+                if ($stripe) {
+                    abort_unless(($intent['amount_jpy'] ?? null) === $pack['amount_jpy']
+                        && ($intent['bonus_coins'] ?? null) === $pack['bonus_coins'], 409, '価格または特典が変わりました。再度ご確認ください。');
+                    return ShopOrder::forceCreate($terms + ['user_id' => $userId, 'reference' => $intent['reference'],
+                        'kind' => 'topup', 'status' => 'pending', 'product_code' => $intent['code'], 'quantity' => 1,
+                        'stripe_live' => StripeCheckout::live(), 'created_at' => $now]);
+                }
                 $delta = $pack['base_coins'] + $pack['bonus_coins'];
                 $paid += $delta;
             } elseif ($intent['kind'] === 'gacha') {
@@ -94,11 +101,14 @@ class ShopCheckout
             $order = ShopOrder::forceCreate($terms + ['user_id' => $userId, 'reference' => $intent['reference'],
                 'kind' => $intent['kind'], 'status' => 'completed', 'product_code' => $intent['code'],
                 'quantity' => $intent['quantity'], 'created_at' => $now, 'completed_at' => $now]);
-            ShopCoinEntry::forceCreate(['order_id' => $order->id, 'user_id' => $userId, 'delta' => $delta,
-                'balance_after' => $balance + $delta, 'paid_balance_after' => min($paid, $balance + $delta), 'created_at' => $now]);
+            ShopWallet::purchase($order, $before, $delta, min($paid, $balance + $delta), $now);
 
             return $order->refresh()->load('entry');
         }, 3);
+
+        // DBロックを保持したまま外部通信しない。応答消失後も同じ注文・同じセッションを使う。
+        return $order->provider === 'stripe' && $order->status === 'pending'
+            ? app(StripeCheckout::class)->start($order) : $order;
     }
 
     private function deliver(int $userId, Item $item, int $quantity): void

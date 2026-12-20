@@ -52,7 +52,8 @@
                     <img alt="" loading="lazy" src="{{ $user->avatar_url }}" class="size-11 shrink-0 rounded-full border border-slate-200 bg-slate-50 object-cover">
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-2">
-                            <strong class="break-all">{{ $user->name ?: '名前未設定' }}</strong>
+                            {{-- 詳細の確認に代理ログインは必要ない。 --}}
+                            <a class="break-all font-bold underline" href="{{ route('settings.player',$user->id) }}">{{ $user->name ?: '名前未設定' }}</a>
                             @if ($user->is_test_user)<span class="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-xs text-teal-800">テスト</span>@endif
                         </div>
                         <p class="mt-0.5 break-all text-sm text-slate-600">{{ $user->text_id ? '@'.$user->text_id : '公開ID未設定' }} <span class="ml-1 whitespace-nowrap text-xs">ID {{ $user->id }}</span></p>

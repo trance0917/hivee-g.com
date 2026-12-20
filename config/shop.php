@@ -1,6 +1,12 @@
 <?php
 
 return [
+    // 鍵と署名シークレットが揃い明示的に有効にした環境だけCheckoutを開く。
+    'stripe' => [
+        'enabled' => env('SHOP_STRIPE_ENABLED', false),
+        'secret' => env('STRIPE_SECRET_KEY'),
+        'webhook' => env('STRIPE_WEBHOOK_SECRET'),
+    ],
     // 実課金への移行時も、開発用の即時付与は明示した環境だけで有効にする。
     'mock_payments' => env('SHOP_MOCK_PAYMENTS', in_array(env('APP_ENV'), ['local', 'testing'], true)),
     // 現在1体所有しているときの追加価格から、9体所有時の追加価格まで順に並べる。

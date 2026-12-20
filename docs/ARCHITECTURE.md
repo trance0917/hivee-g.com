@@ -80,7 +80,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 ### SNS連携・退会・プロフィール設定
 
 - [SNSログイン](../app/Http/Controllers/LoginController.php)では登録済みのSNS識別子を優先する。初めての連携は確認済みメールを正規化し、同じメールの現役アカウントに紐付ける。メールを取得できても確認済みと判定できない場合は、10分有効の6桁のコードをメールで送り、5回間違えると再ログインを求める。メールのないSNSは識別子で登録する。
-- 現役の空でないメールには `users.active_email` の一意制約を使う。将来のメール登録はメール確認後、トランザクション内で `AccountIdentity::resolveVerifiedEmail` を共用し、パスワード設定時に `email_login_enabled_at` を記録する。メール・パスワードでの登録とログインは今後の機能。
+- メール登録・再設定は `/login/email`。送信時のユーザーと変更前の認証情報に結び付けた10分間の確認コードを同じセッションで照合する。現役の `users.active_email` の一意制約と `AccountIdentity::resolveVerifiedEmail` をSNSと共用する。設定時に `email_login_enabled_at` を記録。退会前の確認コードを再登録には使えない。
 - `/account/withdraw` の確認画面からPOSTすると、SNS連携と認証資格を解除し、ユーザーを論理削除する。同じSNSやメールで再登録すると新しいユーザーIDが発行され、購入・妖精・個人チャットは以前のIDに残る。退会時点の公開ID（`text_id`）は旧アカウントに予約される。村長の退会時は[後任を決める](VILLAGE_PROGRESSION.md#village-mayor)。
 - プロフィール画像と村旗は「画像を変更」から画像の選択・削除ができる。未設定なら直接ファイル選択を開き、削除時は確認を挟む。プロフィール画像は本人が選んだ範囲を256×256のPNGで保存し、画面では丸く表示する。削除後は既定アイコンに戻る。
 - 設定で変更したユーザー名は14日、公開IDは30日後に再変更できる。初回登録・導入前のアカウントは最初の編集が可能。変更時刻を項目ごとに記録し、保存時にユーザー行をロックして判定する。公開IDは大文字と小文字を区別しない。
@@ -170,6 +170,9 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 | 商品・プラン | [shop.php](../config/shop.php) に販売候補・絞り込み・コイン購入プランを設定する。[ShopCatalog](../app/Services/ShopCatalog.php) は価格が設定された品目を `items.shop_price_coins` の単価で掲載する。 |
 | 注文・履歴API | [ShopController](../app/Http/Controllers/Api/ShopController.php) が購入依頼を検証し、ログインユーザー本人の残高・履歴・明細を返す。 |
 | 取引の確定 | [ShopCheckout](../app/Services/ShopCheckout.php) が購入者の行をロックして取引番号を照合し、注文・コイン仕訳・商品購入時の倉庫加算を一括で確定する。 |
+| 実決済・期限 | [StripeCheckout](../app/Services/StripeCheckout.php) と [ShopWallet](../app/Services/ShopWallet.php) が決済通知、購入単位の残高・配賦、失効を管理。[接続と検証](SHOP.md#stripe接続時の引き継ぎ) |
+| 運営 | `Settings/OperationsController` は調査・売上・問い合わせ、`Settings/RewardsController` は配布・宝箱・討伐工房を担当。いずれも既存の管理Basic認証。公開の `/contact` は support_requests に保存し、返信は手動。FAQは `/faq`、メンテナンス画面は `errors/503.blade.php`。 |
+| ガイドと収穫 | `AdventurePanel` をガイド表示時に読み込む。`AdventureRewards` が本人の進捗・受取を確定し、`TreasureChests` は遠征・GPSの収穫確定時に共通の箱を移す。 |
 
 価格表、履歴の調査手順、並列テストの実行方法は[ショップ仕様](SHOP.md)を参照。
 
@@ -378,13 +381,15 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - `useExpeditions` はサーバー時刻と到着予定から現地待機に切り替える。到着だけでは追加通信を行わない。`mapCharacters` と `worldModelLayer` が歩行と現地の配置、`bossPins` が本人の到着数、`FairyDock` が各妖精の状態と残り時間を表示する。戦闘参加の判定は引き続き `Battle` が行う。
 
 - [地図と討伐API](API.md#bosses) は `BossController` が返す。[bossPins.ts](../resources/js/pages/world/map/bossPins.ts) は `preview` が真なら[魔獣マーク](../public/assets/images/map-markers/boss-preview.png)を濃いグレーで表示する。開催中はズーム11未満で同じマークを赤くし、11以上で本体とHPゲージを描く。広域では3Dモデルの新規読み込みと待機描画を止める。ズーム変更で開催状態や詳細の参照先は変えない。WebGL描画を利用できない場合は近距離でボス名を表示する。
-- [bossModels.ts](../resources/js/pages/world/map/bossModels.ts) は表示範囲で出現中の種類に限り、[ボス画像と同じフォルダ](../public/assets/images/bosses)から `{code}.glb` を読み込む。[worldModelLayer.ts](../resources/js/pages/world/map/worldModelLayer.ts) で精霊樹とボスを同じ3Dシーンに描き、奥行きで重なりを決める。HP・到着数・タップ範囲は待機姿勢の輪郭を画面に投影して配置し、威嚇中も固定する。同種の個体は形状と材質を共有し、威嚇は選択した個体だけで再生する。
+- [bossModels.ts](../resources/js/pages/world/map/bossModels.ts) は表示範囲で出現中の種類に限り、[ボス画像と同じフォルダ](../public/assets/images/yokai)から `{code}.glb` を読み込む。[worldModelLayer.ts](../resources/js/pages/world/map/worldModelLayer.ts) で精霊樹とボスを同じ3Dシーンに描き、奥行きで重なりを決める。HP・到着数・タップ範囲は待機姿勢の輪郭を画面に投影して配置し、威嚇中も固定する。同種の個体は形状と材質を共有し、威嚇は選択した個体だけで再生する。
 - [modelView.ts](../resources/js/pages/world/map/modelView.ts) は妖精・村人・ボスの立ち姿の傾きを共有する。待機中の妖精、所属村のユーザー、ボスの正面は精霊樹と同じ地図上の方角（初期表示で左下）に固定し、移動中の妖精は進行方向を向く。ボスの配置はH3中心を基準に、胴体の軸（X=0）と接地位置から求める。単体では地図の傾きに合わせて胴体を中央に寄せ、討伐隊がいるときは足元を中央に置く。
 - ボスのGLBは1,000,000バイト以下で、シーンの `extras.width`、待機の `Idle` と威嚇の `Threat` を含む。固定脚は `Root` 直下のメッシュ、可動腕のみの個体は全体の底面を接地の基準にする。差し替え時は `node --test tests/bossModels.test.mjs` で4体の位置・向き・動きを確認する。
 - [BossBoard.tsx](../resources/js/pages/world/components/bosses/BossBoard.tsx) の `Guide` は予告中から[ドロップ表](WORLD_BOSSES.md#drop-guide)を表示する。等級は `rules.loot` の `rarity` から取り、当選率は `rules.rates` から別に読む。[boss.css](../resources/js/pages/world/components/bosses/boss.css) は表の親要素の幅が490px以下で宝石を素材名の下に移す。
 - `BossSettingsController` は管理者専用の開催一覧と追加モーダルを返す。`resources/views/settings/bosses.blade.php` は一覧だけを読み、地図の中心・素材・ボス別テンプレートはモーダルを開いたときに取得する。`boss_templates` はボスコードと設定名の組を一意にし、編集できる値だけを保存する。
 - ボスの出現予約と村独自ドロップは、地図を開いたときだけ[マス選択の共通処理](../resources/js/settings/cellMap.ts)を読み込む。ワールドの `registeredHexLayer.ts` を共有し、表示範囲の登録済みH3マスを地形色で描く。閉じたときは通信と地図を破棄する。検索とマスの選択だけで村データや予約は更新されない。
 - `BossSetup` は予約とテンプレートで2表の品目IDと3列の割合を検証する。テンプレートには順序付きの `drop_ids` と `rates` を保存し、旧テンプレートでは標準の品目IDを補う。登録時に村の行をロックして期間の重なりを再検証し、`Catalog` のボス名とアイテムマスタの品目情報を使って新しい `boss_events.rules` を確定する。テンプレートに戦闘処理は走らない。
+- [妖怪への移行](../database/migrations/2026_12_20_070000_rename_yokai_bosses.php)では、コードと旧標準名が一致した場合だけ `items.name`、`boss_events.rules` のボス名と `loot` の品名、`boss_payouts.rewards` の品名を更新する。`items.description` は独立に旧標準文と照合する。既存の品目IDと数量、戦闘結果、テンプレート名、配信済みの通知とチャット本文は変更しない。
+- [Dispatch](../app/Services/Bosses/Dispatch.php) は開催と本人をロックした後に初回派遣の地形補正を決定し、報酬と共通の率で1撃を計算する。派遣前の予測は [bossHit](../resources/js/pages/world/components/bosses/bossProgress.ts) を使う。現地待機の予測と `Battle` は `stats.hit` を使い、補正の二重適用を防ぐ。
 - `RewardRates` は参加列の長さで開催時点の `loot` を2表に分け、複製・詳細表示・精算で同じ境界を使う。地形ボーナスを列ごとに適用し、抽選には整数の重み、ガイドには百分率を渡す。既存の開催も同じ形式で読み取れる。
 - `app/Services/Bosses` の `Dispatch` が移動・持参品・現地操作、`Battle` が定時戦闘、`Settlement` が帰着と報酬、`FairyHealth` が経過時間によるHP回復を担当する。`characters.boss_sortie_id` は帰着処理完了まで保持し、収穫や駐屯地移動との重複を防ぐ。
 - [再開手順と負荷検証](WORLD_BOSSES.md#operations)を参照。`routes/console.php` の定期実行が必要。専用チャットの発言は `boss_messages`、獲得品のお知らせは本人の通知に入る。

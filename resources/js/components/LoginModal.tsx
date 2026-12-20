@@ -75,6 +75,8 @@ export default function LoginModal() {
                     </a>
                 </div>
 
+                {/* 既存のSNSと同じ確認済みアドレスで利用できる。 */}
+                <a className="block py-3 text-center text-sm underline underline-offset-4" href="/login/email">メールでログイン・新規登録</a>
                 {/* フッター規約案内 */}
                 <div className="mt-5 border-t border-[rgba(196,173,135,0.35)] pt-3 text-center text-[13px] text-[#53422c]">
                     {/* 認証サービスに移る前に規約とデータの扱いを読めるようにする。 */}

@@ -10,6 +10,17 @@
     @php
         // 担当する作業ごとに入口をまとめる。アクセス権は各リンク先の管理ルートで判定する。
         $groups = [
+            // 売上は本番の入金、取引履歴はテストや失効を含む台帳。
+            '運営・決済' => [
+                'icon' => 'M3 3v18h18 M7 17v-5 M12 17V6 M17 17V9',
+                'links' => [
+                    'settings.operations' => '運営ダッシュボード',
+                    'settings.purchases' => 'コイン購入履歴',
+                    'settings.ledger' => 'コイン取引履歴',
+                    'settings.sales' => '売上管理',
+                    'settings.support' => 'お問い合わせ',
+                ],
+            ],
             'ユーザー管理' => [
                 'icon' => 'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3.5 3.5 0 0 1 0 6.5 M18 14a5 5 0 0 1 4 5v2',
                 // ユーザーの確認と作成を設定トップから直接開けるようにする。
@@ -33,6 +44,9 @@
                     'settings.announcements.index' => 'トップのお知らせ',
                     // 出現場所と報酬は開催単位で登録する。
                     'settings.bosses' => 'ボス討伐の管理',
+                    'settings.treasures' => '隠し宝箱',
+                    'settings.gifts' => 'アイテム配布',
+                    'settings.forge' => '討伐工房の必要素材数',
                     // ログイン間隔が空いても日数を引き継ぐので、受取画面と呼び名を揃える。
                     'settings.login-bonuses.index' => '通算ログインボーナス',
                 ],

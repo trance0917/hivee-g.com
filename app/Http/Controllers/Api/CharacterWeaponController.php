@@ -45,8 +45,10 @@ class CharacterWeaponController extends Controller
 
     public function craft(Request $request, WarehouseCrafting $crafting)
     {
-        $input = $request->validate(['recipe_id' => ['required', 'integer', 'min:1'], 'reference' => ['required', 'uuid']]);
-        $crafting->craft($request->user()->id, $input['recipe_id'], $input['reference']);
+        // 討伐工房は表示した必要数も照合する。
+        $input = $request->validate(['recipe_id' => ['required', 'integer', 'min:1'], 'reference' => ['required', 'uuid'],
+            'expected_cost' => ['sometimes', 'integer', 'min:1']]);
+        $crafting->craft($request->user()->id, $input['recipe_id'], $input['reference'], $input['expected_cost'] ?? null);
         return response()->noContent();
     }
 }

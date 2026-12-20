@@ -57,7 +57,8 @@ function Receipt({ data, fresh }: { data: HarvestReceipt; fresh: boolean }) {
                 <Thumbnail item={{ ...item, category_code: item.category }} special={item.village_bonus} />
                 <div className="min-w-0 grow break-all">
                     <div>{item.name}{item.is_new && <span className="ml-1 text-xs text-rose-800">初収穫</span>}</div>
-                    <p className="text-xs text-stone-600">{rarities[item.rarity].label}・{item.village_bonus ? '村独自' :
+                    {/* 通常の追加収穫と宝箱を区別する。 */}
+                    <p className="text-xs text-stone-600">{rarities[item.rarity].label}・{item.treasure ? '宝箱「'+item.treasure+'」発見！' : item.village_bonus ? '村独自' :
                         item.mastery_bonus === 'tree' ? '精霊樹の熟練ボーナス' : item.mastery_bonus === 'personal' ? '個人の熟練ボーナス' : '基本収穫'}</p>
                 </div>
                 <strong className="tabular-nums">×{item.quantity}</strong>

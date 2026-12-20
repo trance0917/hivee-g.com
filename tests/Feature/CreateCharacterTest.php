@@ -279,6 +279,8 @@ class CreateCharacterTest extends TestCase
             '2026_12_08_010000_register_village_collectibles',
             // 村の詳細・地図ではGPS側の在庫も参照する。
             '2026_12_16_110000_create_village_gps_drops',
+            // 遠征確定で探索する共通の宝箱。
+            '2026_12_20_040000_create_treasure_chests',
         ] as $migration) {
             (require database_path("migrations/{$migration}.php"))->up();
         }
@@ -291,6 +293,8 @@ class CreateCharacterTest extends TestCase
         $this->postJson('/api/characters', ['name' => '若葉', 'specialty' => 1])->assertOk();
         $this->createHarvestPreviewTables();
         (require database_path('migrations/2026_12_05_020000_create_shop_transactions.php'))->up();
+        // 注文と同じテスト用DBで期限・充当先も追う。
+        (require database_path('migrations/2026_12_20_030000_add_shop_settlement.php'))->up();
         (require database_path('migrations/2026_12_07_090000_create_shop_gachas.php'))->up();
         (require database_path('migrations/2026_12_05_030000_allow_pending_fairy_selection.php'))->up();
         config(['shop.mock_payments' => true]);

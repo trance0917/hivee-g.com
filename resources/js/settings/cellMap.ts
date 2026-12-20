@@ -25,6 +25,8 @@ export function mountCellMap(
     center: MapCell | null,
     choose: (cell: MapCell | null) => void,
     inform: (message: string) => void,
+    // 宝箱では複数の候補を同時に強調する。通常の村選びは従来どおり1マス。
+    candidates?: Set<string>,
 ) {
     maplibregl.setWorkerUrl(workerUrl);
     const map = new maplibregl.Map({
@@ -43,10 +45,10 @@ export function mountCellMap(
         if (!source) return;
         source.setData({
             type: 'FeatureCollection',
-            features: cell && isValidCell(cell.hex_id) ? [{
+            features: (candidates ? [...candidates] : cell ? [cell.hex_id] : []).filter(isValidCell).map(id => ({
                 type: 'Feature', properties: {},
-                geometry: {type: 'Polygon', coordinates: [cellRing(cell.hex_id)(1)]},
-            }] : [],
+                geometry: {type: 'Polygon', coordinates: [cellRing(id)(1)]},
+            })),
         });
     }
 
@@ -76,8 +78,15 @@ export function mountCellMap(
             inform('色の付いた登録済みのマスを選んでください。');
             return;
         }
+        // 上限でも登録済みの候補は外せるようにする。
+        if (candidates && candidates.size >= 500 && !candidates.has(id)) {
+            inform('候補は500マスまでです。ほかの候補を外してから追加してください。');
+            return;
+        }
         choose(cellFromHex(cell));
-        inform('選択したマスを確認してください。');
+        inform(candidates
+            ? (candidates.has(id) ? '候補に追加しました。' : '候補から外しました。')
+            : '選択したマスを確認してください。');
     });
     return {
         highlight,

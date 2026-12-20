@@ -2,11 +2,23 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\EmailLoginController;
+use App\Http\Controllers\SupportController;
 use App\Services\ShopCatalog;
 use Illuminate\Support\Facades\Route;
 use Laravel\Socialite\Facades\Socialite;
 
 Route::get('login', fn () => redirect('/?is_login=1'))->name('login');
+// SNSと同じWebセッションを使用。コードの使い回しを防ぐため送信・確認を直列化する。
+Route::prefix('login/email')->middleware(['guest','cache.headers:private;no_store'])->group(function () {
+    Route::view('/', 'login-email');
+    Route::post('/', [EmailLoginController::class, 'login'])->middleware('throttle:15,1,mail-login-')->block();
+    Route::post('send', [EmailLoginController::class, 'send'])->middleware('throttle:5,1,mail-send-')->block();
+    Route::post('verify', [EmailLoginController::class, 'verify'])->middleware('throttle:10,1,mail-verify-')->block();
+});
+Route::view('/faq', 'faq');
+Route::view('/contact', 'contact', ['categories' => SupportController::CATEGORIES])->middleware('cache.headers:private;no_store');
+Route::post('/contact', [SupportController::class, 'store'])->middleware('throttle:5,10,support-');
 foreach (['google' => 'google', 'twitter' => 'twitter-oauth-2', 'line' => 'line'] as $path => $driver) {
     Route::get("login/$path", fn () => Socialite::driver($driver)->redirect())->name("login.$path");
     Route::get("login/$path/callback", [LoginController::class, 'loginCallback'])

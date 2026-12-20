@@ -165,6 +165,11 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
             // 応答が途切れても同じ取引番号で再開する。価格・残高・配布数はサーバーが検証する。
             sessionStorage.setItem(storageKey, JSON.stringify(intent));
             const { data } = await axios.post<Order>('/api/shop/orders', intent, { loadingScope: scope });
+            // 同一タブに取引番号を残し、履歴に戻っても自動で再決済しない。
+            if (data.checkout_url?.startsWith('https://checkout.stripe.com/')) {
+                window.location.assign(data.checkout_url);
+                return;
+            }
             if (resumeFairy(data, userId)) {
                 sessionStorage.removeItem(storageKey);
                 showReceipt(null);
@@ -239,6 +244,12 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                             {order && order.reference === reference && (
                                 <Receipt order={order} refresh={() => reload((v) => v + 1)} />
                             )}
+                            {order?.reference === reference && order.status === 'pending' && order.provider === 'stripe' && (
+                                <button className="shop-link" disabled={busy} onClick={() => purchase({
+                                    reference: order.reference, code: order.product_code, kind: 'topup', quantity: 1,
+                                    amount_jpy: order.amount_jpy, bonus_coins: order.bonus_coins,
+                                })}>同じ注文で支払いを再開</button>
+                            )}
                             {missing === reference && pending?.reference === reference && (
                                 <button
                                     className="world-primary-button"
@@ -275,7 +286,19 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                         </button>
                                     </div>
                                 )}
-                                {page === 'shop' && <LegalLinks context="shop" />}
+                                {page === 'shop' && <>
+                                    {/* 移行前の購入分しかない人にも期限の有無を伝える。 */}
+                                    {(!!catalog.lots?.length || catalog.legacy_paid > 0) && <details className="mt-2 text-sm">
+                                        <summary className="cursor-pointer py-1">コインの有効期限（日本時間）</summary>
+                                        <ul className="max-h-36 overflow-y-auto">
+                                            {catalog.lots.map((lot, index) => <li key={index}>
+                                                {lot.expires_at} に失効　{number(lot.remaining)} コイン
+                                            </li>)}
+                                        </ul>
+                                        {catalog.legacy_paid > 0 && <small>移行前の残高　{number(catalog.legacy_paid)} コイン（期限なし）</small>}
+                                    </details>}
+                                    <LegalLinks context="shop" />
+                                </>}
                                 <div hidden={page !== 'shop'}>
                                     <ShopProducts
                                         products={catalog.products}
@@ -340,10 +363,13 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                             ))}
                                         </div>
                                         <small className="mt-2">
-                                            {catalog.mock_payments
+                                            {catalog.stripe_payments
+                                                ? 'カードで都度払い。支払い確認後すぐに付与します。購入者都合での返金は原則できません。'
+                                                : catalog.mock_payments
                                                 ? '模擬決済です。実際の請求は発生しません。'
                                                 : '現在コインの購入を停止しています。'}
                                         </small>
+                                        <small>ボーナスを含め付与から1年間有効。追加購入で期限は延長されません。</small>
                                         {/* 決済に進む直前に、選択中の総数と価格を確認してプランを選び直せる。 */}
                                         <LegalLinks context="shop" />
                                         <div className="shop-actions">
@@ -353,13 +379,14 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                             </div>
                                             <button
                                                 className="world-primary-button"
-                                                disabled={busy || !pack || !catalog.mock_payments}
+                                                disabled={busy || !pack || !(catalog.mock_payments || catalog.stripe_payments)}
                                                 onClick={() => {
                                                     if (pack)
                                                         purchase({
                                                             reference: orderReference(),
                                                             kind: 'topup',
                                                             code: pack.code,
+                                                            amount_jpy: pack.amount_jpy, bonus_coins: pack.bonus_coins,
                                                             quantity: 1,
                                                         });
                                                 }}

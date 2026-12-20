@@ -40,10 +40,12 @@ class SettingsAccessTest extends TestCase
 
         // グループを増減したときに、既存の入口が消えたり二重に並んだりしないことを確認する。
         $groups = [
+            // 本番決済とゲーム内取引の調査先は別々に辿れる。
+            '運営・決済' => ['operations', 'purchases', 'ledger', 'sales', 'support'],
             'ユーザー管理' => ['users', 'users/create'],
             '通報・チャット' => ['reports', 'chat-control'],
             // 公開記事の管理も同じ認証が必要な運営メニューにまとめる。
-            'イベント・報酬' => ['announcements', 'bosses', 'login-bonuses'],
+            'イベント・報酬' => ['announcements', 'bosses', 'treasures', 'gifts', 'forge', 'login-bonuses'],
             '村・精霊樹' => ['villages', 'spirit-tree', 'spirit-tree-sizes'],
             '収穫・アイテム' => ['items', 'terrain-harvest', 'village-drops'],
             'ショップ' => ['shop-bundles', 'shop-gachas'],

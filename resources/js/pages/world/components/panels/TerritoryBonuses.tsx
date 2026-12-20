@@ -4,7 +4,8 @@ export type TerrainBonus = { code: string; name: string; count: number; percent:
 export default function TerritoryBonuses({ bonuses }: { bonuses: TerrainBonus[] }) {
     return (
         <section className="mt-3 border-t border-amber-800/20 pt-2 text-sm">
-            <h3 className="font-semibold text-emerald-950">周囲の土地とレア率ボーナス</h3>
+            {/* 地形別に共通の倍率を並べ、戦闘と抽選で何に効くかを分けて示す。 */}
+            <h3 className="font-semibold text-emerald-950">周囲の土地と地形ボーナス</h3>
             {bonuses.length ? <>
                 <ul className="my-2 grid grid-cols-[repeat(auto-fit,minmax(min(132px,100%),1fr))] gap-1.5">
                     {bonuses.map(terrain => <li key={terrain.code} className="flex items-center justify-between gap-1 border-l-2 border-[#7a976b] bg-[#ecefdf] px-2 py-1 tabular-nums">
@@ -12,7 +13,11 @@ export default function TerritoryBonuses({ bonuses }: { bonuses: TerrainBonus[] 
                         <strong className="shrink-0 text-emerald-900">＋{terrain.percent}%</strong>
                     </li>)}
                 </ul>
-                <p className="text-xs leading-relaxed text-stone-700">同じ地形なら村の外でも、遠征・現地収穫・討伐でレア以上の確率が上がります。村独自の抽選は対象外です。</p>
+                <div className="space-y-1 text-xs leading-relaxed text-stone-700">
+                    <p>周囲の同じ地形1マスにつき＋5％。村の外でも有効です。</p>
+                    <p><strong className="text-emerald-950">レア以上の出現率</strong>　遠征・現地収穫・討伐の報酬が対象です。村独自の抽選は除きます。</p>
+                    <p><strong className="text-emerald-950">ボスへの攻撃力</strong>　同じ地形に現れたボスへの1撃が強くなります。</p>
+                </div>
             </> : <p className="mt-1 text-stone-700">ボーナスなし</p>}
         </section>
     );

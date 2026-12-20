@@ -7,6 +7,7 @@ use App\Models\Character;
 use App\Models\ShopOrder;
 use App\Services\ShopCatalog;
 use App\Services\ShopCheckout;
+use App\Services\StripeCheckout;
 use App\Services\ShopBundles;
 use App\Services\ShopFairies;
 use App\Services\ShopGachas;
@@ -15,17 +16,20 @@ use Illuminate\Validation\Rule;
 
 class ShopController extends Controller
 {
-    public function index(Request $request, ShopCatalog $catalog, ShopCheckout $checkout, ShopFairies $fairies, ShopBundles $bundles, ShopGachas $gachas)
+    public function index(Request $request, ShopCatalog $catalog, ShopFairies $fairies, ShopBundles $bundles, ShopGachas $gachas)
     {
-        return response()->json($checkout->balances($request->user()->id) + ['gachas' => $gachas->offers(), 'products' => $catalog->productsFor($request->user()->id)->values(),
+        return response()->json(\App\Services\ShopWallet::overview($request->user()->id) + ['gachas' => $gachas->offers(), 'products' => $catalog->productsFor($request->user()->id)->values(),
             'fairy_offer' => $fairies->offer($request->user()),
             'bundles' => $bundles->offers($request->user()->id),
-            'packs' => $catalog->packs()->values(), 'mock_payments' => (bool) config('shop.mock_payments')]);
+            'packs' => $catalog->packs()->values(), 'mock_payments' => StripeCheckout::mock(),
+            'stripe_payments' => StripeCheckout::enabled()]);
     }
 
     public function store(Request $request, ShopCheckout $checkout)
     {
         $intent = $request->validate(['reference' => ['required', 'uuid'], 'kind' => ['required', Rule::in(['topup', 'item', 'bulk', 'fairy', 'bundle', 'gacha'])],
+            // 表示時の見積もりが変化していれば、決済を開始する前に選び直す。
+            'amount_jpy' => ['sometimes', 'integer', 'min:1'], 'bonus_coins' => ['sometimes', 'integer', 'min:0'],
             'code' => ['required', 'string', 'max:100'], 'quantity' => ['required', 'integer', 'between:1,2147483647'],
             'unit_coins' => ['required_if:kind,item,bulk,fairy,bundle,gacha', 'integer', 'min:1'],
             'quote' => ['required_if:kind,bundle,gacha', 'string', 'size:64']]);
@@ -58,7 +62,7 @@ class ShopController extends Controller
         $params = $request->validate(['kind' => ['required', Rule::in(['topup', 'item'])], 'page' => ['sometimes', 'integer', 'min:1']]);
 
         return ShopOrder::with('entry')->where('user_id', $request->user()->id)
-            ->whereIn('kind', $params['kind'] === 'item' ? ['item', 'bulk', 'fairy', 'bundle', 'gacha'] : ['topup'])
+            ->whereIn('kind', $params['kind'] === 'item' ? ['item', 'bulk', 'fairy', 'bundle', 'gacha', 'expiry'] : ['topup'])
             ->latest('id')->simplePaginate(20);
     }
 }

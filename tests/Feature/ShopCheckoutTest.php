@@ -16,6 +16,74 @@ class ShopCheckoutTest extends TestCase
 {
     private const URL = '/api/shop/orders';
 
+    public function test_stripe_requires_a_signed_matching_payment_and_replay_is_safe(): void
+    {
+        // 外部決済を発生させず、SDKの署名照合から台帳記録までを通す。
+        config(['shop.stripe.enabled'=>true, 'shop.stripe.secret'=>'sk_test_fixture', 'shop.stripe.webhook'=>'whsec_fixture']);
+        $stripe = new class extends \App\Services\StripeCheckout {
+            public array $fixture;
+            protected function session(\App\Models\ShopOrder $order): array
+            {
+                return $this->fixture = [
+                    'id'=>'cs_test_fixture', 'object'=>'checkout.session', 'metadata'=>['hivee_order'=>(string)$order->id, 'hivee_user'=>'1'],
+                    'livemode'=>false, 'mode'=>'payment', 'currency'=>'jpy', 'client_reference_id'=>$order->reference,
+                    'amount_total'=>$order->amount_jpy, 'status'=>'open', 'payment_status'=>'unpaid', 'url'=>'https://checkout.stripe.com/test',
+                ];
+            }
+        };
+        $this->app->instance(\App\Services\StripeCheckout::class, $stripe);
+        $this->postJson(self::URL, $this->topup('100') + ['amount_jpy'=>160,'bonus_coins'=>0])->assertOk()->assertJsonPath('status','pending');
+        $send = function ($session, $secret = 'whsec_fixture') {
+            $time = time();
+            $raw = json_encode(['id'=>'evt_fixture','type'=>'checkout.session.completed','object'=>'event','data'=>['object'=>$session]]);
+            $signature = hash_hmac('sha256', $time.'.'.$raw, $secret);
+            return $this->call('POST', '/api/stripe/webhook', [], [], [], [
+                'CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>'t='.$time.',v1='.$signature,
+            ], $raw);
+        };
+        $paid = array_replace($stripe->fixture, ['status'=>'complete','payment_status'=>'paid','payment_intent'=>'pi_fixture']);
+        $send($paid, 'invalid')->assertStatus(400);
+        $send(array_replace($paid, ['amount_total'=>1]))->assertConflict();
+        $send($stripe->fixture)->assertNoContent();
+        $this->assertDatabaseCount('shop_coin_entries', 0);
+        $send($paid)->assertNoContent();
+        $send($paid)->assertNoContent();
+        $this->assertDatabaseCount('shop_coin_entries', 1);
+        $this->assertDatabaseHas('shop_coin_lots', ['remaining'=>100]);
+    }
+
+    public function test_pre_migration_paid_balance_and_free_credit_survive_expiry(): void
+    {
+        // 導入前の有料100と無償50を再現。通常商品は無償を先に使い、新規購入分だけが失効する。
+        $this->postJson(self::URL, $this->topup('100'))->assertOk();
+        DB::table('shop_coin_lots')->delete();
+        DB::table('shop_coin_entries')->update(['balance_after'=>150]);
+        $this->postJson(self::URL,$this->topup('2000'))->assertOk();
+        $this->postJson(self::URL,$this->bell(1))->assertOk();
+        $this->assertDatabaseCount('shop_coin_allocations',0);
+        $this->assertDatabaseHas('shop_coin_lots',['remaining'=>2100]);
+        $this->travel(367)->days();
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('balance',100)->assertJsonPath('legacy_paid',100);
+        $this->assertDatabaseHas('shop_coin_entries',['delta'=>-2100,'paid_balance_after'=>100]);
+    }
+
+    public function test_expiry_uses_japan_anniversary_and_spends_earliest_lot_first(): void
+    {
+        // うるう日の付与は翌年2月末の同時刻まで。定期処理と画面更新が競合しても失効は一度だけ。
+        $this->travelTo(now()->parse('2028-02-29 12:10:00'));
+        $this->postJson(self::URL, $this->topup('100'))->assertOk();
+        $this->travel(1)->day();
+        $this->postJson(self::URL, $this->topup('100'))->assertOk();
+        $this->postJson(self::URL, $this->bell(1))->assertOk();
+        $this->assertDatabaseHas('shop_coin_lots', ['expires_at'=>'2029-02-28 12:10:00', 'remaining'=>50]);
+        $this->travelTo(now()->parse('2029-02-28 12:09:59'));
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('balance',150);
+        $this->travel(1)->second();
+        \App\Services\ShopWallet::expireDue();
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('balance',100);
+        $this->assertSame(1, DB::table('shop_orders')->where('kind','expiry')->count());
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -32,6 +100,8 @@ class ShopCheckoutTest extends TestCase
         Schema::create('users', function (Blueprint $t) {
             $t->id();
             $t->string('name');
+            // 管理者の取引照会では公開IDも表示する。
+            $t->string('text_id')->nullable();
             $t->unsignedBigInteger('village_id')->nullable();
             $t->softDeletes();
         });
@@ -52,6 +122,8 @@ class ShopCheckoutTest extends TestCase
         DB::table('item_categories')->insert([['code' => 'consumable', 'name' => '消耗品'], ['code' => 'harvest', 'name' => '収穫物']]);
         (require database_path('migrations/2026_12_05_010000_register_harvest_bells.php'))->up();
         (require database_path('migrations/2026_12_05_020000_create_shop_transactions.php'))->up();
+        // 注文と同じテスト用DBで期限・充当先も追う。
+        (require database_path('migrations/2026_12_20_030000_add_shop_settlement.php'))->up();
         (require database_path('migrations/2026_12_06_230000_add_shop_price_coins_to_items.php'))->up();
         (require database_path('migrations/2026_12_06_235000_initialize_shop_item_prices.php'))->up();
         (require database_path('migrations/2026_12_07_060000_create_shop_bundles.php'))->up();
@@ -169,6 +241,8 @@ class ShopCheckoutTest extends TestCase
         $offer = $this->getJson('/api/shop')->json('gachas.0');
         $intent = $this->drawIntent($offer, 1);
         DB::table('shop_coin_entries')->update(['paid_balance_after' => 0]);
+        // テスト用の無償分には購入期限を持たせない。
+        DB::table('shop_coin_lots')->delete();
         $this->postJson(self::URL, $intent)->assertUnprocessable()->assertJsonValidationErrors('balance');
         $this->postJson(self::URL, $this->topup('100'))->assertOk();
         ShopCoinEntry::creating(static fn () => throw new \RuntimeException('test write failure'));
@@ -210,6 +284,11 @@ class ShopCheckoutTest extends TestCase
         $this->getJson(self::URL.'/'.$intent['reference'])->assertJsonPath('product_name', '初心者パック')
             ->assertJsonPath('unit_coins', 300)->assertJsonPath('bundle_details.contents', $offer['contents']);
         $this->getJson(self::URL.'?kind=item')->assertJsonCount(1, 'data')->assertJsonPath('data.0.kind', 'bundle');
+        // 商品マスターの変更後にも取引時点の単価と消費前後の残高を照会できる。
+        config(['settings.username' => 'admin', 'settings.password' => 'test']);
+        $this->withBasicAuth('admin', 'test')->withoutVite()->get('/settings/ledger?q='.$intent['reference'])
+            ->assertOk()->assertSee('初心者パック')->assertSee('単価 300 コイン')
+            ->assertSee('残高 2,100 → 1,800')->assertDontSee('単価 900 コイン');
         $this->actingAs(User::findOrFail(2))->getJson('/api/shop')->assertJsonPath('bundles.0.remaining', 1);
     }
 
