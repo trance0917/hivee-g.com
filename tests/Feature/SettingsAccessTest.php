@@ -42,7 +42,8 @@ class SettingsAccessTest extends TestCase
         $groups = [
             'ユーザー管理' => ['users', 'users/create'],
             '通報・チャット' => ['reports', 'chat-control'],
-            'イベント・報酬' => ['bosses', 'login-bonuses'],
+            // 公開記事の管理も同じ認証が必要な運営メニューにまとめる。
+            'イベント・報酬' => ['announcements', 'bosses', 'login-bonuses'],
             '村・精霊樹' => ['villages', 'spirit-tree', 'spirit-tree-sizes'],
             '収穫・アイテム' => ['items', 'terrain-harvest', 'village-drops'],
             'ショップ' => ['shop-bundles', 'shop-gachas'],

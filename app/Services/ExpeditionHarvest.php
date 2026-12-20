@@ -23,7 +23,8 @@ final class ExpeditionHarvest
         foreach ($nectars as $rank => $value) {
             $nectarSixths += ($value - 100) * [6, 3, 2][$rank];
         }
-        $gatherers = $members->where('specialty', CharacterSpecialty::Gathering->value)->count();
+        // 各自の出発時Lvで決まる採集効果を、通常の追加抽選も含めて全員に適用する。
+        $gatheringBonus = ExpeditionRules::partyBonus($members, CharacterSpecialty::Gathering);
         // 合同収穫では個人と精霊樹で別々に最高値を使い、当落は妖精ごとに決める。
         $personalBps = (int) $members->max('personal_start_bps');
         $treeBps = (int) $members->max('tree_start_bps');
@@ -38,7 +39,7 @@ final class ExpeditionHarvest
             $awards = [];
             $draws = ExpeditionRules::draws($m->level, $bells + $members->count() - 1);
             foreach (HuntingMastery::drawOrigins($draws, $personalBps, $treeBps) as $source) {
-                $slot = $this->drops->drawSlot($fairy, $trip->target->terrain, $gatherers, $terrainBonus);
+                $slot = $this->drops->drawSlot($fairy, $trip->target->terrain, $gatheringBonus, $terrainBonus);
                 $count = $slot->specialty === null ? 1 : WeaponEffects::count($effects,
                     strtolower($slot->specialty->name).'_'.$slot->rarity.'_quantity', 1);
                 if ($count > 0) {

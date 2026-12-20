@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\VillageController;
+use App\Http\Controllers\Settings\AnnouncementController;
 use App\Http\Controllers\Settings\BossSettingsController;
 use App\Http\Controllers\Settings\ChatControlController;
 use App\Http\Controllers\Settings\ItemMasterController;
@@ -19,6 +20,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::class)->group(function () {
     Route::view('/', 'settings.index')->name('index');
+    // 記事の公開・取り下げは設定画面の認証とWebのCSRF検証を通す。
+    Route::resource('announcements', AnnouncementController::class)
+        ->only(['index', 'create', 'store', 'edit', 'update'])->whereNumber('announcement');
     // 全環境でBasic認証を必須とし、ログイン先の変更はCSRF保護されたPOSTだけで行う。
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::get('/users/create', [UserController::class, 'create'])->name('users.create');

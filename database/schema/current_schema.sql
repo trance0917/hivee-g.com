@@ -2,6 +2,18 @@ SET @OLD_FOREIGN_KEY_CHECKS = @@FOREIGN_KEY_CHECKS;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+CREATE TABLE `announcements` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `category` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'トップのお知らせ種別',
+  `title` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `body` text COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'プレーンテキスト',
+  `published_at` datetime DEFAULT NULL COMMENT '公開日時（日本時間）。NULLは下書き',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `announcements_published_at_id_index` (`published_at`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `boss_events` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `village_id` bigint(20) unsigned NOT NULL,

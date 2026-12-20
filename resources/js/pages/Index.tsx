@@ -1,167 +1,107 @@
 import {useEffect, useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
-import Header from "@/components/Header";
-import { useLoginModalStore } from "@/stores/useLoginModalStore";
-import { useUser } from "@/stores/useInitialDataStore";
+import Header from '@/components/Header';
+import LegalLinks from '@/components/LegalLinks';
+import {useLoginModalStore} from '@/stores/useLoginModalStore';
+import {useUser} from '@/stores/useInitialDataStore';
 import LoginBonus from './world/components/LoginBonus';
+import Announcements from './Announcements';
 import './Home.css';
 
+const chapters = [
+    {
+        title: '妖精と出会う',
+        image: 'index/companions.webp',
+        text: '弓を携えた狩猟系と、草花を集める採集系。最初の相棒を選び、名前をつけましょう。同じ場所を訪れても、妖精によって持ち帰るものが変わります。',
+    },
+    {
+        title: '地図を旅して、村を育てる',
+        image: 'index/village.webp',
+        text: '現実の地図に広がる六角形のマスが冒険の舞台。妖精を収穫に送り、集めた素材を村の精霊樹に捧げましょう。村のみんなの力で、木は少しずつ大きくなります。',
+    },
+    {
+        title: '仲間とボスに挑む',
+        image: 'bosses/yuki.webp',
+        text: '山や海にボスが現れたら、妖精を現地へ。戦闘の時刻になると、集まった妖精たちが力を合わせて戦います。討伐に成功すると、貢献度に応じて追加の報酬も。',
+    },
+];
+
 export default function Index() {
-    const openLoginModal = useLoginModalStore((state) => state.openLoginModal);
+    const openLoginModal = useLoginModalStore(state => state.openLoginModal);
     const user = useUser();
+    const navigate = useNavigate();
+    const [leaving, setLeaving] = useState(false);
 
     useEffect(() => {
         if (!user && new URLSearchParams(window.location.search).get('is_login') === '1') openLoginModal();
+        // SPAの初期化後も、管理画面などからの見出しへの直接リンクを有効にする。
+        const target = location.hash.slice(1);
+        if (target === 'guide' || target === 'news') document.getElementById(target)?.scrollIntoView();
     }, [user, openLoginModal]);
 
-    const navigate = useNavigate();
-    const [isToWorld, setIsToWorld] = useState(false);
-    const handleWorldClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-        e.preventDefault();
+    useEffect(() => {
+        if (!leaving) return;
+        // アニメーション完了後に遷移。別画面へ移った場合に遅れて再遷移しない。
+        const timer = window.setTimeout(() => navigate('/world'), 420);
+        return () => window.clearTimeout(timer);
+    }, [leaving, navigate]);
 
-        if (isToWorld) return;
+    const play = user ? (
+        <Link to="/world" className="home-play" onClick={event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0 ||
+                matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            event.preventDefault();
+            setLeaving(true);
+        }}>ワールドへ</Link>
+    ) : <button type="button" className="home-play" onClick={openLoginModal}>今すぐプレイ</button>;
 
-        setIsToWorld(true);
-
-        // アニメーション完了後に遷移
-        setTimeout(() => {
-            navigate("/world");
-        }, 700);
-    };
-
-    return (
-        <>
-            {/* ワールドと同様、受取状態を画面名とユーザーIDの組み合わせで区別する。 */}
-            {user && !user.profile_setup_required && <LoginBonus key={`login-bonus-${user.id}`} owner={user.id}/>}
-            <div id="home" className="home-page relative isolate overflow-clip">
-                <div className="absolute inset-0 bg-cover bg-[center_50%] saturate-[1.0] animate-[pulse-brightness_4s_ease-in-out_infinite]"
-                     style={{
-                         backgroundImage: "url('/assets/images/index/background.png')",
-                     }}
-                />
-                {/* 外枠のビネット */}
-                <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_90px_rgba(11,25,25,0.24)]" />
-
-                <div
-                    className={`relative z-[10] transition-transform duration-700 ease-in-out
-        ${isToWorld ? "-translate-y-[150px]" : "translate-y-0"}
-    `}
-                >
-                    <Header />
-                </div>
-
-                <main className="home-hero absolute inset-0 z-[2] flex items-center justify-center pb-[30px]">
-                    {user ? (
-                        <Link to="/world"
-                              onClick={handleWorldClick}
-                              className={`cursor-pointer border-none bg-transparent outline-none
-                                  transition-all duration-700 ease-in-out
-                                  hover:brightness-115
-                                  ${isToWorld
-                                      ? "scale-125 brightness-200 blur opacity-0"
-                                      : ""
-                              }`}>
-                            <img className="animate-glow w-[min(380px,31vw)] transition-all duration-[250ms] ease
-                            hover:-translate-y-1 hover:scale-[1.02]
-                            active:scale-97"
-                                 src="/assets/images/index/to-world.png"
-                                 alt="ワールドへ"
-                            />
-                        </Link>
-
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={openLoginModal}
-                            aria-label="今すぐプレイ"
-                            className="cursor-pointer border-none bg-transparent outline-none"
-                        >
-                            <img className="animate-glow w-[min(380px,31vw)] transition-all duration-[250ms] ease
-                            hover:-translate-y-1 hover:scale-[1.02]
-                            active:scale-97"
-                                 src="/assets/images/index/play.png"
-                                 alt="今すぐプレイ"
-                            />
-                        </button>
-                    )}
-                </main>
-
-
-
-                <section className="home-cards pointer-events-none absolute inset-x-[3.2%] bottom-[4vh] z-[4] grid grid-cols-[minmax(330px,390px)_1fr_minmax(330px,390px)] items-end gap-7 [&>*]:pointer-events-auto">
-                    <article id="news" className={`relative rounded-[18px] border border-[rgba(255,247,217,0.9)] bg-gradient-to-b from-[rgba(250,251,244,0.78)] to-[rgba(239,238,220,0.62)] backdrop-blur-[7px] shadow-[0_12px_34px_rgba(24,27,24,0.16),inset_0_0_0_1px_rgba(255,255,255,0.38)]
-                        before:pointer-events-none before:absolute before:inset-[7px] before:rounded-[12px] before:border before:border-[rgba(194,159,102,0.25)] before:content-['']
-                        transition-all duration-700 delay-100
-                        ${isToWorld ? "opacity-0 top-[250px]" : "opacity-100 top-[0]"}
-                        `}>
-                        <div className="flex items-center justify-between px-5 pb-2.5 pt-[18px] text-[14px] tracking-[0.08em]">
-                            <strong>最新情報</strong>
-                            <span className="text-[11px] text-[#8d795f]">もっと見る →</span>
-                        </div>
-
-                        {/* ニュースコンテンツ */}
-                        <div className="grid grid-cols-[104px_1fr] items-center gap-[14px] px-5 pb-4.5 pt-1">
-                            <img
-                                className="h-[70px] w-[104px] rounded-[10px] border border-[rgba(201,173,121,0.55)] object-cover"
-                                src="/assets/images/index/background.png"
-                                alt="ニュースサムネイル"
-                            />
-                            <div>
-                                <div className="mb-[5px] text-[10px] tracking-[0.12em] text-[#9f8260]">NEW STORY</div>
-                                <div className="text-[13px] leading-[1.55]">月の涙ハーブを巡る、新しい物語。</div>
-                                <div className="mt-1.5 text-[10px] text-[#8e8273]">2026 / 09 / 14 13:16</div>
-                            </div>
-                        </div>
-
-                        {/* フッターリンク */}
-                        <div className="flex justify-end border-t border-[rgba(178,157,117,0.28)] px-[18px] py-[11px] text-[11px] text-[#695746]">
-                            すべてのニュースを見る →
-                        </div>
-
-                        {/* 下部のひし形飾り */}
-                        <span className="absolute -bottom-[9px] left-1/2 size-[18px] -translate-x-1/2 rotate-45 border border-[#d5b275] bg-[#fffaf0] shadow-[0_0_0_3px_rgba(255,255,255,0.22)]" />
-                    </article>
-
-                    {/* 中央の余白（ヒーローの再生ボタン用） */}
-
-
-                    {/* ===== 右：公式コミュニティカード ===== */}
-                    <article className={`relative rounded-[18px] border border-[rgba(255,247,217,0.9)] bg-gradient-to-b from-[rgba(250,251,244,0.78)] to-[rgba(239,238,220,0.62)] backdrop-blur-[7px] shadow-[0_12px_34px_rgba(24,27,24,0.16),inset_0_0_0_1px_rgba(255,255,255,0.38)]
-                        before:pointer-events-none before:absolute before:inset-[7px] before:rounded-[12px] before:border before:border-[rgba(194,159,102,0.25)] before:content-['']
-                        transition-all duration-700
-                        ${isToWorld ? "opacity-0 top-[250px]" : "opacity-100 top-[0]"}
-                        `}>
-                        {/* ヘッダー */}
-                        <div className="flex items-center justify-between px-5 pb-2.5 pt-[18px] text-[14px] tracking-[0.08em]">
-                            <strong className="font-semibold">公式コミュニティ</strong>
-                            <span className="text-[11px] text-[#8d795f]">もっと見る →</span>
-                        </div>
-
-                        {/* コミュニティコンテンツ */}
-                        <div className="px-5 pb-4.5 pt-1 text-center">
-                            <div className="my-2.5 flex items-center justify-center gap-3 font-sans text-[21px] font-bold text-[#5b61db]">
-                                {/* CSS自作Discordマーク */}
-                                <span className="relative h-[23px] w-[32px] rounded-[13px] bg-[#5b61db] before:absolute before:left-2 before:top-2 before:size-[5px] before:rounded-full before:bg-white before:content-[''] after:absolute after:right-2 after:top-2 after:size-[5px] after:rounded-full after:bg-white after:content-['']" />
-                                <span>Discord</span>
-                            </div>
-                            <p className="m-0 text-[11px] text-[#796b5e]">仲間とつながり、最新情報をチェック。</p>
-                        </div>
-
-                        {/* フッターリンク */}
-                        <div className="border-t border-[rgba(178,157,117,0.28)] px-[18px] py-[11px] text-center text-[11px] text-[#695746]">
-                            ゲームワールドカレンダーを表示 →
-                        </div>
-
-                    </article>
+    return <>
+        {/* ワールドと同様、受取状態を画面名とユーザーIDの組み合わせで区別する。 */}
+        {user && !user.profile_setup_required && <LoginBonus key={'login-bonus-' + user.id} owner={user.id}/>}
+        <div id="home" className={'home-page' + (leaving ? ' is-leaving' : '')}>
+            <Header/>
+            <main>
+                <section className="home-hero" aria-label="Hivee">
+                    {/* 横と縦で構図を変え、村人と2人の妖精の顔をタイトルから離す。 */}
+                    <picture>
+                        <source media="(orientation: portrait)" srcSet="/assets/images/index/valley-mobile.webp"/>
+                        <img src="/assets/images/index/valley.webp" alt="" fetchPriority="high" width="1774" height="887"/>
+                    </picture>
+                    <div className="home-title">
+                        <h1>
+                            <img src="/assets/images/index/hivee.webp" alt="Hivee" width="1280" height="418" fetchPriority="high"/>
+                            <span>ハイビー</span>
+                        </h1>
+                        <p>いつもの街で、妖精と村を育てよう。</p>
+                        {play}
+                    </div>
+                    <a href="#news" className="home-scroll" aria-label="お知らせへ">
+                        <svg viewBox="0 0 30 16" width="26" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 2l13 10L28 2"/></svg>
+                    </a>
                 </section>
-                <div
-                    className={`
-            fixed inset-0 z-[9999] pointer-events-none
-            bg-[#fffaf0] transition duration-700
-            ${isToWorld ? "opacity-100" : "opacity-0"}
-        `}
-                />
-            </div>
-        </>
-    );
+                {/* ニュースコンテンツは管理画面から公開した記事だけを表示する。 */}
+                <Announcements/>
+                <section id="guide" className="home-guide" aria-labelledby="guide-title">
+                    <div className="home-section-heading">
+                        <small lang="en">Guide</small>
+                        <h2 id="guide-title">ゲーム紹介</h2>
+                    </div>
+                    <div className="home-chapters">
+                        {chapters.map((chapter, i) => <article key={chapter.title}>
+                            <img loading="lazy" src={'/assets/images/' + chapter.image} alt="" width="600" height="375"/>
+                            <div><small aria-hidden="true">0{i+1}</small><h3>{chapter.title}</h3></div>
+                            <p>{chapter.text}</p>
+                        </article>)}
+                    </div>
+                    {play}
+                </section>
+            </main>
+            <footer className="home-footer">
+                <small>© Hivee</small>
+                {/* SNS連携を始める前でも、販売条件と個人情報の扱いを確認できる。 */}
+                <LegalLinks context="home" />
+                <a href="#home">ページの先頭へ ↑</a>
+            </footer>
+        </div>
+    </>;
 }

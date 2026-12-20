@@ -132,8 +132,8 @@ export default function ProfileSetup() {
                         {saving ? '登録中…' : '登録'}
                     </button>
                 </form>
+                {/* 初回登録を中断するときはログアウト。退会手続きはワールドのプロフィール設定に置く。 */}
                 <LogoutButton className="mt-4 block text-center text-sm text-stone-600 underline">ログアウト</LogoutButton>
-                <a href="/account/withdraw" className="mt-4 block text-center text-xs underline">退会手続き</a>
             </section>
         </main>
     );

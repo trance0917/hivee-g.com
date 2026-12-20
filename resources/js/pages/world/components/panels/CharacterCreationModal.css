@@ -50,6 +50,10 @@
     margin: 14px auto;
     background: linear-gradient(90deg, transparent, #f6d497 40%, #fff4d5, #f6d497 60%, transparent);
 }
+/* 立ち絵が見出しの左右に並ぶときは、飾り線が妖精の目元に重ならない長さにする。 */
+@media (min-width: 701px) {
+    .character-heading h2::after { width: 44%; }
+}
 .character-heading p { margin: 0; font-size: clamp(14px, 1.35vw, 17px); line-height: 1.75; }
 
 /* 原画はそのまま使い、内側の端を森へなじませる。未選択でも元の色を30%残す。 */

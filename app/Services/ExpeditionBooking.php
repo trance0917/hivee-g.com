@@ -58,6 +58,9 @@ final class ExpeditionBooking
                 && ! $fairy->boss_sortie_id && ! $fairy->harvest_expedition_id, 409, 'この妖精は出発できません。');
             $effects = WeaponEffects::active($fairy);
             abort_if($this->bags->bagLoad($fairy, $effects)['full'], 409, 'カバンがいっぱいです。');
+            // 主催の往路は本人のみ。便乗する場合は、その時点の参加者に本人を足す。
+            $candidate = ['level' => $fairy->level, 'specialty' => $fairy->specialty->value,
+                'speed' => ExpeditionRules::speed($effects)];
             $now = now()->startOfSecond();
             $localDay = null;
             if ($trip) {
@@ -66,8 +69,7 @@ final class ExpeditionBooking
                 abort_if($trip->target_id === $fairy->village_id, 422, '駐屯地での収穫は単独のみです。');
                 $route = $this->journeys($trip->target, [$fairy->village_id])[$fairy->village_id] ?? null;
                 abort_unless($route, 422, '往復できる経路がありません。');
-                $party = ExpeditionRules::party($trip->members)->push(['level' => $fairy->level, 'specialty' => $fairy->specialty->value,
-                    'speed' => ExpeditionRules::speed($effects)]);
+                $party = ExpeditionRules::party($trip->members)->push($candidate);
                 $arrival = $now->copy()->addSeconds(ExpeditionRules::partySeconds($route['out']['seconds'], $party));
                 abort_if($arrival->gt($trip->harvest_at), 409, 'この妖精は主催の到着に間に合いません。');
             } else {
@@ -84,8 +86,7 @@ final class ExpeditionBooking
                 $group = $data['mode'] === 'group';
                 $departure = $group ? $now->copy()->addMinutes($data['minutes'] ?? 5)
                     : $now->copy()->addSeconds(config('harvest.solo_preparation_seconds'));
-                $arrival = $departure->copy()->addSeconds(ExpeditionRules::seconds($route['out']['seconds'],
-                    $fairy->level, ExpeditionRules::speed($effects), (int) ($fairy->specialty->value === 1)));
+                $arrival = $departure->copy()->addSeconds(ExpeditionRules::partySeconds($route['out']['seconds'], collect([$candidate])));
                 $trip = HarvestExpedition::create(['origin_id' => $fairy->village_id, 'target_id' => $target->id,
                     'mode' => $data['mode'], 'title' => $group ? ($data['title'] ?? null) : null, 'state' => 'waiting',
                     'route' => $route, 'harvest_seconds' => $target->terrain->harvest_seconds,

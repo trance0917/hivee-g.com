@@ -1,5 +1,6 @@
 import {useEffect, useRef} from 'react';
 import DismissibleDialog from './DismissibleDialog';
+import LegalLinks from './LegalLinks';
 import { useLoginModalStore } from "@/stores/useLoginModalStore";
 
 export default function LoginModal() {
@@ -33,24 +34,24 @@ export default function LoginModal() {
                 <button
                     type="button"
                     onClick={closeLoginModal}
-                    className="absolute right-[20px] top-[20px] flex size-6 items-center justify-center text-xl text-[#8e7a63] transition hover:scale-110 hover:text-[#524434]"
+                    className="absolute right-[20px] top-[20px] flex size-6 items-center justify-center rounded-full text-xl text-[#705d42] transition hover:scale-110 hover:text-[#524434]"
                     aria-label="閉じる"
                 >
                     ✕
                 </button>
 
-                {/* モーダルヘッダー */}
-                <div className="login-heading mb-[40px] shrink-0">
+                {/* モーダルヘッダー。トップとロゴを共有し、狭い画面でも閉じる操作を妨げない。 */}
+                <div className="login-heading mb-6 shrink-0">
                     <h2 className="flex justify-center">
-                        <img className="h-auto w-[380px] max-w-full"
-                             src="/assets/images/login-title.png"
-                             alt="ログイン"
+                        <img className="h-auto w-[210px] max-w-[70%]"
+                             src="/assets/images/index/hivee.webp"
+                             alt="Hivee ログイン"
                         />
                     </h2>
                     <div
                         className="mt-[12px] flex items-center justify-center gap-[6px] text-[12px] tracking-[0.08em] text-[#8e7960]">
                         <span><img className="w-[60px] -scale-x-100" src="/assets/images/needle-1.png" alt=""/></span>
-                        <span>ログインして、精霊樹の成長をはじめよう</span>
+                        <span>ログイン方法を選んでください</span>
                         <span><img className="w-[60px]" src="/assets/images/needle-1.png" alt=""/></span>
                     </div>
                 </div>
@@ -75,14 +76,10 @@ export default function LoginModal() {
                 </div>
 
                 {/* フッター規約案内 */}
-                <div className="mt-[35px] border-t border-[rgba(196,173,135,0.35)] pt-[20px] text-center">
-                    <p className="text-[11px] leading-[1.6] text-[#867563]">
-                        ログインすることで
-                        <a href="#" className="underline hover:text-[#4d3d2e] mx-0.5">利用規約</a>・
-                        <a href="#"
-                           className="underline hover:text-[#4d3d2e] mx-0.5">プライバシーポリシー</a>
-                        に同意したものとみなされます。
-                    </p>
+                <div className="mt-5 border-t border-[rgba(196,173,135,0.35)] pt-3 text-center text-[13px] text-[#53422c]">
+                    {/* 認証サービスに移る前に規約とデータの扱いを読めるようにする。 */}
+                    <LegalLinks context="login" />
+                    <p className="text-[12px] leading-relaxed">利用規約に同意してログインしてください。</p>
                 </div>
                 </div>
             </div>

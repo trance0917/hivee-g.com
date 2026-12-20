@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\CharacterSpecialty;
 use App\Http\Controllers\Controller;
 use App\Models\HarvestExpedition;
 use App\Models\HarvestExpeditionMember;
@@ -14,6 +15,8 @@ use App\Services\ExpeditionClock;
 use App\Services\CharacterBag;
 use App\Services\ExpeditionRules;
 use App\Services\ExpeditionSupplies;
+use App\Services\HarvestDropCalculator;
+use App\Services\VillageTerritory;
 use App\Services\WeaponEffects;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -127,7 +130,7 @@ final class ExpeditionController extends Controller
         ];
     }
 
-    public function options(Request $request, Village $village, ExpeditionClock $clock, ExpeditionBooking $booking, CharacterBag $bags)
+    public function options(Request $request, Village $village, ExpeditionClock $clock, ExpeditionBooking $booking, CharacterBag $bags, HarvestDropCalculator $drops)
     {
         $clock->settle();
         $owner = $request->user();
@@ -145,6 +148,8 @@ final class ExpeditionController extends Controller
         // ボスへの派遣と並行できるのは別の妖精だけ。
         [$busy, $fairies] = $fairies->partition(fn ($fairy) => $fairy->boss_sortie_id !== null || $fairy->harvest_expedition_id !== null);
         $otherMembers = $group ? ExpeditionRules::party($group->members) : collect();
+        // 出発前の見込みは選択者の現在の所属村で一度だけ照合。実抽選は出発時の所属村を使う。
+        $terrainBonus = VillageTerritory::bonusPercent($owner->village_id, $village->terrain_code);
         $routes = $village->terrain?->harvestSlots()->count() === 7 ? $booking->journeys($village, $fairies->pluck('village_id')->unique()->all()) : [];
         $options = [];
         $fullFairies = [];
@@ -168,10 +173,17 @@ final class ExpeditionController extends Controller
             if ($group && now()->startOfSecond()->addSeconds($out)->gt($group->harvest_at)) {
                 continue;
             }
-            $options[] = $candidate + ['out' => $out, 'back' => $seconds('back')];
+            // 本人が持ち寄る効果と、参加した場合の編成全体の効果を分けて返す。
+            $gatheringBonus = ExpeditionRules::partyBonus($party, CharacterSpecialty::Gathering);
+            $options[] = $candidate + ['out' => $out, 'back' => $seconds('back'),
+                'specialty_bonus_percent' => ExpeditionRules::specialtyBonus($fairy->level),
+                'hunting_bonus_percent' => ExpeditionRules::partyBonus($party, CharacterSpecialty::Hunting),
+                'gathering_bonus_percent' => $gatheringBonus,
+                'drop_rates' => $drops->percentages($fairy, $gatheringBonus, $terrainBonus)];
         }
 
         return ['destination' => $village->display_name, 'fairies' => collect($options)->sortBy('steps')->values(),
+            'terrain_name' => $village->terrain?->name, 'terrain_bonus_percent' => $terrainBonus,
             'full_fairies' => $fullFairies,
             'busy_fairies' => $busy->values()->map(fn ($fairy) => ['id' => $fairy->id, 'name' => $fairy->name,
                 'specialty' => $fairy->specialty->value, 'level' => $fairy->level]),

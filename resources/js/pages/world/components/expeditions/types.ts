@@ -9,18 +9,28 @@ export type Trip = { id: number; title: string | null; destination: string; orig
     mode: 'solo'|'group'; state: 'waiting'|'outbound'|'harvesting'|'returning'|'done'; next_at: string|null; departed_at: string|null; harvest_at: string|null;
     harvest_seconds: number; return_departure_at: string|null;
     return_at: string|null; route: {out: Leg; back: Leg}|null; members: Member[] };
-export type Fairy = { id: number; name: string; level: number; specialty: 1 | 2; origin: string; steps: number; out: number; back: number };
-type FairySummary = Pick<Fairy, 'id'|'name'|'level'|'specialty'>;
+type FairySummary = { id: number; name: string; level: number; specialty: 1 | 2 };
+type Candidate = FairySummary & { origin: string; steps: number };
+// 所要時間と同じ編成で計算した、候補本人の効果・編成合計・通常抽選1回の百分率。
+export type Fairy = Candidate & {
+    out: number; back: number;
+    specialty_bonus_percent: number;
+    hunting_bonus_percent: number;
+    gathering_bonus_percent: number;
+    drop_rates: Record<ItemRarity, number>;
+};
 type BagLoad = { weight: number; capacity: number };
-export type FairyChoice = FairySummary & { steps?: number; out?: number; bag?: BagLoad };
+export type FairyChoice = FairySummary & { steps?: number; out?: number; bag?: BagLoad; specialty_bonus_percent?: number };
 export type Options = {
     fairies: Fairy[];
-    full_fairies: (Omit<Fairy, 'out'|'back'> & { bag: BagLoad })[];
+    full_fairies: (Candidate & { bag: BagLoad })[];
     busy_fairies: FairySummary[];
     solo_preparation_seconds: number;
     harvest_seconds: number;
     inventory: Stock[];
     destination: string;
+    terrain_name: string | null;
+    terrain_bonus_percent: number;
 };
 export type ExpeditionScreen = { kind: 'form'; hex: string; fairy?: number; join?: number; edit?: number } | { kind: 'board'; target?: string; tab?: 'active'|'results'; resultId?: number } | { kind: 'trip'; id: number; fairy?: number; fromTarget?: string };
 export const phase = { waiting: '出発待ち', outbound: '収穫地へ移動中', harvesting: '収穫中', returning: '帰路', done: '帰着' };

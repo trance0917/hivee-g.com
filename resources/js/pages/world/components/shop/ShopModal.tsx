@@ -1,4 +1,5 @@
 import DismissibleDialog from '@/components/DismissibleDialog';
+import LegalLinks from '@/components/LegalLinks';
 import axios from 'axios';
 import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -274,6 +275,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                         </button>
                                     </div>
                                 )}
+                                {page === 'shop' && <LegalLinks context="shop" />}
                                 <div hidden={page !== 'shop'}>
                                     <ShopProducts
                                         products={catalog.products}
@@ -337,13 +339,18 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                                 </button>
                                             ))}
                                         </div>
-                                        <small>
+                                        <small className="mt-2">
                                             {catalog.mock_payments
                                                 ? '模擬決済です。実際の請求は発生しません。'
                                                 : '現在コインの購入を停止しています。'}
                                         </small>
+                                        {/* 決済に進む直前に、選択中の総数と価格を確認してプランを選び直せる。 */}
+                                        <LegalLinks context="shop" />
                                         <div className="shop-actions">
-                                            <span>お支払い金額　{pack ? yen(pack.amount_jpy) : '—'}</span>
+                                            <div className="shop-payment" aria-live="polite">
+                                                {pack && <small>受取合計　{number(pack.base_coins + pack.bonus_coins)} コイン</small>}
+                                                <div>合計（税込） <strong>{pack ? yen(pack.amount_jpy) : '—'}</strong></div>
+                                            </div>
                                             <button
                                                 className="world-primary-button"
                                                 disabled={busy || !pack || !catalog.mock_payments}
@@ -434,6 +441,8 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                             </>
                         )
                     )}
+                    {/* 商品確認・明細・エラーでも問い合わせ先に戻れるようにする。 */}
+                    {(reference || !catalog || (page !== 'shop' && page !== 'packs')) && <LegalLinks context="shop" />}
                 </div>
             </PanelFrame>
         </DismissibleDialog>

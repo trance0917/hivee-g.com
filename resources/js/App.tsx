@@ -6,7 +6,6 @@ import LoginModal from '@/components/LoginModal';
 import ScreenLoading from '@/components/ApiLoading';
 import { useInitialDataStore, useUser } from '@/stores/useInitialDataStore';
 import ProfileSetup from '@/pages/profile/Setup';
-import ChatTest from './ChatTest';
 import { installSoundEffects } from '@/audio/soundEffects';
 
 type BootStatus = 'loading' | 'ready' | 'error';
@@ -57,9 +56,8 @@ export default function App() {
                             <Route index element={<Index />} />
                             {/* 別ページもここに追加するだけで共通の初期化処理が適用される */}
                             <Route path="/world" element={<WorldIndex />} />
-                            <Route path="/test">
-                                <Route path="chat" element={<ChatTest/>}/>
-                            </Route>
+                            {/* 廃止した試作チャットなど、古いブックマークからはトップへ戻す。 */}
+                            <Route path="*" element={<Navigate replace to="/" />} />
                         </Route>
                     </Routes>
                     {!needsProfileSetup && <LoginModal />}
@@ -85,13 +83,13 @@ export default function App() {
                         ${status === 'ready' ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
                 >
                     <img
-                        src="/assets/images/index/logo.png?1"
-                        alt="hivee"
+                        src="/assets/images/index/hivee.webp"
+                        alt="Hivee"
                         className="h-auto w-[min(280px,65vw)]"
                         draggable={false}
                     />
                     {status === 'error' && (
-                        <div className="mt-[30px] flex flex-col items-center gap-[12px] text-[#fffaf0]">
+                        <div className="mt-[30px] flex flex-col items-center gap-[12px] text-[#174539]">
                             <p>読み込みに失敗しました。</p>
                             <button
                                 type="button"

@@ -62,6 +62,50 @@ final class CharacterHarvestTest extends TestCase
         app(\App\Services\ExpeditionClock::class)->settle();
     }
 
+    public function test_hunter_grade_changes_the_estimate_and_booked_journey_but_not_the_gathering_rate(): void
+    {
+        // 片道120秒。Lv11の速度補正5%と狩猟10%で105秒。申告値を予約に使わせない。
+        DB::table('terrains')->where('code', 'plain')->update(['movement_cost' => 12]);
+        DB::table('characters')->where('id', 1)->update(['level' => 11, 'specialty' => 1]);
+        $this->getJson(self::URL)->assertOk()
+            ->assertJsonPath('fairies.0.specialty_bonus_percent', 10)
+            ->assertJsonPath('fairies.0.hunting_bonus_percent', 10)
+            ->assertJsonPath('fairies.0.gathering_bonus_percent', 0)
+            ->assertJsonPath('fairies.0.drop_rates.epic', 0.7)
+            ->assertJsonPath('fairies.0.out', 105)->assertJsonPath('fairies.0.back', 105);
+        $id = $this->postJson(self::URL, $this->booking() + ['hunting_bonus_percent' => 75])->assertOk()->json('id');
+        $trip = HarvestExpedition::findOrFail($id);
+        $this->assertSame(105, $trip->harvest_at->timestamp - $trip->next_at->timestamp);
+        $this->travelTo($trip->harvest_at);
+        $this->clock();
+        $this->assertSame(105, $trip->members()->sole()->returns_at->timestamp - $trip->harvest_at->timestamp);
+    }
+
+    public function test_join_preview_applies_three_gatherer_grades_and_the_candidates_own_terrain(): void
+    {
+        // 主催の所属村には地形補正なし。参加者の所属村だけ、行き先と同じ地形が2マス。
+        DB::table('users')->where('id', 1)->update(['village_id' => 2]);
+        foreach ([3, 4] as $cell) {
+            DB::table('villages')->insert(['id' => $cell, 'center_village_id' => 1, 'hex_id' => 'outer'.$cell,
+                'name' => '周囲'.$cell, 'terrain_code' => 'plain']);
+        }
+        DB::table('characters')->where('id', 1)->update(['level' => 50, 'specialty' => 2]);
+        foreach ([2, 3] as $id) {
+            DB::table('characters')->insert(['id' => $id, 'user_id' => 2, 'village_id' => 1, 'level' => 50, 'specialty' => 2]);
+        }
+        $url = '/api/villages/away/expeditions';
+        $this->getJson($url)->assertOk()->assertJsonPath('terrain_bonus_percent', 0)
+            ->assertJsonPath('fairies.0.drop_rates.epic', 1.3625);
+        $trip = $this->postJson($url, $this->booking(mode: 'group'))->assertOk()->json('id');
+        $this->actingAs(User::findOrFail(2))->postJson("/api/expeditions/$trip/members", $this->booking(2))->assertOk();
+        $this->getJson($url.'?join='.$trip)->assertOk()
+            ->assertJsonPath('terrain_name', '平地')->assertJsonPath('terrain_bonus_percent', 10)
+            ->assertJsonPath('fairies.0.id', 3)->assertJsonPath('fairies.0.specialty_bonus_percent', 25)
+            ->assertJsonPath('fairies.0.hunting_bonus_percent', 0)
+            ->assertJsonPath('fairies.0.gathering_bonus_percent', 75)
+            ->assertJsonPath('fairies.0.drop_rates.epic', 2.09825);
+    }
+
     public function test_remote_harvest_uses_the_members_home_at_departure_for_the_terrain_bonus(): void
     {
         // 目的地と同じ平地を出発時の所属村だけに配置。補正後はレア100%で抽選結果がぶれない。

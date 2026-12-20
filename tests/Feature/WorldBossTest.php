@@ -12,6 +12,7 @@ use App\Services\Bosses\Catalog;
 use App\Services\Bosses\FairyHealth;
 use App\Services\Bosses\RewardRates;
 use App\Services\Bosses\Settlement;
+use App\Services\TerrainDropBonus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Concerns\WorldFixture;
@@ -374,6 +375,111 @@ final class WorldBossTest extends TestCase
         $pin = $this->discover()[0];
         $this->assertTrue($pin['preview']);
         $this->withHeader('X-Boss-Ticket', $pin['ticket'])->postJson(self::URL.$e->id.'/sorties', ['character' => 1, 'reference' => Str::uuid()->toString()])->assertStatus(409);
+    }
+
+    public function test_custom_drop_groups_keep_order_and_master_data_on_template_and_copy(): void
+    {
+        config(['settings.username' => 'staff', 'settings.password' => 'test-only']);
+        $this->withoutVite()->withBasicAuth('staff', 'test-only');
+        // レア4品とエピック4品を交互に設定。別表の1品は同一品でもよい。
+        $ids = [];
+        foreach (Catalog::templates() as $boss) {
+            $ids[] = $boss['loot'][1]['id'];
+            $ids[] = $boss['loot'][3]['id'];
+        }
+        $groups = [$ids, [$ids[0]]];
+        $rates = [[0.1, 10, 10, 20, 20, 20, 19.9, 0], array_fill(0, 8, 12.5), [100]];
+        $params = ['template_name' => '混合', 'hex' => 'away', 'start' => '2026-12-06T19:00',
+            'day' => '2026-12-06', 'hour' => 21, 'period' => 30, 'lead' => 3, 'scale' => 100,
+            'drop_ids' => $groups, 'rates' => $rates, 'loot' => [['name' => '偽の名前']]] + Catalog::templates()['tomori'];
+        $url = '/settings/bosses';
+        $id = $this->postJson($url.'/templates', $params)->assertCreated()->json('id');
+        $saved = json_decode(DB::table('boss_templates')->find($id)->settings, true);
+        $this->assertSame($groups, $saved['drop_ids']);
+        $this->assertArrayNotHasKey('loot', $saved);
+        $this->postJson($url, $params)->assertCreated();
+        $event = BossEvent::sole();
+        $this->assertSame($groups, RewardRates::dropIds($event->rules));
+        $this->assertSame($rates, $event->rules['rates']);
+        $this->assertSame('ヨイカガリの夜光墨', $event->rules['loot'][0]['name']);
+        $adjusted = RewardRates::forParticipant($event->rules, 30);
+        $this->assertSame(array_map('floatval', $rates[0]), TerrainDropBonus::percentages($adjusted[0]));
+        foreach (['code=tomori&template='.$id, 'copy='.$event->id] as $query) {
+            $this->get($url.'/form?'.$query)->assertOk()
+                ->assertSeeTextInOrder(['参加貢献ドロップ', 'ヨイカガリの夜光墨', '討伐ドロップ', 'ヨイカガリの夜光墨'])
+                ->assertSee('name="rates[1][7]" value="12.5"', false)
+                ->assertSee('name="rates[2][0]" value="100"', false)
+                ->assertDontSee('name="rates[2][1]"', false);
+        }
+        // 旧テンプレートにはIDがないため、そのボスの標準品目を引き続き使う。
+        unset($saved['drop_ids']);
+        $default = Catalog::templates()['tomori'];
+        $saved['rates'] = $default['rates'];
+        DB::table('boss_templates')->where('id', $id)->update(['settings' => json_encode($saved)]);
+        $this->get($url.'/form?code=tomori&template='.$id)->assertOk()
+            ->assertViewHas('values', fn ($values) => $values['drop_ids'] === RewardRates::dropIds($default));
+    }
+
+    public function test_custom_drops_reject_mismatched_missing_and_duplicate_items(): void
+    {
+        config(['settings.username' => 'staff', 'settings.password' => 'test-only']);
+        $this->withBasicAuth('staff', 'test-only');
+        $boss = Catalog::templates()['tomori'];
+        $id = $boss['loot'][0]['id'];
+        $params = ['template_name' => '不正', 'hex' => 'home', 'start' => '2026-12-06T19:00',
+            'day' => '2026-12-06', 'hour' => 21, 'period' => 30, 'lead' => 3, 'scale' => 100,
+            'rates' => [[100], [100], [100]]] + $boss;
+        foreach (['/settings/bosses', '/settings/bosses/templates'] as $url) {
+            foreach ([
+                ['drop_ids' => [[$id], []]],
+                ['drop_ids' => [[$id], [999999999]]],
+                ['drop_ids' => [[$id, (string) $id], [$id]], 'rates' => [[50, 50], [50, 50], [100]]],
+                ['drop_ids' => [[$id], [$id]], 'rates' => [[100], [20, 80], [100]]],
+                ['drop_ids' => [[$id], [$id]], 'rates' => [[100], [100], [99.9]]],
+                [], // IDを省略して標準4品に1品分の割合だけを送る場合も拒否。
+            ] as $bad) {
+                $this->postJson($url, $bad + $params)->assertUnprocessable();
+            }
+        }
+        $this->assertDatabaseCount('boss_events', 0);
+        $this->assertDatabaseCount('boss_templates', 0);
+    }
+
+    public function test_variable_drop_tables_are_used_for_display_and_warehouse_payout(): void
+    {
+        config(['settings.username' => 'staff', 'settings.password' => 'test-only']);
+        $this->withBasicAuth('staff', 'test-only');
+        $rice = DB::table('items')->where('code', 'rice')->value('id');
+        $boss = Catalog::templates()['shio'];
+        $special = $boss['loot'][2]['id'];
+        $spirit = $boss['loot'][6]['id'];
+        // 参加は米、貢献はSR、討伐は2行目の霊的素材に固定し、表の境界と付与数を確かめる。
+        $params = ['hex' => 'home', 'start' => '2026-12-06T18:00', 'day' => '2026-12-06', 'hour' => 19,
+            'period' => 15, 'lead' => 0, 'scale' => 100, 'hp' => 1, 'drop_ids' => [[$rice, $special], [$rice, $spirit]],
+            'rates' => [[100, 0], [0, 100], [0, 100]]] + $boss;
+        $id = $this->postJson('/settings/bosses', $params)->assertCreated()->json('id');
+        $url = self::URL.$id;
+        $this->withHeader('X-Boss-Ticket', $this->discover()[0]['ticket']);
+        $this->getJson($url)->assertOk()->assertJsonPath('event.rules.loot.0.category', 'harvest')
+            ->assertJsonPath('event.rules.rates', $params['rates']);
+        $this->postJson($url.'/sorties', ['character' => 1, 'reference' => (string) Str::uuid()])->assertOk();
+        $this->step(3700);
+        $this->step(3800);
+        $this->getJson($url)->assertOk()->assertJsonCount(7, 'rewards')
+            ->assertJsonPath('rewards.0.id', $rice)->assertJsonPath('rewards.1.id', $special)
+            ->assertJsonPath('rewards.6.id', $spirit);
+        foreach ([$rice => 1, $special => 5, $spirit => 1] as $item => $quantity) {
+            $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $item, 'quantity' => $quantity]);
+        }
+    }
+
+    public function test_terrain_bonus_preserves_ratios_across_multiple_normals_and_epics(): void
+    {
+        // ノーマルが先頭以外に2品。貢献はノーマルを使い切り、討伐はノーマルのみ。
+        $rules = ['rates' => [[10, 20, 30, 40], [49, 1, 49, 1], [100]],
+            'loot' => array_map(fn ($rarity) => compact('rarity'), ['epic', 'normal', 'epic', 'normal', 'normal'])];
+        $adjusted = RewardRates::forParticipant($rules, 15);
+        $this->assertEquals([[11.5, 18, 34.5, 36], [50, 0, 50, 0], [100]], array_map(TerrainDropBonus::percentages(...), $adjusted));
     }
 
     public function test_reward_rates_keep_tenths_on_registration_copy_and_display(): void

@@ -41,11 +41,18 @@ routes/web.php
           └─ App.tsx (React Router / 初期化 / スプラッシュ)
               ├─ /              → pages/Index.tsx
               ├─ /world         → pages/world/Index.tsx
-              └─ /test/chat     → ChatTest.tsx [試作用]
+              └─ /profile/setup → pages/profile/Setup.tsx
 
 React → fetch / Axios → Laravel routes/api.php → Controller / FormRequest → Models / DB
 React ← Reverb/Echo ← Laravel Broadcast Event
 ```
+
+### トップページとお知らせ
+
+- [トップ](../resources/js/pages/Index.tsx) は横画面に `valley.webp`、縦画面に `valley-mobile.webp` を使う。ロゴは `hivee.webp`、プレイボタンは `journey.webp` にログイン状態に応じた文字を重ねる。画像は `public/assets/images/index/` に置く。
+- [お知らせ欄](../resources/js/pages/Announcements.tsx) は[公開API](API.md#initial)から記事を取得する。取得失敗時はこの欄だけ再読み込みでき、ログインやゲーム紹介はそのまま使える。
+- 管理画面の「イベント・報酬」→「トップのお知らせ」→「新規投稿」で種類、タイトル（100文字以内）、本文（プレーンテキストで5,000文字以内）を入力する。日時を空にして公開すると即時公開。未来の日本時間を指定すると公開予約になる。編集画面で下書きに戻すと公開や予約を取り下げられる。
+- [管理用コントローラー](../app/Http/Controllers/Settings/AnnouncementController.php) は管理認証下の `/settings/announcements` に対するPOSTで作成し、`/settings/announcements/{announcement}` へのPUTまたはPATCHで更新する。更新系にはCSRFトークンが必要。`announcements.published_at` は下書きならNULL。公開側は取得時刻以下の行のみを読み、定期処理を必要としない。
 
 ### 認証・初期データ
 
@@ -58,9 +65,17 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 #### 初回プロフィール設定
 
+- [初回設定](../resources/js/pages/profile/Setup.tsx)の操作は「登録」と「ログアウト」。退会手続きへのリンクはワールドの「設定」→「プロフィール」に表示する。
 - 初めてSNSで作成するユーザーは空の `users.name` とNULLの `users.text_id` で保存し、`/profile/setup` に進む。両方が未設定なら次回ログインでも設定画面から再開する。既存アカウントへのSNS追加連携時は既存の表示名と公開IDを使う。
 - 表示名は妖精と共通の `DisplayName` で検証する。公開IDは半角英数字・ハイフン・アンダースコアで3〜16文字。入力中は `GET /api/profile/setup/text-id` で空き状況を確認し、保存時は `POST /api/profile/setup` が小文字にそろえて検証する。保存先の既存ユニーク制約で同時登録の重複も防ぐ。
 - 未完了の間は初期データの `user.profile_setup_required` が真になり、ゲーム画面はプロフィール設定に誘導する。開村・入村・妖精作成・チャット送信APIでも完了を確認する。保存成功時は初期データ形式の応答をストアに反映して妖精の仮選択へ進む。
+
+### 公開文書
+
+- 事業者の氏名が載る3ページには[共通レイアウト](../resources/views/legal/layout.blade.php)で `noindex` を指定する。Googleがこの指定を読み取れるよう、[robots.txt](../public/robots.txt)ではクロールを制限しない。トップページの検索設定は維持する。[Googleの説明](https://developers.google.com/search/docs/crawling-indexing/block-indexing?hl=ja)
+- [Webルート](../routes/web.php)の `/terms`（利用規約）、`/privacy`（プライバシーポリシー）、`/tokushoho`（特定商取引法に基づく表記）は、未ログインでも[Blade](../resources/views/legal/)が全文を返す。ゲームの起動、外部フォント、初期データAPIは不要。[専用CSS](../public/assets/css/legal.css)を使用する。
+- [共通リンク](../resources/js/components/LegalLinks.tsx)はトップ下部、SNSログイン、ショップに表示する。[メール確認](../resources/views/login-verify.blade.php)は同じ名前付きルートを使う。ログイン・購入の途中から開いたときは元の画面を残す。
+- 公開する事業者情報は[事業者設定](../config/legal.php)、購入分とボーナスの有効期限の文面は[共通の記載](../resources/views/legal/coin-validity.blade.php)、価格表は [ShopCatalog::packs()](../app/Services/ShopCatalog.php) に集約。[公開ページのテスト](../tests/Feature/LegalPageTest.php)と[販売開始前の残作業](ROADMAP.md#ショップのstripe決済接続)を参照する。
 
 ### SNS連携・退会・プロフィール設定
 
@@ -240,6 +255,8 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 候補取得・予約・持ち込み変更・取消・結果照会の入力と応答は[収穫遠征API](API.md#expeditions)を参照。
 
+[遠征フォーム](../resources/js/pages/world/components/expeditions/ExpeditionForm.tsx)は選んだ妖精の効果と参加後の編成の見込みを表示する。候補取得、移動、抽選には共通の[系統効果の計算](../app/Services/ExpeditionRules.php)を使う。[抽選処理](../app/Services/HarvestDropCalculator.php)の7枠の重みをグレードごとに集計して画面の確率を求める。予約時にクライアントから倍率は受け取らない。
+
 [受付](../app/Services/ExpeditionBooking.php)と[進行](../app/Services/ExpeditionClock.php)は同じ遠征行をロックする。毎秒のスケジューラと画面からの照会は共通の進行処理を使う。各段階は予定時刻を起点に進み、終了時に予約・収穫明細・EXP付与元を照合できる。従来の即時収穫履歴は旧テーブルに残る。
 
 ### GPSによる現地収穫
@@ -367,7 +384,8 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - [BossBoard.tsx](../resources/js/pages/world/components/bosses/BossBoard.tsx) の `Guide` は予告中から[ドロップ表](WORLD_BOSSES.md#drop-guide)を表示する。等級は `rules.loot` の `rarity` から取り、当選率は `rules.rates` から別に読む。[boss.css](../resources/js/pages/world/components/bosses/boss.css) は表の親要素の幅が490px以下で宝石を素材名の下に移す。
 - `BossSettingsController` は管理者専用の開催一覧と追加モーダルを返す。`resources/views/settings/bosses.blade.php` は一覧だけを読み、地図の中心・素材・ボス別テンプレートはモーダルを開いたときに取得する。`boss_templates` はボスコードと設定名の組を一意にし、編集できる値だけを保存する。
 - ボスの出現予約と村独自ドロップは、地図を開いたときだけ[マス選択の共通処理](../resources/js/settings/cellMap.ts)を読み込む。ワールドの `registeredHexLayer.ts` を共有し、表示範囲の登録済みH3マスを地形色で描く。閉じたときは通信と地図を破棄する。検索とマスの選択だけで村データや予約は更新されない。
-- `BossSetup` は予約とテンプレートの共通検証、複製の初期値復元、予約の登録を担当する。登録時に村の行をロックして期間の重なりを再検証し、`Catalog` のボス名とアイテムマスタの素材を使って新しい `boss_events.rules` を確定する。テンプレートに戦闘処理は走らない。
+- `BossSetup` は予約とテンプレートで2表の品目IDと3列の割合を検証する。テンプレートには順序付きの `drop_ids` と `rates` を保存し、旧テンプレートでは標準の品目IDを補う。登録時に村の行をロックして期間の重なりを再検証し、`Catalog` のボス名とアイテムマスタの品目情報を使って新しい `boss_events.rules` を確定する。テンプレートに戦闘処理は走らない。
+- `RewardRates` は参加列の長さで開催時点の `loot` を2表に分け、複製・詳細表示・精算で同じ境界を使う。地形ボーナスを列ごとに適用し、抽選には整数の重み、ガイドには百分率を渡す。既存の開催も同じ形式で読み取れる。
 - `app/Services/Bosses` の `Dispatch` が移動・持参品・現地操作、`Battle` が定時戦闘、`Settlement` が帰着と報酬、`FairyHealth` が経過時間によるHP回復を担当する。`characters.boss_sortie_id` は帰着処理完了まで保持し、収穫や駐屯地移動との重複を防ぐ。
 - [再開手順と負荷検証](WORLD_BOSSES.md#operations)を参照。`routes/console.php` の定期実行が必要。専用チャットの発言は `boss_messages`、獲得品のお知らせは本人の通知に入る。
 
@@ -395,7 +413,6 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 | `resources/js/pages/world/components/panels/FairyDock.tsx` | 右下の顔を横送りし、移動・遠征・討伐に応じて状態と操作を切り替える。重量・経験値は初期データ、収穫バッグは本人用の詳細から読む |
 | `resources/js/pages/world/components/panels/TopPanel.tsx` | 所属村・照準・現地収穫・通知などを配置。幅が狭いときは持ち物・遠征手帳・ガイドを右上メニューに移す |
 | `resources/js/bootstrap.ts` | AxiosとLaravel Echoの初期化 |
-| `resources/js/ChatTest.tsx` | 試作用の画面。ワールドと同じ ChatPanel を使用 |
 
 ### 妖精のサムネイル
 

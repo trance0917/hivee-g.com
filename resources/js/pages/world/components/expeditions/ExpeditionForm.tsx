@@ -1,10 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { ItemThumbnail } from '../ItemArtwork';
-import CharacterName, { SpecialtyEmblem } from '../panels/CharacterName';
-import { duration, effects, type FairyChoice, type Options, type Trip, type Supply } from './types';
+import CharacterName, { fairyAppearance, SpecialtyEmblem } from '../panels/CharacterName';
+import { rarities, type ItemRarity } from '../itemRarity';
+import { duration, effects, type Fairy, type FairyChoice, type Options, type Trip, type Supply } from './types';
 
 type Props = { editing: boolean; hex: string; scope: string; group?: Trip; initialFairy?: number; onBooked: (id: number, fairy?: number) => void; setBusy: (value: boolean) => void; refresh: () => Promise<void> };
+
+// 系統は編成内で共有し、地形は本人の所属村だけを使う。表示にはサーバーの抽選率をそのまま使う。
+function ExpeditionBonuses({ fairy, options, group }: { fairy: Fairy; options: Options; group: boolean }) {
+    const terrain = options.terrain_bonus_percent;
+    return <section className="exp-bonuses" aria-label="遠征ボーナス" aria-live="polite" aria-atomic="true">
+        <h3>遠征ボーナス <small>{group ? '現在の編成での見込み' : '単独収穫'}</small></h3>
+        <dl className="exp-bonus-effects">
+            {fairy.hunting_bonus_percent > 0 && <div><dt>狩猟・移動速度</dt><dd>＋{fairy.hunting_bonus_percent}%</dd></div>}
+            {fairy.gathering_bonus_percent > 0 && <div><dt>採集・レア以上</dt><dd>＋{fairy.gathering_bonus_percent}%</dd></div>}
+            <div><dt>所属村の地形{options.terrain_name && '（'+options.terrain_name+'）'}</dt><dd>{terrain ? 'レア以上 ×'+(1 + terrain / 100).toFixed(2) : '補正なし'}</dd></div>
+        </dl>
+        <p>{fairy.name}の出現率 <small>通常抽選1回あたり</small></p>
+        <dl className="exp-bonus-rates">
+            {(Object.keys(rarities) as ItemRarity[]).map(key => <div key={key} data-grade={key}>
+                <dt>{rarities[key].label}</dt><dd>{fairy.drop_rates[key]}%</dd>
+            </div>)}
+        </dl>
+    </section>;
+}
+
 export function SharedEffects({items, group, companions = 0}: { items: Supply[]; group: boolean; companions?: number }) {
     const { bells, nectar } = effects(items);
     if (!bells && !companions && nectar <= 100) return null;
@@ -38,13 +59,14 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
     const [revision,reload] = useState(0);
     const url = '/api/villages/'+encodeURIComponent(hex)+'/expeditions';
     const joining = editing ? undefined : group?.id;
-    const memberCount = group?.members.length;
+    // 入れ替わりで人数が同じ場合も、参加中の妖精の段階に合った見積もりに更新する。
+    const members = group?.members.map(m => [m.id, m.level, m.specialty].join(':')).join(',');
     useEffect(() => {
         const controller = new AbortController();
         axios.get<Options>(url,{signal:controller.signal,loadingScope:scope,params:joining ? {join:joining} : {}}).then(r=>setOptions(r.data))
             .catch(()=>{ if(!controller.signal.aborted) setError('収穫先の情報を取得できませんでした。'); });
         return ()=>controller.abort();
-    },[url,scope,revision,joining,memberCount]);
+    },[url,scope,revision,joining,members]);
     const matchesOrigin = (f: { origin: string }) => group ? true : mode === 'solo' || f.origin !== hex;
     const fairies = options?.fairies.filter(matchesOrigin) ?? [];
     const fullFairies = options?.full_fairies?.filter(matchesOrigin) ?? [];
@@ -113,6 +135,9 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
                     aria-pressed={available && fairy?.id === f.id} disabled={!available || (fairies.length === 1 && fairy?.id === f.id)} onClick={()=>setSelected(f.id)}>
                     <SpecialtyEmblem specialty={f.specialty} level={f.level} size="size-5" />
                     <span className="exp-fairy-name">{f.name} <small>Lv {f.level}</small>
+                        {f.specialty_bonus_percent !== undefined && <span className="exp-personal-bonus">
+                            第{fairyAppearance(f.specialty, f.level).grade}段階　{f.specialty === 1 ? '移動速度' : 'レア以上'}＋{f.specialty_bonus_percent}%
+                        </span>}
                         {f.bag && <span className="block text-xs">{f.bag.weight > f.bag.capacity ? '重量オーバー' : 'カバン満杯'}
                             {'（'+f.bag.weight.toLocaleString('ja-JP')+' / '+f.bag.capacity.toLocaleString('ja-JP')+'）'}</span>}
                     </span>
@@ -124,6 +149,7 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
             })}</div>
             {!fairy && <p>この収穫先に出発できる妖精がいません。</p>}
         </fieldset>}
+        {!editing && fairy?.drop_rates && <ExpeditionBonuses fairy={fairy} options={options} group={!!group || mode === 'group'}/>}
         <fieldset className="exp-section"><legend>インベントリの持ち込み品</legend><small>鈴の収穫増加は合計3個まで。花蜜は妖精1体につき1個</small>
             <div className="exp-stock">{stock.map(s=>{const n=counts[s.id]??0;const bell=s.effect==='additional_harvest_draws';return <div key={s.id} className="exp-stock-card" data-picked={n>0}>
                 <ItemThumbnail className="size-9" item={{ ...s, category: 'consumable' }} />

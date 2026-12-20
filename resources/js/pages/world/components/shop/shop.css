@@ -26,6 +26,13 @@
 .shop-content {
     padding: 5px clamp(8px, 3vw, 20px) 14px;
 }
+/* 購入前に読める大きさを保ち、狭い場合はリンク単位で折り返す。 */
+.shop-content .legal-links {
+    font-size: 13px;
+    color: #634820;
+    margin-top: 6px;
+}
+.shop-content .legal-links a:hover { color: #175644; }
 .shop-content button {
     cursor: pointer;
 }
@@ -155,6 +162,14 @@
     justify-content: flex-end;
     flex-wrap: wrap;
     margin-top: 12px;
+}
+/* 小さい端末で金額と「円」が別の行にならないようにする。 */
+.shop-payment { text-align: right; }
+.shop-payment strong, .shop-wallet button { white-space: nowrap; }
+@media (max-width: 420px) {
+    .shop-wallet { padding: 6px 8px; flex-wrap: wrap; }
+    .shop-wallet button { margin-left: auto; }
+    .shop-payment { width: 100%; }
 }
 .shop-quantity {
     display: inline-flex;

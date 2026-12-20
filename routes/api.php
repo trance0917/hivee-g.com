@@ -1,5 +1,6 @@
 <?php
 use App\Events\ChatMessage;
+use App\Http\Controllers\Api\AnnouncementController;
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\HarvestCollectionController;
 use App\Http\Controllers\Api\GpsHarvestController;
@@ -26,6 +27,8 @@ use App\Http\Middleware\RequireProfileSetup;
 use App\Http\Middleware\EnsureChatAllowed;
 
 Route::get('/initial-data', InitialDataController::class);
+// トップで公開済みのお知らせだけを未ログインでも読めるようにする。
+Route::get('/announcements', AnnouncementController::class);
 Route::get('/chat/messages', [ChatController::class, 'index']);
 
 // 数値の回数制限は接頭辞ごとに集計する。地図閲覧や定期更新で確定操作の枠を消費させない。

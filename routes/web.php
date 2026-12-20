@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\LoginController;
+use App\Services\ShopCatalog;
 use Illuminate\Support\Facades\Route;
 use Laravel\Socialite\Facades\Socialite;
 
@@ -21,6 +22,13 @@ Route::middleware('auth')->group(function () {
     Route::post('account/withdraw', [AccountController::class, 'withdraw'])->middleware('throttle:5,1');
 });
 Route::view('/', 'app')->name('index');
+
+// ログイン前や決済先からも読めるように、ゲームを起動せずHTMLだけで表示する。
+Route::view('/terms', 'legal.terms')->name('legal.terms');
+Route::view('/privacy', 'legal.privacy')->name('legal.privacy');
+Route::get('/tokushoho', fn (ShopCatalog $catalog) => view('legal.tokushoho', [
+    'packs' => $catalog->packs(),
+]))->name('legal.tokushoho');
 
 require __DIR__.'/settings.php';
 

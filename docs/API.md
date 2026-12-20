@@ -6,6 +6,7 @@
 | --- | --- |
 | 何を付けて送るか、エラー後に何をするか知る | [通信・認証・エラー](#common) |
 | ログイン状態、所属村、所有妖精をまとめて取得する | [初期データ](#initial) |
+| トップに公開したお知らせを読む | [お知らせの取得](#initial) |
 | 初回登録、名前・自己紹介・サムネイル・通知設定を変更する | [プロフィールと設定](#settings) |
 | 地図を描く、村の詳細・住民を調べる | [地図と村の照会](#map) |
 | 開村する、入村する、命名する、村旗を変える、移籍する | [村への操作](#membership) |
@@ -92,6 +93,7 @@ console.log(data.name, data.stationed_characters_count, data.stationed_preview);
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
 | `GET /api/initial-data` | 公開 | なし | 以下の **初期データ**。他の表で「初期データ」と書かれた成功応答も同じ構造。 |
+| `GET /api/announcements` | 公開 | `page?`（1〜1,000,000の整数、既定1） | `{items:[{id,category,title,body,published_at}],has_more}`。公開日時の降順、同時刻はIDの降順で5件ずつ。`category` は日本語の種類名、`body` はプレーンテキスト、`published_at` は日本時間のISO 8601形式。`has_more` は次ページの有無。下書き・公開時刻前の記事は含まない。[管理・投稿手順](ARCHITECTURE.md#トップページとお知らせ) |
 
 未ログイン時
 
@@ -359,8 +361,8 @@ Content-Type: application/json
 
 `GET /map` の `preview` は出現前なら `true`。予告中も `GET /{event}` で開催時に確定した[ドロップ表](WORLD_BOSSES.md#drop-guide)を取得できる。
 
-- `event.rules.loot` は通常素材4品、霊的素材4品の順。各品の `rarity` が等級を示す。
-- `event.rules.rates` は参加・貢献・討伐確定の順に並ぶ3配列。各配列はノーマルからエピックまでの4つの百分率。例えば `rates[1][3]` は `loot[3]` の貢献枠での確率、`rates[2][3]` は `loot[7]` の討伐確定枠での確率。 `event.rules.terrain_bonus_percent` は本人の地形ボーナス。`rates` は補正後の確率で、初回派遣後は同じ開催中の補正率を固定する。
+- `event.rules.loot` は「参加貢献ドロップ」N品、「討伐ドロップ」M品の順。各品は `id, code, name, rarity, category` を持つ。旧開催・旧履歴で `category` がない場合は `other` を使う。
+- `event.rules.rates` は参加・貢献・討伐の順に並ぶ3配列（長さ N, N, M）。`rates[0][i]` と `rates[1][i]` は `loot[i]`、`rates[2][j]` は `loot[N+j]` の百分率。等級や並びは固定しない。`event.rules.terrain_bonus_percent` は本人の地形ボーナス。`rates` は補正後の確率で、初回派遣後は同じ開催中の補正率を固定する。
 
 定刻の確定待ち・更新の競合は409。情報を読み直し、次回分へ自動転用しない。未参加者のチャットは403、討伐終了から6時間後は410。管理画面は `/settings/bosses`。詳しくは[運用と判定](WORLD_BOSSES.md)を参照。
 
@@ -376,7 +378,10 @@ Content-Type: application/json
 | `POST /settings/bosses/templates` | 下記の設定と `template_name`（1〜60文字、同一ボス内で一意）。`hex,start,day,hour` は省略可 | 201 `{id,name}`。開催の追加なし |
 | `POST /settings/bosses` | 下記の設定 | 201 `{id}`（開催ID）。通常のフォーム送信時は一覧へリダイレクト |
 
-設定は `code`（tomori / shio / gonta / yuki）、`hex`、`start`（YYYY-MM-DDTHH:mm）、`day`（終了日）、`hour`（0〜23）、`period`（15・30・60分）、`lead`（予告なしは0、3〜23時間または1〜7日を時間に換算）、`hp,counter,scale,hunt,gather,exp`、`rates`（参加・貢献・確定の順に4等級ずつ、0.1%刻み、各合計100%）。ボス名・素材名はサーバー側で決定する。
+設定は `code`（tomori / shio / gonta / yuki）、`hex`、`start`（YYYY-MM-DDTHH:mm）、`day`（終了日）、`hour`（0〜23）、`period`（15・30・60分）、`lead`（予告なしは0、3〜23時間または1〜7日を時間に換算）、`hp,counter,scale,hunt,gather,exp`、`drop_ids`、`rates`。ボス名・品目情報はサーバー側で決定する。
+
+- 予約とテンプレートに共通で `drop_ids` は参加貢献・討伐の順に品目IDを並べた2配列。各1品以上。同じ表の同一IDや存在しないIDは不可。旧形式で省略した場合のみ標準の4品ずつを使う。
+- `rates` は参加・貢献・討伐の順に各表と同じ品目順で指定する。0〜100%の0.1%刻み、各列合計100%。例として `drop_ids=[[21,35],[42]]`、`rates=[[99.9,0.1],[70,30],[100]]` なら、討伐ドロップは必ずID 42。
 
 <a id="gps-harvest"></a>
 ## 現地収穫
@@ -403,7 +408,7 @@ Content-Type: application/json
 
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
-| `GET /api/villages/{hex}/expeditions` | 設定済 | `join?` 合同遠征ID。同じ行き先の募集が見つからなければ404 | `{destination,fairies,full_fairies,busy_fairies,solo_preparation_seconds,harvest_seconds,inventory}` |
+| `GET /api/villages/{hex}/expeditions` | 設定済 | `join?` 合同遠征ID。同じ行き先の募集が見つからなければ404 | `{destination,terrain_name,terrain_bonus_percent,fairies,full_fairies,busy_fairies,solo_preparation_seconds,harvest_seconds,inventory}` |
 | `POST /api/villages/{hex}/expeditions` | 設定済 40 | `reference, character_id, mode`（`solo` か `group`）、`title?` 最大30文字・null可、`minutes?` 合同の待機時間は1・3・5・10・15・30分、既定5分。`supplies?` | `{id}` 作成した遠征ID |
 | `POST /api/expeditions/{id}/members` | 設定済 40 | `reference, character_id, supplies?` | `{id}` 参加した遠征ID |
 | `PUT /api/expeditions/{id}/members/{fairy}` | 設定済 40 | `supplies` 必須。取り置きを全解除するときは `[]` | 204 |
@@ -416,6 +421,8 @@ Content-Type: application/json
 
 ### 候補と持ち込み品
 
+- `terrain_name` は収穫先の地形名、`terrain_bonus_percent` は現在の所属村による相対増加率（同じ地形2マスなら10）。合同でも他の参加者の村とは合算しない。
+- 出発可能な `fairies[]` には本人の `specialty_bonus_percent` と、本人を含む編成の `hunting_bonus_percent`（速度）・`gathering_bonus_percent`（レア以上）を百分率で返す。`drop_rates` はその妖精の通常抽選1回分の見込みで、`normal, rare, super_rare, epic` の各百分率を小数第5位まで返す。編成や所属村が変われば結果も変わる。村独自枠は別抽選。
 - `fairies[]` は `id, name, level, specialty, origin`（出発地のH3）、`steps`（マス数）、`out, back`（片道秒数）を持つ。マス数順。`full_fairies[]` は重量上限に達した妖精で、時間の代わりに `bag:{weight,capacity}` を確認する。`busy_fairies[]` は遠征中の `id, name, level, specialty`。駐屯地を移動中の妖精は候補から外れる。
 - `inventory[]` は `id, code, name, rarity, effect, value, available`。`available` は取り置き分を除く。`supplies` は最大4行の `[{item_id,quantity}]`。`item_id` は重複しない正整数、`quantity` は整数1〜3。妖精ごとに鈴の増加効果は合計3個まで、花蜜は1個まで。
 - 参加判定には主催者の到着予定と参加妖精の所要時間を使う。主催者が出発済みでも収穫開始に間に合えば参加できる。合計3体になると待機を切り上げ、全員が到着してから収穫する。持ち込み変更と離脱・解散は待機期限内かつ誰も出発していない間だけ。
