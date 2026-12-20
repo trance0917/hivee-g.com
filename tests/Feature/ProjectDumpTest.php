@@ -13,9 +13,11 @@ final class ProjectDumpTest extends TestCase
         // 本物の設定・画像・DBを読み込まずに、共有フォルダとリンクの境界を検証する。
         $root = sys_get_temp_dir().'/hivee-dump-'.bin2hex(random_bytes(8));
         $fs = new Filesystem;
-        $included = ['README.md', 'composer.lock', 'package-lock.json', 'docs/API.md', 'tests/test.php',
+        // 地図生成コードは共有し、実際の地図とプレイ記録のバックアップは共有しない。
+        $included = ['database/export-world-map.mjs', 'README.md', 'composer.lock', 'package-lock.json', 'docs/API.md', 'tests/test.php',
             'database/schema/current_schema.sql', 'database/data/2026_12_01_terrain_epics.sql', 'public/assets/images/boss.glb'];
-        $excluded = ['.env', 'database/database.sqlite', 'database/backup.sql', 'bootstrap/cache/config.php',
+        $excluded = ['storage/app/private/world-map.json', 'storage/app/private/play-backups/hivee.sql',
+            '.env', 'database/database.sqlite', 'database/backup.sql', 'bootstrap/cache/config.php',
             'public/build/app.js', 'storage/app/public/avatar.png', 'public/assets/images/old.zip', 'docs/.env.local',
             'database/data/backup.sql', 'resources/js/old.bk'];
         try {

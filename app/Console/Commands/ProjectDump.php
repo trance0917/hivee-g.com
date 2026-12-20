@@ -27,6 +27,8 @@ class ProjectDump extends Command
         // 初期マスタのSQLとJSONだけを明示し、別途置かれたDBダンプは対象にしない。
         'database/schema/current_schema.sql', 'database/data/2026_11_30_terrain_harvest.json',
         'database/data/2026_12_01_terrain_epics.sql', 'database/data/2026_12_08_harvest_descriptions.json',
+        // 地図出力のテストが読むソースだけを含める。転送用JSONと復旧SQLは収録しない。
+        'database/export-world-map.mjs',
         'public/index.php', 'public/favicon.ico', 'public/robots.txt',
     ];
 

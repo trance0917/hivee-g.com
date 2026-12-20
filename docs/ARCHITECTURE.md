@@ -311,6 +311,10 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 実際に初期化する場合は、DBをバックアップし、スケジューラーを停止する。`php artisan down` でメンテナンス中にしてから `php artisan villages:reset-test --apply --database=対象のDB名` を実行する。`--database` は書き込み先の照合用。確認時にも指定した場合は名前が一致しないと中止する。保守モードの確認を省くのは `testing` 環境でのインメモリSQLiteだけ。結果を確認後、`php artisan up` とスケジューラーの再開を行う。削除前の状態に戻すには保存したバックアップを使う。
 
+### リリース前の全アカウント初期化と地図転送
+
+[初期化の対象・確認・復旧手順](PLAY_RESET.md)を参照。旧村の初期化とは対象が異なる。両環境でマス・地形・隣接関係を残し、村名や精霊樹などの進行だけを初期化する。プレイ履歴とアカウントは全件削除する。本番で `--sync-map` を指定した場合のみ地形コードとH3 IDで登録・更新し、転送された隣接関係を追加する。
+
 ### ローカルで全マスの村独自ドロップを解除する
 
 `database/clear-village-drops.mjs` はローカル作業用。Gitの管理対象外で、新規クローンや通常のGitデプロイには含まれない。`.env` の `APP_ENV=local`、開発用URL（`https://local.hivee-g.com:8081/`）と MySQL 接続先（`host.docker.internal:3306` の `hivee`）が一致する場合のみ使用できる。実行環境と設定が矛盾する場合や Laravel の設定キャッシュがある場合は、件数確認も含めてDB接続前に停止する。
