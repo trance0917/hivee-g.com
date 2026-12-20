@@ -1,0 +1,163 @@
+/* マップの操作を残す。ピンの外側の余白は選択を奪わない。 */
+.world-boss-pin {cursor:pointer;filter:drop-shadow(0 3px 3px #34161055);color:#fff4cd;background:#522f22;border-radius:6px;font-size:12px}
+/* 本体は精霊樹と同じ3Dレイヤーで描く。地図のボタンは投影された輪郭とHPバーに合わせる。 */
+.world-boss-model:not(.world-boss-symbol) {
+    width:var(--boss-width);height:var(--boss-height);translate:var(--boss-position);
+    display:flex;flex-direction:column;align-items:stretch;background:transparent;padding:0;border:0;
+}
+.world-boss-model>span {display:none}
+/* 自分の妖精が到着したときだけ、HPと妖精に重ならないゲージ上に人数を添える。 */
+.world-boss-pin:not(.world-boss-symbol)[data-arrived]::after {
+    content:attr(data-arrived);position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);
+    white-space:nowrap;border-radius:8px;padding:1px 7px;border:1px solid #e2be6a;background:#173d3a;
+    color:#fff4cd;font-size:11px;font-weight:bold;pointer-events:none;
+}
+/* 予告と広域の出現中は同じ紋章を使う。広域でもボタンの中心とタップ範囲を保つ。 */
+.world-boss-pin.world-boss-symbol {
+    display: grid;
+    place-items: center;
+    width: max(28px, var(--boss-icon-size));
+    aspect-ratio: 1;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    filter: none;
+    touch-action: manipulation;
+}
+.world-boss-pin.world-boss-symbol > * { display: none; }
+.world-boss-symbol::before {
+    content: '';
+    display: block;
+    width: var(--boss-icon-size);
+    height: var(--boss-icon-size);
+    background: #d82f29;
+    /* 旧カラー版がブラウザに残っていても単色の紋章を表示する。 */
+    mask: url('/assets/images/map-markers/boss-preview.png?v=2') center / contain no-repeat;
+    pointer-events: none;
+}
+/* 予告はチャコールグレーのシルエットだけにし、選択時も色を足さずに強調する。 */
+.world-boss-preview::before { background: #303033; }
+.world-boss-symbol:focus-visible { outline: 2px solid #303033; outline-offset: 2px; }
+@media (hover: hover) {
+    .world-boss-symbol:hover::before { transform: scale(1.08); }
+}
+/* 翼や斧が広がる威嚇でもHPバーとタップ範囲は動かさない。 */
+.world-boss-pin>div{position:relative;z-index:1;margin:0 6%;height:var(--boss-hp-height,8px);border:1px solid #fff4ce;background:#451c1b;border-radius:6px;overflow:hidden}
+.world-boss-pin>div span,.raid-track>div{display:block;height:100%;background:linear-gradient(#ffab80,#d73b2b 53%,#9e251e)}
+.raid-content{padding:12px;min-width:0;font-size:14px;color:#413327}
+.raid-content button,.raid-content summary,.raid-btn{cursor:pointer}
+.raid-content :disabled,.raid-btn:disabled{cursor:default;opacity:.55}
+.raid-content h3{font-size:16px;color:#233248;margin:16px 0 8px;font-weight:700}
+.raid-content small{font-size:12px;font-weight:400;color:#766654}
+.raid-hero{color:#ffe1a3;padding:clamp(12px,3vw,25px);border-radius:8px;background-size:cover;background-position:center right;box-shadow:inset 0 0 0 1px #ae864e}
+.raid-hero h2{font-weight:bold;color:#fff9ed;font-size:clamp(18px,3.4vw,26px);margin:5px 0 17px;text-shadow:0 2px 4px #11233e;overflow-wrap:anywhere}
+.raid-hero small{display:block;color:#fff1cb;margin-top:10px;text-shadow:0 1px 4px #012}
+.raid-meter,.raid-track{width:54%;min-width:145px}
+.raid-meter{display:flex;justify-content:space-between;color:#fff7df}
+.raid-track{border-radius:8px;overflow:hidden;height:11px;border:1px solid #dcc294;background:#2e1517;margin-top:4px}
+.raid-line,.raid-forecast{display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;justify-content:space-between;font-size:13px}
+.raid-line{margin:10px 0}
+.raid-guide{font-size:13px;border-block:1px solid #b4936e55;padding:8px 0}
+.raid-guide summary{color:#805020;font-weight:600}
+.raid-guide p{margin:6px 0}
+.raid-guide table{width:100%;text-align:right;font-size:12px}
+.raid-guide td,.raid-guide th{padding:5px;border-bottom:1px solid #b4936e44}
+.raid-guide td:first-child,.raid-guide th:first-child{text-align:left;overflow-wrap:anywhere}
+.raid-guide img{vertical-align:middle;display:inline;width:32px;margin-right:5px}
+.raid-tabs,.raid-grid,.raid-stats,.raid-steps,.raid-rewards{display:grid;gap:6px;margin:10px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.raid-tabs button,.raid-btn,.raid-content select,.raid-card,.raid-member,.raid-drop{border:1px solid #d6b78c;border-radius:5px;background:#fffaf0;padding:7px 10px}
+.raid-btn{display:inline-flex;align-items:center;gap:3px;font-size:13px}
+.raid-tabs [aria-pressed=true]{background:#6c5032;color:#fff}
+.raid-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.raid-card{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;overflow-wrap:anywhere}
+.raid-card small{display:block}
+.raid-card[aria-pressed=true]{box-shadow:inset 0 0 0 1px #b1803f;border-color:#b1803f;background:#f3e6c9}
+.raid-member,.raid-drop{background:#fffdf5be;margin:6px 0;border-color:#e9d5ba}
+.raid-member>p{font-size:13px;margin:4px 0}
+.raid-stats,.raid-steps,.raid-rewards{grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;font-size:13px}
+.raid-stats b{display:block;font-size:18px;color:#192e45}
+.raid-steps{grid-template-columns:repeat(5,minmax(0,1fr));font-size:12px}
+.raid-steps span{padding:5px 0;border-top:3px solid #c9c1af}
+.raid-steps [data-earned=true]{border-color:#447969;color:#265c50;font-weight:bold}
+.raid-forecast{background:#f1e9d6;padding:9px 12px;margin:10px 0;border-radius:6px}
+.raid-primary{display:block;width:100%;padding:10px;margin-top:12px;color:white;font-weight:bold;border-radius:5px;background:linear-gradient(#a97e38,#70461b);font-size:16px}
+.raid-drop img{width:68px;margin:auto}
+.raid-drop.rare{background:#f0f9ff;border-color:#72bded}
+.raid-drop.super_rare{background:#faf4ff;border-color:#c3a3e9}
+.raid-drop.epic{background:#fff8d9;border-color:#e59527}
+@media(max-width:550px){
+.raid-content{padding:7px;font-size:13px}
+.raid-hero{background-position:72% center}
+.raid-hero h2{max-width:78%}
+.raid-grid{grid-template-columns:1fr}
+.raid-stats,.raid-rewards{grid-template-columns:1fr 1fr}
+.raid-tabs button,.raid-steps span{font-size:11px;padding:8px 1px}
+.raid-guide td,.raid-guide th{padding:3px}
+.raid-guide td:first-child{width:52%}
+.raid-line{font-size:12px}
+}
+
+/* ランキングと枠だけを共有し、素材名の長さにかかわらず抽選率の3列を固定する。 */
+.raid-loot { container-type:inline-size; }
+.raid-loot table { table-layout:fixed; font-size:13px; font-variant-numeric:tabular-nums; }
+.raid-loot thead { color:#71532d; background:#b4936e12; }
+.raid-loot thead th:not(:first-child) { width:16%; }
+.raid-loot td, .raid-loot thead th { white-space:nowrap; padding-inline:10px; }
+.raid-loot tbody th { font-weight:500; padding:4px; }
+.raid-loot tbody tr:nth-child(5) th, .raid-loot tbody tr:nth-child(5) td { border-top:2px solid #b4936e80; }
+
+/* 倉庫の石色・水色・紫・金に合わせ、光の当たる面と陰の面を持つ菱形を左から並べる。 */
+.raid-material {
+    --edge:#c8c2b3; --wash:#eeeae1; --ink:#726858;
+    position:relative; display:grid; align-items:center; grid-template-columns:48px minmax(0,1fr) 62px;
+    gap:10px; width:100%; min-height:44px; text-align:left; line-height:1.4; font-size:14px;
+}
+.raid-material[data-rarity="rare"] { --edge:#88b6d1; --wash:#e0eff8; --ink:#246991; }
+.raid-material[data-rarity="super_rare"] { --edge:#b394d0; --wash:#ece3f6; --ink:#714595; }
+.raid-material[data-rarity="epic"] { --edge:#d6a958; --wash:#f8e8bf; --ink:#97590b; }
+.raid-material-art {
+    position:relative; display:grid; place-items:center; aspect-ratio:1; width:100%;
+    border:1px solid var(--edge); border-radius:4px; background:linear-gradient(145deg,#fffefb,var(--wash));
+}
+.raid-material-art img { display:block; width:100%; margin:0; }
+.raid-material-gems { display:flex; gap:3px; }
+.raid-material-gems i {
+    width:12px; height:16px; background:var(--ink);
+    clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+}
+.raid-material-gems i::after {
+    content:""; display:block; height:100%; clip-path:polygon(50% 8%,92% 50%,50% 92%,8% 50%);
+    background:conic-gradient(var(--edge) 25%,var(--ink) 25% 50%,var(--edge) 50% 75%,var(--wash) 75%);
+}
+.raid-material-hint {
+    display:none; position:absolute; bottom:100%; right:0; z-index:1; pointer-events:none;
+    white-space:nowrap; font-size:12px; padding:3px 7px; border-radius:3px;
+    background:#fffdf6; color:var(--ink); border:1px solid var(--edge); box-shadow:0 2px 6px #49321424;
+}
+.raid-material:focus-visible { outline:2px solid var(--ink); outline-offset:1px; }
+.raid-material:focus .raid-material-hint { display:block; }
+@media (hover:hover) {
+    .raid-material:hover .raid-material-hint { display:block; }
+}
+
+/* ダイアログ内の実幅で切り替える。細い画面では等級だけを名前の下へ移す。 */
+@container (max-width: 490px) {
+    .raid-loot table { font-size:12px; }
+    .raid-loot td, .raid-loot thead th { padding-inline:4px; }
+    /* 所属村補正後の小数第3位までの率を、狭い端末でも隣の列に重ねない。 */
+    .raid-loot thead th:not(:first-child) { width:max(16%,54px); }
+    .raid-loot thead th:last-child { width:max(16%,58px); }
+    .raid-material { grid-template-columns:42px minmax(0,1fr); gap:2px 6px; font-size:13px; }
+    .raid-material-art { grid-row:span 2; }
+    .raid-material-gems { align-self:start; }
+    .raid-material-gems i { width:10px; height:12px; }
+}
+@container (max-width: 300px) {
+    .raid-loot td, .raid-loot thead th, .raid-loot tbody th { padding-inline:1px; }
+    .raid-loot td { font-size:11px; }
+    .raid-loot thead th:not(:first-child) { width:46px; }
+    .raid-loot thead th:last-child { width:52px; }
+    .raid-material { grid-template-columns:35px minmax(0,1fr); column-gap:4px; font-size:12px; }
+    .raid-material-gems { gap:2px; }
+    .raid-material-gems i { width:9px; }
+}

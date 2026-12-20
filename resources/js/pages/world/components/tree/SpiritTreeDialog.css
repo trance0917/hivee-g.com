@@ -1,0 +1,82 @@
+/* 村詳細と同じ象牙色を残し、樹と本人の記録の周りだけ淡く縁取る。 */
+.spirit-tree-sheet {
+    container-type: inline-size;
+    color: #493d30;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.tree-overview {
+    display: grid;
+    grid-template-columns: 48% 1fr;
+    align-items: center;
+    gap: .6rem;
+    background: radial-gradient(ellipse at 24% 56%, #fffef0 5%, #e1eddb99 40%, #fffaf1a6 78%);
+    border-block: 1px solid #b99c564f;
+}
+.tree-portrait { height: 13rem; min-width: 0; padding: .25rem 0; }
+.tree-growth { padding: .85rem .85rem .85rem 0; line-height: 1.85; }
+.tree-growth h3 { color: #244b3b; font-size: 1.35rem; font-weight: 600; }
+.tree-growth h3 span { color: #84642d; display: inline-block; font-size: 1.05rem; }
+.tree-growth progress { display: block; width: 100%; margin: .45rem 0; height: .55rem; accent-color: #356855; }
+.tree-growth strong, .tree-entries strong { color: #215540; }
+.tree-merit { margin-top: 1rem; }
+.tree-merit h3, .tree-history h3 { font-weight: 600; color: #244b3b; font-size: 1rem; }
+.tree-merit small { font-size: .75rem; color: #775b32; font-weight: normal; }
+.tree-merit dl {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    margin-top: .5rem;
+    border: 1px solid #c5a56380;
+    border-radius: 3px;
+    background: #fffcf1bb;
+    padding-block: .65rem;
+    text-align: center;
+}
+.tree-merit dl div { padding-inline: .3rem; border-inline-start: 1px solid #bda36c52; }
+.tree-merit dl div:first-child { border: 0; }
+.tree-merit dt { font-size: .8rem; }
+.tree-merit dd { color: #1f5847; font-size: 1.1rem; font-weight: 600; }
+.tree-action { display: flex; align-items: center; gap: .6rem; margin-top: .75rem; }
+.tree-action p { font-size: .82rem; color: #665135; }
+/* レベルの条件は個人の功績と区別し、村の必要数と達成状況を横に並べる。 */
+.tree-requirements { margin-top: .8rem; padding: .7rem; border: 1px solid #9ba98b7a; background: #f4f8efb5; }
+.tree-requirements h3 { font-weight: 600; color: #244b3b; }
+.tree-requirements p { margin: .35rem 0; font-size: .78rem; }
+.tree-requirements li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; column-gap: .8rem; padding: .4rem 0; border-top: 1px solid #ac9a5a47; font-size: .82rem; }
+.tree-requirements li strong { color: #275840; }
+.tree-requirements li span:last-child { min-width: 4.5rem; text-align: right; color: #755222; }
+.tree-action button { margin-left: auto; flex-shrink: 0; min-height: 44px; padding: .5rem 1.6rem; }
+.tree-receipt { padding: .6rem; margin-bottom: .7rem; background: #e3f0d9; color: #234f3d; }
+.tree-history { border-top: 1px solid #ae955850; margin-top: 1rem; padding-top: .9rem; }
+.tree-history > p { padding: .6rem 0; color: #655746; }
+.tree-history > button, .tree-history > p button { padding: .6rem; color: #1a5544; text-decoration: underline; }
+.tree-filters, .tree-filters label, .tree-filters div { display: flex; align-items: center; }
+.tree-filters { flex-wrap: wrap; justify-content: space-between; margin-top: .35rem; }
+.tree-filters button { min-height: 42px; padding-inline: .9rem; border-bottom: 2px solid transparent; }
+.tree-filters button[aria-pressed=true] { color: #184d3c; font-weight: 600; border-color: #aa8541; background: #fbefcd80; }
+.tree-filters label { min-height: 42px; gap: .4rem; cursor: pointer; }
+.tree-filters input { accent-color: #225845; width: 1rem; height: 1rem; }
+.tree-entries > li { display: grid; grid-template-columns: 9rem 1fr; gap: .4rem; padding-block: .65rem; border-top: 1px solid #bca36d52; }
+.tree-entries time { font-size: .78rem; color: #736047; padding-top: .25rem; }
+.tree-milestone { display: flex; align-items: center; gap: .7rem; }
+.tree-entries summary { padding-block: .2rem; cursor: pointer; }
+.tree-entries details li { display: flex; align-items: center; gap: .45rem; padding-top: .4rem; font-size: .8rem; }
+.tree-entries details li > span:last-child { margin-left: auto; flex-shrink: 0; }
+
+/* スマホでは功績を2列にして、横スクロールなしで大きな累計値を読めるようにする。 */
+@container (max-width: 30rem) {
+    .tree-requirements li { grid-template-columns: 1fr auto; }
+    .tree-requirements li span:first-child { grid-column: 1/-1; }
+    .tree-overview { grid-template-columns: 41% 1fr; gap: .3rem; }
+    .tree-portrait { height: 9rem; }
+    .tree-growth { font-size: .78rem; line-height: 1.6; padding-right: .35rem; }
+    .tree-growth h3 { font-size: 1.05rem; }
+    .tree-merit dl { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: .65rem; }
+    .tree-merit dl div:nth-child(odd) { border: 0; }
+    .tree-action { gap: .4rem; }
+    .tree-action button { padding-inline: .75rem; }
+    .tree-filters div { width: 100%; }
+    .tree-filters button { flex: 1; }
+    .tree-entries > li { grid-template-columns: 1fr; gap: .1rem; }
+    .tree-entries details li { flex-wrap: wrap; }
+}

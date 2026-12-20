@@ -1,0 +1,201 @@
+/* 手帳の見出しは固定し、本文だけをスクロール。見本の切り替えは枠の外に置く。 */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#223348;--line:#e1cfae;--soft:#716552;--gold:#855920;--jade:#216954;--paper:linear-gradient(130deg,#fffefa,#faf5e7);font:15px/1.48 "Yu Mincho",YuMincho,"Hiragino Mincho ProN","Noto Serif CJK JP",serif;color:var(--ink);font-variant-numeric:tabular-nums}
+body,h1,h2,p{margin:0}
+body{display:flex;flex-direction:column;align-items:center;height:100dvh;padding:18px 0 25px;gap:16px;background:#eee2ca;isolation:isolate}
+body:before{content:"";position:fixed;inset:-8px;background:linear-gradient(#fff8e445,#fff6dc66),url(harvest-map.jpg) center/cover;filter:blur(4px);z-index:-1}
+button,input,select{font:inherit;color:inherit;border:0;padding:0;background:none;min-width:0}
+button,select{cursor:pointer;touch-action:manipulation}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid #91511b;outline-offset:2px}
+svg{width:1.22em;height:1.22em;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+h1,h2{font-size:17px;letter-spacing:.04em}
+h2{font-size:16px}
+p{font-size:13px;color:var(--soft);margin-top:10px}
+small{font-size:12px;color:var(--soft)}
+nav{display:flex;align-items:center;gap:5px;color:#fff6dd;background:linear-gradient(#645139,#382918);border:1px solid #c6a76c;border-radius:9px;padding:5px;box-shadow:0 3px 10px #57390020;flex:none}
+nav strong{padding:0 16px;border-right:1px solid #a8946d;letter-spacing:.06em}
+nav small{color:#f0d8aa}
+nav button{min-height:34px;padding:0 16px;font-size:14px;border-radius:5px}
+nav button:is(:hover,[aria-pressed=true]){background:#fff5d918;box-shadow:inset 0 0 0 1px #b59a68}
+#book,dialog,#chat{position:relative;color:var(--ink);background:var(--paper);box-shadow:inset 0 0 0 2px #fffdf9,0 15px 35px #37210030,0 3px 9px #4a341921;border:1px solid #e1bb70;border-radius:10px;display:flex;flex-direction:column;min-height:0}
+#book{width:min(820px,calc(100% - 36px));margin:auto 0}
+.trim{position:absolute;pointer-events:none;z-index:2}
+.nw{width:65px;left:-9px;top:-8px}
+.se{width:65px;right:-9px;bottom:-8px}
+.south{width:108px;left:50%;bottom:-10px;transform:translateX(-50%)}
+header,.line,.section,.row,.time,.place,.cap,.party,.demo,.health,.progress,#say{display:flex;align-items:center;gap:10px}
+header{margin:0 6px;min-height:46px;border-bottom:1px solid #e5cf9f;padding:4px 4px 3px 14px;flex:none}
+header h1,header h2{margin-right:auto}
+.x{width:32px;height:34px;color:#526177;border-radius:5px}
+.x:hover{background:#efe9d8}
+header .x:first-child{margin-right:-8px;width:24px}
+#scroll,.inner,#messages{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bca680 transparent;min-height:0}
+#scroll{padding:12px 14px 13px;margin:0 5px 4px}
+.link{color:#795323;font-size:13px;min-height:32px}
+.link:hover{text-decoration:underline;text-underline-offset:4px}
+.btn,.pick,select,input{padding:6px 11px;background:#fffcf5;border:1px solid #dbc39b;border-radius:5px;font-size:14px;min-height:36px}
+.btn{white-space:nowrap;color:#714824}
+.pick{justify-content:flex-start;text-align:left;gap:10px;overflow-wrap:anywhere}
+.pick:not(:disabled):hover,.btn:not(:disabled):hover{border-color:#bb8b48;background:#fff3d3}
+.pick[aria-pressed=true]{box-shadow:inset 0 0 0 1px #c99c54;background:#fbefd4;border-color:#b98b47;color:#6c4017}
+.main,.gold{background:linear-gradient(#a47734,#724716);border:1px solid #ae843d;box-shadow:inset 0 1px 2px #ffedb045;color:#fffcf1;border-radius:5px}
+.main{width:100%;font-size:17px;letter-spacing:.06em;padding:10px;margin-top:16px;min-height:45px}
+.main:hover,.btn.gold:not(:disabled):hover{background:linear-gradient(#b58640,#855225)}
+.stats,.buffs,.forecast,.grid,.rewards,.fields,.loot,.steps,.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.admin-boss{display:flex;align-items:center;gap:14px}
+.admin-boss select{flex:1}
+.art{position:relative;display:flex;align-items:center;padding:18px 4%;min-height:clamp(170px,21vh,212px);border-radius:6px;overflow:hidden;background:#102a38 center 50%/cover;color:#fffbeb;text-shadow:0 2px 3px #061821}
+.art:before,.art:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#07213477,#05213742 40%,transparent 67%)}
+.art:after{inset:5px;border-radius:3px;border:1px solid #ffe29a70;background:none;pointer-events:none}
+.art>div{width:52%;position:relative}
+.art h2{font-size:clamp(22px,3vw,29px);letter-spacing:.055em;text-wrap:balance;overflow-wrap:anywhere}
+.place{color:#ffe2a1;font-size:14px;gap:5px;letter-spacing:.06em;margin-bottom:4px}
+.hp{margin:18px 0 5px;display:flex;justify-content:space-between;font-size:14px}
+.bar{height:9px;background:#0006;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #ecc98977}
+.bar i{height:100%;display:block;background:linear-gradient(#ff9881,#c73731 75%)}
+.compact{min-height:122px;padding:10px 4%;background-position:50% 42%}
+.compact h2{font-size:22px}
+.compact .hp{margin-top:5px}
+.time{flex-wrap:wrap;justify-content:center;padding:7px 0;font-size:14px;color:#685643;gap:5px}
+.time b{font-size:18px;color:var(--ink);margin-left:3px}
+.time span{border-left:1px solid var(--line);margin-left:12px;padding-left:17px}
+.stats,.forecast{padding:12px 0;background:#f3ecdc;border-radius:5px;gap:0;text-align:center;color:#675d4d;font-size:13px}
+.stats div+div,.forecast div+div{border-left:1px solid #d8c7a6}
+.stats b,.forecast b{display:block;font-size:20px;color:var(--ink)}
+.stats div:nth-child(n+3) b,.progress b,.health b{color:var(--jade)}
+.section{margin:10px 0 7px;font-size:13px;color:#725f41}
+.section h2{color:var(--ink)}
+.section i{height:1px;flex:1;background:var(--line)}
+.rewards,.grid,.fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rewards{gap:18px;font-size:13px;text-align:center}
+.rewards strong{display:block;padding:4px 0;background:#f0ebdf;color:#61543d;font-weight:500;border-radius:3px}
+.rewards>div+div strong{background:#f8e6c6;color:#80541d}
+.loot{margin-top:10px;gap:4px}
+.drop{flex-direction:column;justify-content:flex-start;font-size:12px;text-wrap:balance;overflow-wrap:anywhere}
+.drop:hover .frame{outline:1px solid #ad772f;outline-offset:2px}
+.progress,.row,.demo{justify-content:space-between}
+.progress{margin-top:10px;font-size:13px}
+.progress b{font-size:17px}
+.steps{grid-template-columns:repeat(5,1fr);gap:3px;margin-top:5px}
+.steps span{border-top:3px solid #dbc9a9;text-align:center;font-size:12px;padding-top:4px;color:#746656}
+.steps .on{border-color:#4e8d76;color:var(--jade);font-weight:bold}
+/* 通常素材で共通の図柄を使い、報酬の枠によって素材が別に見えないようにする。 */
+.frame{position:relative;border:1px solid #c7bca8;background:#faf9f5;display:grid;place-items:center;border-radius:6px;width:min(66px,98%);aspect-ratio:1;flex:none}
+.frame i{position:absolute;width:92%;height:92%;background:center/contain no-repeat}
+.frame :is(.ink,.cups,.gland,.lantern){width:83%;height:83%;background-image:url(boss-tomori-parts.webp);background-size:200% 200%}
+.frame .ink{background-image:url(boss-tomori-loot.webp);background-size:300% 200%;background-position:50% 0}
+.frame .cups{background-position:100% 0}
+.frame .gland{background-position:0 100%}
+.frame .lantern{background-position:100% 100%}
+/* 素材はボスごと、持ち込み品は効果の強さごとに1行。 */
+.frame :is(.atlas,.essence,.supply){background-size:400% 300%;background-position:var(--pos)}
+.frame .atlas{background-image:url(boss-drops.webp)}
+.frame .essence{background-image:url(boss-essences.webp)}
+.frame .supply{background-image:url(boss-provisions.webp)}
+.frame .breath{background-image:url(boss-tomori-breath.webp)}
+.frame .echo{background-image:url(boss-tomori-echo.webp)}
+.frame .flame{background-image:url(boss-tomori-flame.webp)}
+.frame .spirit{background-image:url(boss-tomori-spirit.webp)}
+.g1{border-color:#76badd;background:#ebf8ff}
+.g2{border-color:#b896d9;background:#faf5ff;box-shadow:inset 0 0 10px #b685e56b}
+.g3{border-color:#e2a348;background:#fff9df;box-shadow:inset 0 0 10px #f0b64b91}
+.grid .pick small:last-child{margin-left:auto}
+.grid .pick span small{margin-left:6px}
+.emblem{width:28px;height:28px;object-fit:contain}
+/* 効果の内容と残数を選択前にも読めるようにする。 */
+.supply-card{position:relative;padding:6px 8px;gap:8px;line-height:1.42}
+.supply-card .frame{width:44px}
+.supply-card b,.supply-card strong,.supply-card small{display:block}
+.supply-card b{font-size:14px}
+.supply-card strong{font-size:13px;color:#326252}
+.supply-card[aria-pressed=true]:after{content:"✓";position:absolute;bottom:5px;right:7px;width:16px;height:16px;line-height:16px;font-family:sans-serif;font-weight:bold;border-radius:50%;background:#35705a;color:white;text-align:center;font-size:11px}
+.fields label{font-size:14px}
+.fields :is(input,select),td input{display:block;width:100%;margin-top:4px}
+.cap{color:var(--ink);font-size:14px}
+.cap-actions{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.warn,.past,.demo,#check{background:#f8eed6;border-radius:4px;padding:8px 11px}
+.warn{display:flex;align-items:center;gap:6px;background:#fff1e6;color:#9b411d}
+.past{margin:6px 0;padding:5px 10px}
+.party,.demo,.health,.progress{flex-wrap:wrap}
+.party .pick{font-size:15px}
+.health{margin:9px 0;font-size:14px;gap:16px}
+.health>div{flex:1}
+.health .bar{background:#d7d4c8;margin-top:4px;height:7px}
+.health .bar i{background:#5c9472}
+.plan{padding:9px 12px;border:1px solid #dcc395;border-radius:6px;background:#fffcf5}
+.plan .row{margin-bottom:7px;font-size:14px}
+.plan .row strong{color:#885727}
+.forecast{padding:9px 0}
+.red{color:#aa3626!important}
+.demo{justify-content:flex-end;gap:15px;background:#f1ebdf;margin-top:10px;padding:5px 10px}
+.demo small{margin-right:auto}
+.tabs{grid-template-columns:repeat(3,1fr);gap:0;border-bottom:1px solid #ba9657;margin:16px 0 12px}
+.tabs button{min-height:40px;background:#f3ebda;color:#664521}
+.tabs [aria-pressed=true]{background:#775932;color:white;border-radius:4px 4px 0 0}
+.fields{gap:14px 20px}
+#check{margin:14px 0;font-size:14px;color:#695330}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}
+td,th{border-bottom:1px solid #e1cfae;padding:5px;text-align:center}
+th{background:#f3ecdc}
+td:first-child,th:first-child{text-align:left;width:60%;overflow-wrap:anywhere}
+td small{display:block}
+td .frame{width:36px}
+td input{margin:0}
+td input[type=number]{text-align:right}
+dialog:not([open]){display:none}
+dialog{max-height:88dvh;width:min(530px,94vw);padding:0}
+dialog::backdrop{background:#2f271f59;backdrop-filter:blur(2px)}
+.inner{padding:10px 18px 16px}
+.inner .grid{margin-top:12px}
+#notice:not(:empty){position:fixed;bottom:8%;max-width:92%;padding:10px 16px;background:#184739f5;color:white;box-shadow:0 3px 13px #0002;border-radius:6px;z-index:6;pointer-events:none}
+#chat{position:fixed;z-index:4;right:16px;bottom:18px;width:min(340px,95vw);max-height:65dvh}
+#chat h2{display:flex;align-items:center;gap:6px}
+.topic{padding:10px 16px;background:#f8efd9;font-size:14px;overflow-wrap:anywhere}
+.topic small{display:block}
+#messages{padding:0 14px 12px;max-height:310px}
+#messages>div{margin-top:10px;display:flex;flex-direction:column;align-items:start;gap:3px}
+#messages .mine{align-items:end}
+#messages p{padding:7px 10px;margin:0;background:#f1eadd;border-radius:2px 10px 10px;color:var(--ink);font-size:14px;overflow-wrap:anywhere;max-width:94%}
+#messages .mine p{background:#deeee3;border-radius:10px 2px 10px 10px}
+#messages .system p{max-width:100%;color:#8d521e;background:#fff6e2;font-size:13px}
+#say,#chat>p{padding:12px}
+#say input{flex:1}
+@media(min-width:1240px){body:has(#chat:not([hidden])) #book{margin-right:min(336px,26vw)}}
+@media(max-width:700px){
+  :root{font-size:14px}body{padding:10px 0 16px;gap:12px}
+  nav{width:calc(100% - 24px);gap:1px;padding:3px}nav strong{display:none}nav button{padding:0;flex:1;font-size:13px}
+  #book{width:calc(100% - 22px)}#scroll{padding:9px 6px 12px;margin:0 4px 5px}
+  header{min-height:42px;gap:5px;padding-left:10px}
+  h1,h2{font-size:15px}
+  .admin-boss{gap:6px;font-size:13px}
+  .admin-boss select{padding:6px 2px;font-size:13px}
+  .supply-card{padding:5px;gap:5px}
+  .supply-card .frame{width:36px}
+  .supply-card b{font-size:13px}
+  .supply-card strong{font-size:12px}
+  .art,.compact{min-height:138px;padding:14px;background-position:62% 45%}
+  .art>div{width:57%}.art h2,.compact h2{font-size:18px;line-height:1.36}
+  .place,.hp{font-size:12px}.hp{margin-top:10px}
+  .time{font-size:12px;padding:7px 0}.time b{font-size:14px}.time span{margin-left:2px;padding-left:6px}
+  .stats,.forecast{font-size:12px;padding:9px 0}.stats b,.forecast b{font-size:16px}
+  .section{margin:10px 0 6px;gap:5px;font-size:12px}
+  .rewards{grid-template-columns:1fr;gap:10px}.loot{margin-top:6px}.frame{width:min(54px,94%)}
+  .progress{margin-top:9px;gap:3px;font-size:12px}.progress b{font-size:15px}.steps span{font-size:11px}
+  .grid,.buffs,.fields{gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid .pick{display:grid;grid-template-columns:25px 1fr;gap:3px;padding:5px;text-align:left;font-size:14px}
+  .grid .pick span small{display:block;margin:0}.grid .pick>small{grid-column:1/-1}
+  .party{gap:4px}.party .pick{flex:1;gap:4px;font-size:13px;padding:6px 2px;justify-content:center}
+  .party .pick small{display:none}.emblem{width:23px;height:23px}.health{gap:8px}
+  .plan{padding:9px}.cap{gap:5px;font-size:13px}.cap select{font-size:14px;padding:4px}
+  .row{gap:6px;flex-wrap:wrap}.btn{padding:6px 8px;font-size:13px}.demo{gap:10px;padding:7px;justify-content:center}.demo small{display:none}
+  .tabs{margin:8px 0}.tabs button{font-size:13px}.fields label{grid-column:1/-1}.fields :is(select,input){margin-top:2px}
+  table{font-size:12px}td,th{padding:4px 2px}td input{padding:3px;font-size:12px}.line{gap:4px}td .frame{width:26px}
+  .inner{padding:9px}#chat{right:2.5vw;bottom:8px}#settings .row{justify-content:end}
+}
+@media(max-width:380px){
+  .time span:first-of-type{display:none}.past{font-size:12px;padding:5px}.plan .row{font-size:12px}.cap-actions{gap:6px;align-items:end}.cap-actions .cap{align-items:start;flex-direction:column}.cap-actions select{min-width:116px}.supply-card .frame{width:28px}.supply-card{gap:3px;padding:5px 3px}.supply-card b{font-size:12px}.supply-card[aria-pressed=true]:after{right:4px}.stats div{font-size:11px}.steps span{font-size:10px}
+  .grid .pick{display:flex;flex-wrap:wrap}.progress{display:block}
+}

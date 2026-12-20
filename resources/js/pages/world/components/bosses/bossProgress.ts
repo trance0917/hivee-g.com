@@ -1,0 +1,22 @@
+import type { Detail } from './state';
+
+// 戦績・個人順位・村別順位で、抽選条件に未到達の値を切り上げない。
+export function contributionPercent(damage: number, maxHp: number) {
+    return (Math.floor(damage * 10000 / maxHp) / 100).toFixed(2);
+}
+
+// 既存の定期更新と自然回復を1本のタイマーにまとめる。HP自体はサーバーで判定する。
+export function nextBossPoll({event, now, party, fairies}: Detail) {
+    const tick = event.next_at;
+    const due = [tick, event.starts_at, ...party.map(s => s.returns_at ?? s.arrives_at)].filter(t => t > now);
+    const normalDelay = event.ended_at || tick <= now
+        ? 4000 : Math.min(30000, (Math.min(...due) - now) * 1000 + 800);
+    const recovery = event.ended_at ? Infinity
+        : Math.min(...fairies.map(f => f.next_recovery_at ?? Infinity));
+    const recoveryDelay = Math.max(0, recovery - now) * 1000;
+    return {
+        delay: Math.min(normalDelay, recoveryDelay + 800),
+        statusOnly: event.starts_at <= now && recoveryDelay > normalDelay
+            && !party.some(s => s.returns_at && !s.settled_at),
+    };
+}

@@ -1,0 +1,126 @@
+/* 品名が長いときや、手帳の狭い本文に収まらないときは個数操作を独立した段に置く。 */
+.tree-offering {
+    container-type: inline-size;
+    color: #463827;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.tree-offering > h3 { color: #264e43; font-size: 1.05rem; font-weight: 600; outline: none; }
+.tree-offering > p { margin: .5rem 0; line-height: 1.65; }
+.tree-offering .offering-error { color: #943e30; }
+/* 選択結果を含む見込みと実績は見出しで区別し、確認画面でも同じ条件を参照できるようにする。 */
+.tree-offering .offering-progress { margin-block: .6rem; }
+.tree-offering .offering-progress > strong { color: #235844; }
+.tree-offering .offering-progress > p { margin-top: .3rem; color: #694c24; font-size: .8rem; }
+.tree-offering .tree-requirements { margin-top: .25rem; }
+/* 精霊樹の詳細と倉庫で同じ好みを2列で表示する。長い品名は省略しない。 */
+.tree-preferences {
+    margin-top: .6rem;
+    padding: .55rem .7rem;
+    border: 1px solid #c5a25a99;
+    border-radius: 4px;
+    background: linear-gradient(115deg, #faf0d3, #fffdf4 72%);
+}
+.tree-preferences-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    color: #294b3d;
+    font-size: .9rem;
+}
+.tree-preferences small { font-size: .75rem; color: #725019; font-weight: 400; }
+.tree-preferences ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; margin-top: .45rem; }
+.tree-preferences li { display: flex; align-items: center; gap: .4rem; font-size: .825rem; }
+.tree-preferences li strong { display: block; }
+.tree-preferences li small { display: inline-block; margin-left: .25rem; color: #715f4a; }
+.tree-offering .offering-row .offering-mark { margin-left: .4rem; }
+:is(.tree-offering, .tree-preferences) .offering-mark {
+    display: inline-block;
+    padding-inline: .35rem;
+    border: 1px solid #c5a25a99;
+    border-radius: 3px;
+    color: #765016;
+    background: #fff2c9;
+    font-size: .75rem;
+}
+:is(.tree-offering, .tree-preferences) .offering-mark[data-percent="150"] {
+    color: #6a3355;
+    border-color: #a356866e;
+    background: #ffedf4;
+}
+.tree-offering .offering-trial {
+    background: #fff5d9;
+    border-left: 2px solid #ba9448;
+    padding: .4rem .65rem;
+}
+.tree-offering :is(input,button:not(.world-primary-button)) {
+    border: 1px solid #cdb68b;
+    border-radius: 4px;
+    background: #fffdf6;
+    min-height: 2.5rem;
+}
+.tree-offering input { min-width: 0; font-size: 16px; }
+.tree-offering .offering-search { padding: .25rem .65rem; width: 100%; margin-bottom: .6rem; }
+.tree-offering :is(input,button):focus-visible { outline: 2px solid #476957; outline-offset: 1px; }
+.tree-offering input[aria-invalid="true"] { border-color: #ae3820; }
+.tree-offering button:disabled { opacity: .45; cursor: default; }
+.tree-offering button:not(.world-primary-button):enabled:hover { background: #f5ead3; }
+.tree-offering .offering-list {
+    max-height: min(42dvh, 24rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-block: 1px solid #bda16980;
+    background: #fffdf872;
+}
+.tree-offering .offering-row {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    align-items: center;
+    gap: .4rem .6rem;
+    padding: .55rem .4rem;
+    border-bottom: 1px solid #bda16940;
+}
+.tree-offering .offering-row:last-child { border-bottom: 0; }
+.tree-offering .offering-row[data-selected="true"] {
+    background: #e5efe380;
+    box-shadow: inset 2px 0 #678877;
+}
+.tree-offering .offering-row small { display: block; font-size: .78rem; color: #68563c; }
+.tree-offering .offering-row .offering-source[data-source="boss"] { color: #823954; font-weight: 600; }
+.tree-offering .offering-row .offering-error { grid-column: 1 / -1; color: #943e30; text-align: right; }
+.tree-offering .offering-quantity { display: grid; grid-template-columns: 2.5rem 3.5rem 2.5rem 3rem; gap: .25rem; }
+.tree-offering .offering-quantity input { text-align: center; padding-inline: .1rem; }
+.tree-offering .offering-subtotal { color: #255642; text-align: right; }
+.tree-offering .offering-total { padding-top: .5rem; font-size: .85rem; }
+.tree-offering .offering-total dl {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    text-align: center;
+    padding-block: .35rem;
+    margin-block: .3rem;
+    background: #e5efe380;
+}
+.tree-offering .offering-total dl div + div { border-left: 1px solid #bda16980; }
+.tree-offering .offering-total dd { font-size: 1rem; font-weight: 600; color: #255642; }
+.tree-offering .offering-total p { font-size: .82rem; color: #714b19; }
+.tree-offering .offering-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: .6rem;
+    margin-top: .8rem;
+}
+.tree-offering .offering-actions button { width: auto; padding: .5rem .9rem; }
+@container (max-width: 26rem) {
+    .tree-preferences { padding: .4rem; }
+    .tree-preferences li { gap: .25rem; font-size: .78rem; }
+    .tree-preferences .item-rarity-frame { width: 1.85rem; height: 1.85rem; }
+    .tree-offering .offering-total dd { font-size: .9rem; }
+    .tree-offering .offering-row { grid-template-columns: auto minmax(0,1fr); }
+    .tree-offering .offering-quantity {
+        grid-column: 1 / -1;
+        grid-template-columns: 1fr 1.4fr 1fr 1.3fr;
+    }
+    .tree-offering .offering-subtotal { grid-column: 2; }
+    .tree-offering .offering-actions button { flex: 1; padding-inline: .3rem; font-size: .92rem; }
+}

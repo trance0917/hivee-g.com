@@ -25,3 +25,6 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# ローカルDBの一括削除ツールは本番への配布に含めない。
+/database/clear-village-drops.mjs

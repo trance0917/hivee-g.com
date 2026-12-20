@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hivee ｜ ワールドボス討伐・画面見本</title>
+  <link rel="stylesheet" href="boss-raid.css">
+</head>
+<body>
+  <!-- 各状態に直接移れる確認用のナビ。実ゲームのトップパネルには追加しない。 -->
+  <nav aria-label="画面見本" id="nav"></nav>
+  <main id="book">
+    <img class="trim nw" src="../../public/assets/images/decoration-b-corner-tl.png" alt="">
+    <img class="trim se" src="../../public/assets/images/decoration-b-corner-br.png" alt="">
+    <img class="trim south" src="../../public/assets/images/decoration-b-bottom.png" alt="">
+    <header id="head"></header>
+    <div id="scroll"></div>
+  </main>
+  <aside id="chat" aria-label="討伐チャット" hidden></aside>
+  <dialog id="popup" aria-labelledby="title"></dialog>
+  <div id="notice" role="status"></div>
+  <script src="boss-roster.js"></script>
+  <script src="boss-raid.js"></script>
+</body>
+</html>

@@ -311,6 +311,16 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 実際に初期化する場合は、DBをバックアップし、スケジューラーを停止する。`php artisan down` でメンテナンス中にしてから `php artisan villages:reset-test --apply --database=対象のDB名` を実行する。`--database` は書き込み先の照合用。確認時にも指定した場合は名前が一致しないと中止する。保守モードの確認を省くのは `testing` 環境でのインメモリSQLiteだけ。結果を確認後、`php artisan up` とスケジューラーの再開を行う。削除前の状態に戻すには保存したバックアップを使う。
 
+### ローカルで全マスの村独自ドロップを解除する
+
+`database/clear-village-drops.mjs` はローカル作業用。Gitの管理対象外で、新規クローンや通常のGitデプロイには含まれない。`.env` の `APP_ENV=local`、開発用URL（`https://local.hivee-g.com:8081/`）と MySQL 接続先（`host.docker.internal:3306` の `hivee`）が一致する場合のみ使用できる。実行環境と設定が矛盾する場合や Laravel の設定キャッシュがある場合は、件数確認も含めてDB接続前に停止する。
+
+妖精とGPSの両方で、全マスの抽選率・配置品・初期数・残数を削除する。地形の通常抽選、品目マスタ、図鑑掲載フラグ、獲得済みの品、設定画面は維持する。すでに抽選を終えた遠征の受取内容も変わらない。
+
+1. プロジェクト直下で `node database/clear-village-drops.mjs` を実行し、対象4表の件数を確認する。
+2. 収穫や配置の編集を止め、`node database/clear-village-drops.mjs --apply=hivee` を実行する。復旧用SQLを `storage/app/private/village-drop-backups/` に保存・照合してから、4表の削除と空になったことの確認を1回のトランザクションで行う。
+3. 復旧が必要な場合は、同じDBの対象4表が空で、参照先のマスと品目が残っていることを確認し、MySQLクライアントで実行時に表示されたSQLファイルを読み込む。
+
 ### 所属・駐屯の確定時に確認する条件
 
 画面の表示状態にかかわらず、各POSTはトランザクション内で対象の村と地形をロックして読み直す。[Village](../app/Models/Village.php) の `allowsInitialMembership()` は `hasSpiritTree()` と同じ判定で、`center_village_id` が自分のIDと一致し、実効 `is_developable` が真のときだけ許可する。
