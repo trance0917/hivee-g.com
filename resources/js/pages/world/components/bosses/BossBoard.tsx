@@ -11,7 +11,7 @@ import {contributionPercent, nextBossPoll} from './bossProgress';
 import './boss.css';
 
 const grades=['normal','rare','super_rare','epic'] as const;
-const pools=['参加','貢献','討伐確定'];
+const pools=['参加','貢献','討伐'];
 type RecordRow={id:number;name:string;code:string;start:number;end:number|null;hp:number;max:number};
 function headers(target:Target):Record<string,string>{
     // 回復待ちの間に地図が同じ開催の署名を更新した場合は、最新のものを使う。
@@ -20,17 +20,24 @@ function headers(target:Target):Record<string,string>{
 }
 
 function Guide({rules:r}:{rules:Rules}){
+    // 旧開催にも共通する参加列の長さで分割。アイテムの並びと等級には依存しない。
+    const n=r.rates[0].length;
+    const tables=[
+        {title:'参加貢献ドロップ',items:r.loot.slice(0,n),columns:[0,1]},
+        {title:'討伐ドロップ',items:r.loot.slice(n),columns:[2]},
+    ];
     return <details className="raid-guide raid-loot">
         <summary>報酬の条件とドロップ率</summary>
         <p>1ダメージ以上で妖精ごとに参加報酬1個。時間切れでも獲得できます。</p>
-        <p>討伐成功時は貢献率1・3・7・15・25%で追加抽選1〜5回。1%以上で霊的素材も1個確定します。</p>
+        <p>討伐成功時は貢献率1・3・7・15・25%で貢献抽選が1〜5回。1%以上で討伐ドロップも1個獲得できます。</p>
         {/* すべての抽選列に補正が含まれるためブラウザ側では再計算しない。 */}
-        {r.terrain_bonus_percent>0 && <p className="text-emerald-800">所属村の地形ボーナス　レア以上＋{r.terrain_bonus_percent}% 適用済み（初回派遣時に確定）</p>}
-        <table><thead><tr><th scope="col">素材</th>{pools.map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
-            <tbody>{r.loot.map((item,i)=>{
-                // 素材の等級は倉庫と同じ色と宝石数で表す。率は抽選と同じく通常・霊的素材の各4枠から読む。
-                const slot=i%grades.length;
-                const grade=grades.find(value=>value===item.rarity) ?? grades[slot];
+        {r.terrain_bonus_percent>0 && <p className="text-emerald-800">所属村の地形ボーナス　レア以上＋{r.terrain_bonus_percent}%（ノーマルの確率分が上限。初回派遣時に確定）</p>}
+        {tables.map(({title,items,columns})=><table key={title}>
+            <caption>{title}</caption>
+            <thead><tr><th scope="col">品目</th>{columns.map(p=><th scope="col" key={p}>{pools[p]}</th>)}</tr></thead>
+            <tbody>{items.map((item,i)=>{
+                // 素材の等級は倉庫と同じ色と宝石数で表す。率は表内の品目順に対応する。
+                const grade=grades.find(value=>value===item.rarity) ?? 'normal';
                 const label=rarities[grade].label;
                 return <tr key={item.code}>
                     <th scope="row">
@@ -38,7 +45,7 @@ function Guide({rules:r}:{rules:Rules}){
                         <button type="button" className="raid-material" data-rarity={grade} aria-label={item.name+'、'+label}
                             onClick={event=>event.currentTarget.focus({preventScroll:true})}>
                             <span className="raid-material-art item-rarity-frame" data-rarity={grade}>
-                                <ItemArtwork item={{code:item.code, category:'other'}}/>
+                                <ItemArtwork item={{code:item.code, category:item.category ?? 'other'}}/>
                             </span>
                             <span>{item.name}</span>
                             <span className="raid-material-gems" aria-hidden="true">
@@ -47,10 +54,10 @@ function Guide({rules:r}:{rules:Rules}){
                             <span className="raid-material-hint" aria-hidden="true">{label}</span>
                         </button>
                     </th>
-                    {r.rates.map((rates,n)=><td key={n}>{(i>=grades.length)===(n===2)?rates[slot]+'%':'−'}</td>)}
+                    {columns.map(p=><td key={p}>{r.rates[p][i]}%</td>)}
                 </tr>;
             })}</tbody>
-        </table>
+        </table>)}
     </details>;
 }
 function History({act}:{act:Act}){
@@ -140,7 +147,7 @@ function DetailView({target,data,act}:{target:Target;data:Detail;act:Act}){
                     {rewards===null?<p>報酬を集計中です。</p>:rewards.length===0?<p>獲得品はありません。</p>:<div className="raid-rewards">
                         {rewards.map((item,i)=><div key={i} className={'raid-drop '+item.rarity}>
                             <small>{pools[item.pool]} {item.character?party.find(s=>s.character_id===item.character)?.stats.name:''}</small>
-                            <img alt="" src={'/assets/images/items/other/'+item.code+'.webp'}/>{item.name}
+                            <ItemArtwork item={{code:item.code, category:item.category ?? 'other'}}/>{item.name}
                         </div>)}
                     </div>}
                     <p>帰着時の通常EXP {xp}　討伐成功ボーナス ＋{bonus}</p>

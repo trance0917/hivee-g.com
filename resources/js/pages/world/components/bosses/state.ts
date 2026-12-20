@@ -34,7 +34,8 @@ export const useBossBoard=create<Board>(set=>({pins:[],selected:null,active:[],o
 export const when=(at:number)=>new Date(at*1000).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 export const message=(e:unknown)=>axios.isAxiosError(e)?e.response?.data?.message??'通信に失敗しました。':'状況を更新してください。';
 export type Supply={name:string;code:string;kind:'fruit'|'guard'|'dew'|'wing'|'heal';label:string;value:number;count:number};
-export type Reward={name:string;code:string;rarity:string;pool:number;character:number|null};
+// カテゴリ未記録の旧開催・獲得履歴はすべて other のボス専用素材。
+export type Reward={name:string;code:string;category?:string;rarity:string;pool:number;character:number|null};
 // 回復時刻はサーバー秒。満タンや回復停止中の妖精は予約しない。
 export type Fairy={id:number;name:string;level:number;hp:number;max:number;next_recovery_at:number|null;type:number;weapon:number;armor:number;revision:number;seconds?:number;back?:number};
 export type Party=Deployment & {id:number;hp:number;damage:number;xp:number;settled_at:number|null;reason:string|null;lost:boolean;revision:number;hit_limit:number;

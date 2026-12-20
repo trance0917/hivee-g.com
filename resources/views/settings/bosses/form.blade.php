@@ -71,37 +71,57 @@
             @endforeach
         </div>
     </fieldset>
-    <fieldset>
-        <legend>素材と提供割合</legend>
-        <small>0.1%単位で入力し、各列の合計を100%にしてください。</small>
-        <table class="rates">
-            <thead><tr><th>素材名</th><th>参加 %</th><th>貢献 %</th><th>確定 %</th></tr></thead>
-            <tbody>
-            @foreach($boss['loot'] as $i => $loot)
-                <tr>
-                    {{-- 素材名はマスタの表示専用。開催ごとに送信するのは各枠の提供割合だけ。 --}}
-                    <th scope="row">
-                        <div class="portrait">
-                            <img alt="" src="/assets/images/items/other/{{ $loot['code'] }}.webp">
-                            <div>{{ $loot['name'] }}<small>{{ ['ノーマル','レア','スーパーレア','エピック'][$i%4] }}</small></div>
-                        </div>
-                    </th>
-                    {{-- 抽選と同じく0.1%刻み。整数で登録済みの開催もそのまま複製できる。 --}}
-                    @foreach(['参加','貢献','確定'] as $p => $pool)
-                        <td>
-                            @if(($p === 2) === ($i >= 4))
+    {{-- 参加と貢献は同じ品目を異なる割合で抽選する。討伐の品目と行数は独立。 --}}
+    @php($grades = ['normal'=>'ノーマル', 'rare'=>'レア', 'super_rare'=>'スーパーレア', 'epic'=>'エピック'])
+    <script type="application/json" id="drop-items">@json($items->values())</script>
+    @foreach(['参加貢献ドロップ', '討伐ドロップ'] as $group => $title)
+        @php($columns = $group === 0 ? [0=>'参加', 1=>'貢献'] : [2=>'討伐'])
+        <fieldset data-drops="{{ $group }}">
+            <legend>{{ $title }}</legend>
+            <small>{{ $group === 0 ? '参加・貢献で品目は共通です。' : '討伐成功時、貢献率1%以上のユーザーに1個付与します。' }}各列の合計を100%にしてください（0.1%単位）。</small>
+            <details class="drop-picker">
+                <summary>＋ 品目を追加</summary>
+                <div class="drop-search">
+                    <input type="search" aria-label="{{ $title }}の品目を検索" placeholder="品目名・コードで検索">
+                    <select aria-label="{{ $title }}の等級">
+                        <option value="">すべての等級</option>
+                        @foreach($grades as $grade => $text)
+                            <option value="{{ $grade }}">{{ $text }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="drop-options"></div>
+                <small role="status"></small>
+            </details>
+            <table class="rates" aria-label="{{ $title }}">
+                <thead><tr><th>品目名</th>@foreach($columns as $pool)<th>{{ $pool }} %</th>@endforeach<th>操作</th></tr></thead>
+                <tbody>
+                @foreach($values['drop_ids'][$group] as $i => $id)
+                    @php($item = $items->get($id))
+                    <tr>
+                        {{-- 素材名はマスタの表示専用。品目が消えても割合が次の行にずれないよう残す。 --}}
+                        <th scope="row">
+                            <input type="hidden" name="drop_ids[{{ $group }}][]" value="{{ $id }}">
+                            <div class="portrait">
+                                <img alt="" @if($item) src="/assets/images/items/{{ rawurlencode($item->category) }}/{{ rawurlencode($item->code) }}.webp" @else hidden @endif>
+                                <div><span>{{ $item?->name ?? '削除済みの品目' }}</span><small>{{ $item ? $grades[$item->rarity] : '外してください' }}</small></div>
+                            </div>
+                        </th>
+                        {{-- 抽選と同じく0.1%刻み。整数で登録済みの開催もそのまま複製できる。 --}}
+                        @foreach($columns as $p => $pool)
+                            <td>
                                 <input required type="number" min="0" max="100" step="0.1" inputmode="decimal"
-                                    name="rates[{{ $p }}][{{ $i%4 }}]" value="{{ $values['rates'][$p][$i%4] }}"
-                                    data-pool="{{ $p }}" aria-label="{{ $loot['name'] }} {{ $pool }} %">
-                            @else
-                                <span aria-hidden="true">—</span>
-                            @endif
-                        </td>
-                    @endforeach
-                </tr>
-            @endforeach
-            </tbody>
-            <tfoot><tr><th>合計</th>@foreach([0,1,2] as $p)<td><output data-total="{{ $p }}"></output></td>@endforeach</tr></tfoot>
-        </table>
-    </fieldset>
+                                    name="rates[{{ $p }}][{{ $i }}]" value="{{ $values['rates'][$p][$i] }}"
+                                    data-pool="{{ $p }}" data-label="{{ $pool }}" aria-label="{{ $item?->name }} {{ $pool }} %">
+                            </td>
+                        @endforeach
+                        <td><button type="button" data-remove aria-label="{{ $item?->name }}を外す">外す</button></td>
+                    </tr>
+                @endforeach
+                </tbody>
+                <tfoot><tr><th>合計</th>@foreach($columns as $p => $pool)<td><output data-total="{{ $p }}"></output></td>@endforeach<td></td></tr></tfoot>
+            </table>
+            <small data-empty hidden>「＋ 品目を追加」から1品以上選んでください。</small>
+        </fieldset>
+    @endforeach
 </form>

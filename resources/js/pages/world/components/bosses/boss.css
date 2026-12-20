@@ -97,14 +97,14 @@
 .raid-line{font-size:12px}
 }
 
-/* ランキングと枠だけを共有し、素材名の長さにかかわらず抽選率の3列を固定する。 */
+/* ランキングと枠だけを共有し、素材名の長さにかかわらず2表の抽選率の列幅を揃える。 */
 .raid-loot { container-type:inline-size; }
+.raid-loot caption { text-align:left; padding:12px 4px 6px; font-size:14px; font-weight:600; color:#69441c; }
 .raid-loot table { table-layout:fixed; font-size:13px; font-variant-numeric:tabular-nums; }
 .raid-loot thead { color:#71532d; background:#b4936e12; }
 .raid-loot thead th:not(:first-child) { width:16%; }
 .raid-loot td, .raid-loot thead th { white-space:nowrap; padding-inline:10px; }
 .raid-loot tbody th { font-weight:500; padding:4px; }
-.raid-loot tbody tr:nth-child(5) th, .raid-loot tbody tr:nth-child(5) td { border-top:2px solid #b4936e80; }
 
 /* 倉庫の石色・水色・紫・金に合わせ、光の当たる面と陰の面を持つ菱形を左から並べる。 */
 .raid-material {
@@ -145,8 +145,7 @@
     .raid-loot table { font-size:12px; }
     .raid-loot td, .raid-loot thead th { padding-inline:4px; }
     /* 所属村補正後の小数第3位までの率を、狭い端末でも隣の列に重ねない。 */
-    .raid-loot thead th:not(:first-child) { width:max(16%,54px); }
-    .raid-loot thead th:last-child { width:max(16%,58px); }
+    .raid-loot thead th:not(:first-child) { width:max(16%,62px); }
     .raid-material { grid-template-columns:42px minmax(0,1fr); gap:2px 6px; font-size:13px; }
     .raid-material-art { grid-row:span 2; }
     .raid-material-gems { align-self:start; }
@@ -155,8 +154,7 @@
 @container (max-width: 300px) {
     .raid-loot td, .raid-loot thead th, .raid-loot tbody th { padding-inline:1px; }
     .raid-loot td { font-size:11px; }
-    .raid-loot thead th:not(:first-child) { width:46px; }
-    .raid-loot thead th:last-child { width:52px; }
+    .raid-loot thead th:not(:first-child) { width:54px; }
     .raid-material { grid-template-columns:35px minmax(0,1fr); column-gap:4px; font-size:12px; }
     .raid-material-gems { gap:2px; }
     .raid-material-gems i { width:9px; }

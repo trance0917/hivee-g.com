@@ -78,12 +78,25 @@
     #confirm-cell:disabled { cursor:default }
     .strength { grid-template-columns:repeat(3,minmax(0,1fr)) }
     .fields + small,.name-body small { margin-top:10px }
+    /* 品目選択だけを内部スクロールにして、確率や合計の行は表ごとに揃える。 */
+    .drop-picker { margin-top:10px }
+    .drop-picker summary { display:inline-block; border:1px solid #b4c6d6; border-radius:6px; padding:8px 12px; font-size:14px; color:var(--blue); cursor:pointer }
+    .drop-picker[open] summary,.drop-picker summary:hover { background:#eef5fb }
+    .drop-picker[open] summary::after { content:"　閉じる"; color:var(--muted); font-size:12px }
+    .drop-search { display:grid; grid-template-columns:1fr min(42%,170px); gap:8px; margin:10px 0 }
+    .drop-options { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,175px),1fr)); gap:6px; max-height:min(36dvh,270px); overflow:auto; overscroll-behavior:contain; margin-bottom:6px }
+    .drop-options button { padding:6px; text-align:left; white-space:normal; gap:6px; font-size:13px; overflow-wrap:anywhere }
+    .drop-options button:disabled { background:#eef4fa; cursor:default }
+    .drop-options .portrait img { width:34px; height:34px; object-fit:contain }
     .rates { table-layout:fixed; margin-top:10px }
     .rates th,.rates td { padding:7px; text-align:center }
-    .rates th:first-child { width:43%; text-align:left }
+    .rates th:first-child { text-align:left; overflow-wrap:anywhere }
+    .rates th:not(:first-child) { width:22% }
+    .rates th:last-child { width:82px }
     .rates .portrait { gap:8px; font-weight:400 }
     .rates .portrait img { width:40px; height:40px; object-fit:contain }
-    .rates td span { color:#bbcad6 }
+    .rates button { font-weight:400; padding:6px 9px }
+    .rates button:hover { color:#a43128; background:#fff7f4; border-color:#d9baba }
     .rates input { text-align:right }
     .rates tfoot { font-weight:bold; color:#126451; background:#f4faf9 }
     .rates output.invalid,[role=alert],#notice.error { color:#a43128 }
@@ -129,7 +142,13 @@
         dialog button,dialog button.primary { padding-inline:9px; font-size:13px }
         input,select { padding:6px; font-size:16px }
         .rates th,.rates td { padding:5px 2px; font-size:12px; overflow-wrap:anywhere }
-        .rates th:first-child { width:39% }
+        .rates th:not(:first-child) { width:21% }
+        .rates th:last-child { width:43px }
+        .rates button { padding-inline:4px; font-size:12px }
+        .drop-options { grid-template-columns:repeat(2,minmax(0,1fr)) }
+        .drop-options .portrait img { width:26px; height:26px }
+        .drop-options button,.drop-options small { font-size:11px }
+        .drop-search select { font-size:13px }
         .rates input { padding:2px; font-size:14px; text-align:center; appearance:textfield }
         .rates input::-webkit-inner-spin-button { appearance:none }
         .rates .portrait { gap:3px; line-height:1.35 }
