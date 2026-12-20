@@ -13,8 +13,7 @@ class StoreChatMessageRequest extends FormRequest
         'village' => ChatMessageType::VillageMember,
         'global' => ChatMessageType::Global,
         'direct' => ChatMessageType::Direct,
-        'shout_3' => ChatMessageType::Nearby3,
-        'shout_6' => ChatMessageType::Nearby6,
+        'normal' => ChatMessageType::Normal,
     ];
 
     public function rules(): array
@@ -23,7 +22,9 @@ class StoreChatMessageRequest extends FormRequest
             'type' => ['bail', 'required', 'string', Rule::in(array_keys(self::TYPES))],
             'message' => ['bail', 'required', 'string', 'max:100'],
             'recipient_text_id' => ['bail', 'required_if:type,direct', 'prohibited_unless:type,direct', 'string', 'regex:/\A[A-Za-z0-9_-]{3,255}\z/'],
-            'origin_h3' => ['bail', 'required_if:type,shout_3,shout_6', 'prohibited_unless:type,shout_3,shout_6', 'string', 'regex:/\A[0-9a-f]{15}\z/'],
+            // 発信元は直近の測位登録から取得し、送信リクエストでの指定を認めない。
+            'origin_h3' => ['prohibited'],
+            'location_id' => ['bail', 'required_if:type,normal', 'prohibited_unless:type,normal', 'uuid'],
             // 送信前に確認した相手。公開IDが変更・再利用されても別人に届けない。
             'recipient_user_id' => ['required_if:type,direct', 'prohibited_unless:type,direct', 'integer', 'min:1'],
         ];
@@ -33,6 +34,7 @@ class StoreChatMessageRequest extends FormRequest
     {
         return [
             'origin_h3.*' => '現在地を確認できませんでした。',
+            'location_id.*' => '通常チャットの位置情報を確認してください。',
             'type.*' => '送り先を選んでください。',
             'message.*' => '本文は1〜100文字で入力してください。',
             'recipient_text_id.*' => '個人チャットの宛先を確認してください。',

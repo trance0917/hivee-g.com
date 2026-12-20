@@ -36,7 +36,6 @@
   [data-rarity="rare"] { --edge: #88b6d1; --wash: #e0eff8; --ink: #275e7f; }
   [data-rarity="super_rare"] { --edge: #b394d0; --wash: #ece3f6; --ink: #714595; }
   [data-rarity="epic"] { --edge: #d6a958; --wash: #f8e8bf; --ink: #81571e; }
-  .currency { --edge: #d9c9a4; --wash: #f5eedb; }
   .item, .art { border: 1px solid var(--edge); background: radial-gradient(ellipse at 45% 32%,#fffcf6 20%,var(--wash)); }
   :is(.item,.art):is([data-rarity="super_rare"],[data-rarity="epic"]) { box-shadow: inset 0 0 12px color-mix(in srgb,var(--edge) 43%,transparent); }
   .item { container-type: inline-size; display: flex; flex-direction: column; align-items: stretch; width: 100%; min-width: 0; padding: 6px 4px 7px; border-radius: 6px; }
@@ -87,12 +86,11 @@
     normal: {name:'ノーマル',marks:1}, rare: {name:'レア',marks:2},
     super_rare: {name:'スーパーレア',marks:3}, epic: {name:'エピック',marks:4},
   };
-  const amount = new Intl.NumberFormat('ja-JP');
-  const compactAmount = new Intl.NumberFormat('en', {notation:'compact', maximumFractionDigits:2, roundingMode:'trunc'});
   // 収穫物は代表する地形の枠に合わせた。武器・鈴のレア度はデザイン用の仮値。
   const bow = {category:'equipment',code:'twig_bow',name:'若枝の弓',quantity:1,rarity:'rare',description:'カバンの重量上限 +10。狩猟系の妖精は、狩猟ノーマル当選時に獲得数 +1。'};
   const stock = [
-    {id:10,category:'other',code:'arca',name:'アルカ',quantity:1234567,currency:true,description:'ワールド内通貨。琥珀の剣の製作にも使う。'},
+    // 「その他」の表示例には、村独自アイテムの見本を使う。
+    {id:10,category:'other',code:'umeda_plum_amber',name:'梅花の琥珀飾り',quantity:1,rarity:'rare',description:'一輪の梅を琥珀に閉じ込め、紅の房を添えた飾り。'},
     {id:1,category:'harvest',code:'rice',name:'米',quantity:48,rarity:'normal',description:'農地で収穫できるお米。'},
     {id:2,category:'harvest',code:'akebi',name:'アケビ',quantity:4,rarity:'rare',description:'平地で採集できる果実。'},
     {id:3,category:'harvest',code:'white_strawberry',name:'白いちご',quantity:2,rarity:'super_rare',description:'農地でまれに見つかる白いちご。'},
@@ -125,14 +123,13 @@
     for (const node of items.children) node.setAttribute('aria-pressed', Number(node.dataset.id) === selected);
     const art = label('div','art','');
     const img = artwork(item); img.className = 'hero'; art.append(img);
-    const meta = label('p','meta',item.currency ? '通貨' : categories[item.category]);
+    const meta = label('p','meta',categories[item.category]);
     const grade = grades[item.rarity];
     if (grade) {
       art.dataset.rarity = item.rarity; art.append(gemMarks(grade));
       const gradeName = label('span','grade',grade.name); gradeName.dataset.rarity = item.rarity; meta.append(gradeName);
-    } else { art.classList.add('currency'); }
-    const heading = item.currency ? amount.format(item.quantity)+' アルカ' : item.name;
-    detail.replaceChildren(art, meta, label('h2','',heading));
+    }
+    detail.replaceChildren(art, meta, label('h2','',item.name));
     if (item.wearer) {
       const owner = label('p','owner',''); owner.append(label('span','','装備者'),item.wearer); detail.append(owner);
     }
@@ -148,8 +145,8 @@
       const grade = grades[item.rarity];
       if (grade) {
         button.dataset.rarity = item.rarity; icon.append(gemMarks(grade)); button.title = grade.name;
-      } else { button.classList.add('currency'); }
-      const badge = item.currency ? compactAmount.format(item.quantity) : item.quantity > 1 ? '×'+item.quantity : '';
+      }
+      const badge = item.quantity > 1 ? '×'+item.quantity : '';
       if (badge) icon.append(label('span','quantity',badge));
       if (item.wearer) icon.append(label('span','worn','装備中'));
       button.setAttribute('aria-label',[item.name,grade?.name,badge,item.wearer && '装備中'].filter(Boolean).join('、'));
@@ -161,8 +158,8 @@
     const b = label('button','',name); b.dataset.code = code; b.onclick = () => { filter = code; render(); };
     document.querySelector('.filters').append(b);
   }
-  // 一覧は装備中の個体と通貨も含む。倉庫に保管している通常の品だけを容量に数える。
-  const total = stock.filter(item => !item.currency && !item.wearer).reduce((n,item)=>n+item.quantity,0);
+  // 一覧は装備中の個体も含む。倉庫に保管している品だけを容量に数える。
+  const total = stock.filter(item => !item.wearer).reduce((n,item)=>n+item.quantity,0);
   document.querySelector('progress').value = total;
   document.querySelector('#count').textContent = total+' / 200 個';
   document.querySelector('.close').onclick = () => dialog.close();

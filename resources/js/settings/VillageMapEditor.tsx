@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import {latLngToCell, cellToBoundary, gridDisk, cellToLatLng, polygonToCells} from 'h3-js';
 import { MAP_STYLE_URL } from '@/pages/world/map/config';
+import TerrainEligibilityDialog, {type TerrainDefaults} from './TerrainEligibilityDialog';
 
 maplibregl.setWorkerUrl(workerUrl);
 const VILLAGES_URL = '/settings/api/villages';
@@ -23,20 +24,30 @@ type RegisteredVillage = {
     terrain_is_developable: boolean | null;
     is_developable_override: boolean | null;
     disable_reason: string | null;
+    // 周囲6マスの可否は、精霊樹を置けるかどうかと別の設定。
+    is_territory_eligible: boolean;
+    terrain_is_territory_eligible: boolean;
+    is_territory_eligible_override: boolean | null;
+    territory_role: 'center' | 'surrounding' | null;
 };
 
 type Props = {
     prefectures: { id: number; name: string }[];
-    terrains: { code: string; name: string; is_developable: boolean | null }[];
+    terrains: TerrainDefaults[];
 };
 
-export default function VillageMapEditor({ prefectures, terrains }: Props) {
+const eligibilityLabels = {is_developable: '中心拠点', is_territory_eligible: '周囲6マス'} as const;
+type Eligibility = keyof typeof eligibilityLabels;
+
+export default function VillageMapEditor({ prefectures, terrains: initialTerrains }: Props) {
     const mapContainer = useRef<HTMLDivElement>(null);
     const mapRef = useRef<maplibregl.Map | null>(null);
 
     const [selectedHexes, setSelectedHexes] = useState<Set<string>>(new Set());
     // ★ hex_id をキーにした Map で管理すると扱いやすい
     const [registeredVillages, setRegisteredVillages] = useState<Map<string, RegisteredVillage>>(new Map());
+    const [terrains, setTerrains] = useState(initialTerrains);
+    const [editingDefaults, setEditingDefaults] = useState(false);
 
     const [prefId, setPrefId] = useState(prefectures.find(p => p.id === 27)?.id ?? prefectures[0]?.id);
     const [terrainCode, setTerrainCode] = useState(terrains.find(t => t.code === 'plain')?.code ?? terrains[0]?.code);
@@ -47,15 +58,30 @@ export default function VillageMapEditor({ prefectures, terrains }: Props) {
     const [menu, setMenu] = useState<{hex: string; x: number; y: number} | null>(null);
     const village = menu ? registeredVillages.get(menu.hex) : undefined;
     // 継承中は地形と逆の値だけ、上書き中は地形に戻す操作だけを提示する。
-    const nextValue = village?.is_developable_override === null ? !village.is_developable : null;
+    function toggleValue(cell: RegisteredVillage, field: Eligibility) {
+        return cell[`${field}_override`] === null ? !cell[field] : null;
+    }
     // 村の上書き解除で入村可のままになる場合や、入村可に戻す操作は妨げない。
-    const disableReason = village?.is_developable && !(nextValue ?? village.terrain_is_developable)
-        ? village.disable_reason : null;
+    function conflict(cell: RegisteredVillage, field: Eligibility, value: boolean | null) {
+        if (value ?? cell[`terrain_${field}`]) return null;
+        if (field === 'is_developable') return cell.is_developable ? cell.disable_reason : null;
+        return cell.territory_role === 'surrounding' ? '開村済みの村の周囲6マスを不可に変更できません。' : null;
+    }
     // 地形の一括変更では、村独自の上書きは維持される。対象外のマスを選択解除できるように示す。
-    const bulkConflict = bulk && !terrains.find(t => t.code === terrainCode)?.is_developable
-        ? [...selectedHexes].map(hex => registeredVillages.get(hex)).find(cell =>
-            cell?.is_developable && cell.is_developable_override === null && cell.disable_reason)
-        : undefined;
+    const terrain = terrains.find(t => t.code === terrainCode);
+    const selectedCells = bulk ? [...selectedHexes].map(hex => registeredVillages.get(hex)).filter(cell => cell !== undefined) : [];
+    const deleteConflict = selectedCells.find(cell => cell.territory_role || cell.disable_reason);
+    let bulkConflict: string | null = null;
+    if (terrain) {
+        for (const cell of selectedCells) {
+            const reason = conflict(cell, 'is_developable', cell.is_developable_override ?? terrain.is_developable ?? false)
+                ?? conflict(cell, 'is_territory_eligible', cell.is_territory_eligible_override ?? terrain.is_territory_eligible);
+            if (reason) {
+                bulkConflict = `${cell.name || cell.terrain_name}（${cell.hex_id}）${reason}`;
+                break;
+            }
+        }
+    }
     const [message, setMessage] = useState('');
 
     // 地図への登録は一度だけにし、クリック時点の編集モードと最新の村一覧を参照する。
@@ -288,8 +314,9 @@ export default function VillageMapEditor({ prefectures, terrains }: Props) {
 
 
     // 保存値の正規化はサーバーで行い、応答が来た村だけを置き換える。
-    const saveDevelopability = async (target: RegisteredVillage, value: boolean | null) => {
-        if (saving || disableReason) return;
+    const saveDevelopability = async (target: RegisteredVillage, field: Eligibility) => {
+        const value = toggleValue(target, field);
+        if (saving || conflict(target, field, value)) return;
         setSaving(true);
         setError('');
         setMessage('');
@@ -300,29 +327,45 @@ export default function VillageMapEditor({ prefectures, terrains }: Props) {
                     'Content-Type': 'application/json', Accept: 'application/json',
                     'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
                 },
-                body: JSON.stringify({is_developable: value === null ? null : Number(value)}),
+                body: JSON.stringify({[field]: value === null ? null : Number(value)}),
             });
             if (!response.ok) {
                 // 一覧取得後に入村・駐屯が発生した場合は、サーバーが拒否した理由を表示する。
                 const body = response.status === 409 ? await response.json().catch(() => null) : null;
                 throw new Error(body?.message ?? (response.status === 404
-                    ? '村または地形が見つかりません。再読み込みしてください。' : '入村設定を保存できませんでした。'));
+                    ? '村または地形が見つかりません。再読み込みしてください。' : 'マスの設定を保存できませんでした。'));
             }
             const result: RegisteredVillage = await response.json();
             setRegisteredVillages(previous => new Map(previous).set(target.hex_id, {...target, ...result}));
-            setMessage('入村設定を保存しました。');
+            setMessage(`${eligibilityLabels[field]}の設定を保存しました。`);
         } catch (error) {
-            setError(error instanceof Error ? error.message : '入村設定を保存できませんでした。');
+            setError(error instanceof Error ? error.message : 'マスの設定を保存できませんでした。');
         } finally {
             setSaving(false);
         }
     };
+
+    // 地形の既定値を編集したら、各マスに保存済みの個別指定を保ちながら実効値を反映する。
+    function applyTerrainDefault(updated: TerrainDefaults) {
+        setTerrains(previous => previous.map(t => t.code === updated.code ? updated : t));
+        setRegisteredVillages(previous => {
+            const next = new Map(previous);
+            for (const [hex, cell] of previous) {
+                if (cell.terrain_code === updated.code) {
+                    next.set(hex, {...cell, terrain_is_territory_eligible: updated.is_territory_eligible,
+                        is_territory_eligible: cell.is_territory_eligible_override ?? updated.is_territory_eligible});
+                }
+            }
+            return next;
+        });
+    }
 
     // DB保存処理
     // 保存処理
     const handleSave = async (mode: 'save' | 'delete') => {
         if (!loaded || saving || selectedHexes.size === 0) return;
         if (mode === 'save' && bulkConflict) return;
+        if (mode === 'delete' && deleteConflict) return;
 
         // 今回選択されたHexリスト
         const selectedHexList = [...selectedHexes].filter(hex => mode === 'save' || registeredVillages.has(hex));
@@ -399,7 +442,8 @@ export default function VillageMapEditor({ prefectures, terrains }: Props) {
                     hex_id: village.hex_id,
                     // 表示したい文字（村名があれば村名、なければ地形名など）
                     label: (village.name || village.terrain_name || village.terrain_code)
-                        + (village.is_developable_override === null ? '' : village.is_developable ? '［入村可］' : '［入村不可］'),
+                        + (village.is_developable_override === null ? '' : village.is_developable ? '［中心可］' : '［中心不可］')
+                        + (village.is_territory_eligible_override === null ? '' : village.is_territory_eligible ? '［周囲可］' : '［周囲不可］'),
                     color: village.terrain_color,
                 },
                 geometry: {type: 'Polygon' as const, coordinates: [boundary]},
@@ -420,7 +464,7 @@ export default function VillageMapEditor({ prefectures, terrains }: Props) {
                     {/* 一括操作は明示的に切り替えた場合に限る。 */}
                     <h1 className="sr-only">村の設定</h1>
                     <div className="flex gap-1 rounded-lg bg-stone-100 p-1 text-sm">
-                        {['入村設定', '登録・削除'].map((label, i) => (
+                        {['マス設定', '登録・削除'].map((label, i) => (
                             <button key={label} type="button" aria-pressed={bulk === (i === 1)} disabled={saving}
                                 className="flex-1 rounded-md px-3 py-2 whitespace-nowrap cursor-pointer aria-pressed:bg-[#6b513b] aria-pressed:text-white"
                                 onClick={() => { setBulk(i === 1); setMenu(null); setError(''); setMessage(''); }}>
@@ -431,6 +475,10 @@ export default function VillageMapEditor({ prefectures, terrains }: Props) {
                     {!bulk && !error && <p role="status" className="mt-2 max-w-56 text-sm text-stone-700">
                         {saving ? '保存中…' : message || (loaded ? '村のマスを選んでください。' : '村を読み込み中…')}
                     </p>}
+                    {!bulk && <button type="button" className="mt-2 cursor-pointer text-sm underline underline-offset-4"
+                        disabled={!loaded || saving} onClick={() => { setMenu(null); setEditingDefaults(true); }}>
+                        地形ごとの周囲設定
+                    </button>}
                     <div hidden={!bulk} className="mt-3">
 
                     {/* 都道府県セレクト */}
@@ -475,14 +523,16 @@ export default function VillageMapEditor({ prefectures, terrains }: Props) {
                             <button
                                 className="px-[10px] py-[2px] bg-rose-600 text-white font-bold rounded hover:bg-rose-700 disabled:bg-gray-400"
                                 onClick={() => handleSave("delete")}
-                                disabled={!loaded || saving || ![...selectedHexes].some(hex => registeredVillages.has(hex))}
+                                disabled={!loaded || saving || !selectedCells.length || !!deleteConflict}
                             >削除
                             </button>
                         </li>
                     </ul>
                     {bulkConflict && <p role="status" className="mt-2 max-w-56 text-sm text-rose-800">
-                        {bulkConflict.name || bulkConflict.terrain_name}（{bulkConflict.hex_id}）<br/>
-                        {bulkConflict.disable_reason} このマスの選択を解除するか、地形を変更してください。
+                        {bulkConflict} このマスの選択を解除するか、地形を変更してください。
+                    </p>}
+                    {deleteConflict && <p className="mt-2 max-w-56 text-sm text-stone-700">
+                        {deleteConflict.hex_id} は村で使用中のため削除できません。
                     </p>}
                     </div>
                     {error && <p role="alert" className="mt-2 max-w-xs text-sm text-rose-700">{error}</p>}
@@ -490,33 +540,48 @@ export default function VillageMapEditor({ prefectures, terrains }: Props) {
                 </div>
             </div>
             {/* 画面端でも操作が収まるようにし、地図を動かしたらメニューを閉じる。 */}
-            {menu && village && <section aria-label="選択した村の入村設定"
-                className="absolute z-20 w-[min(18rem,95vw)] max-h-[95dvh] overflow-auto rounded-2xl border border-[#d8b77e] bg-[#fffaf0] p-4 text-[#513c2c] shadow-xl"
-                style={{left: `clamp(2.5vw, calc(${menu.x}px - 9rem), 97.5vw - 18rem)`,
-                    top: `clamp(2.5dvh, ${menu.y + 12}px, 97.5dvh - 16rem)`}}>
+            {editingDefaults && <TerrainEligibilityDialog terrains={terrains} onSave={applyTerrainDefault}
+                onClose={() => setEditingDefaults(false)} />}
+            {menu && village && <section aria-label="選択したマスの開村設定"
+                className="absolute z-20 w-[min(20rem,95vw)] max-h-[min(95dvh,28rem)] overflow-auto rounded-md border border-[#d8b77e] bg-[#fffaf0] p-4 text-[#513c2c] shadow-xl"
+                style={{left: `clamp(2.5vw, calc(${menu.x}px - 10rem), 97.5vw - 20rem)`,
+                    top: `clamp(2.5dvh, ${menu.y + 12}px, 97.5dvh - 28rem)`}}>
                 <button type="button" aria-label="閉じる" className="absolute top-0 right-0 size-11 cursor-pointer text-xl"
                     onClick={() => setMenu(null)}>×</button>
-                <h2 className="wrap-anywhere pr-7 font-bold">{village.name || village.terrain_name}</h2>
+                <h2 className="wrap-anywhere pr-7 font-bold">{village.name ? `${village.name}（${village.terrain_name}）` : village.terrain_name}</h2>
                 <div className="mt-1 flex items-center justify-between text-xs">
                     <span className="text-stone-500">{village.hex_id}</span>
-                    <strong className={village.is_developable ? 'text-emerald-800' : 'text-rose-800'}>
-                        {village.is_developable ? '入村可' : '入村不可'}
-                    </strong>
+                    <span>{village.territory_role === 'center' ? '開村済み・中心' : village.territory_role ? '開村済み・周囲' : '未開村'}</span>
                 </div>
-                <dl className="my-3 grid grid-cols-[1fr_auto] gap-1 border-y border-[#ead6b0] py-2 text-sm">
-                    <dt>地形{village.name && `（${village.terrain_name}）`}</dt>
-                    <dd className="text-right">{village.terrain_is_developable === null ? '未設定' : village.terrain_is_developable ? '1・可' : '0・不可'}</dd>
-                    <dt>村の設定</dt>
-                    <dd className="text-right">{village.is_developable_override === null ? 'NULL・地形を継承' : village.is_developable_override ? '1・可' : '0・不可'}</dd>
-                </dl>
-                <button type="button" disabled={saving || !!disableReason} aria-describedby="village-change-status"
-                    onClick={() => saveDevelopability(village, nextValue)}
-                    className="w-full cursor-pointer rounded-full border border-[#c9a56a] bg-[#6b513b] px-3 py-3 text-sm font-bold text-white shadow-sm enabled:hover:bg-[#806349] disabled:cursor-not-allowed disabled:opacity-60 disabled:grayscale">
-                    {saving ? '保存中…' : nextValue === null ? '地形に戻す（NULL）' : nextValue ? '入村可にする（1）' : '入村不可にする（0）'}
-                </button>
+                {(['is_developable', 'is_territory_eligible'] as const).map(field => {
+                    const value = toggleValue(village, field);
+                    const reason = conflict(village, field, value);
+                    const base = village[`terrain_${field}`];
+                    const action = value === null ? '地形に戻す' : value ? '可にする' : '不可にする';
+                    return <div key={field} className="mt-3 border-t border-[#ead6b0] pt-3">
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                            <div>
+                                <strong>{eligibilityLabels[field]}</strong>
+                                <span className={village[field] ? 'ml-2 text-emerald-800' : 'ml-2 text-rose-800'}>{village[field] ? '可' : '不可'}</span>
+                                <p className="mt-1 text-xs text-stone-600">
+                                    地形 {base === null ? '未設定' : base ? '可' : '不可'} ／ {value === null ? '個別指定' : '地形を継承'}
+                                </p>
+                            </div>
+                            <button type="button" disabled={saving || !!reason} aria-label={`${eligibilityLabels[field]}を${action}`}
+                                onClick={() => saveDevelopability(village, field)}
+                                className="min-h-11 shrink-0 cursor-pointer rounded border border-[#c9a56a] bg-[#6b513b] px-3 py-2 text-white enabled:hover:bg-[#806349] disabled:cursor-not-allowed disabled:opacity-60">
+                                {action}
+                            </button>
+                        </div>
+                        {reason && <p className="mt-1 text-xs text-rose-800">{reason}</p>}
+                    </div>;
+                })}
                 <p id="village-change-status" aria-live="polite" className="mt-2 text-center text-xs">
-                    {error || disableReason || message || '選択するとすぐに保存されます。'}
+                    {saving ? '保存中…' : error || message || '選択するとすぐに保存されます。'}
                 </p>
+                {/* 未命名の村も現在のマスから直接ドロップ設定を開ける。 */}
+                <a className="mt-2 block text-center text-sm underline underline-offset-4"
+                    href={`/settings/village-drops?hex=${encodeURIComponent(village.hex_id)}`}>村独自ドロップを設定</a>
             </section>}
         </div>
     );

@@ -8,6 +8,7 @@ use App\Models\HarvestExpeditionMember;
 use App\Models\Item;
 use App\Models\Village;
 use App\Services\CharacterArrivals;
+use App\Services\Bosses\BossTravel;
 use App\Services\ExpeditionBooking;
 use App\Services\ExpeditionClock;
 use App\Services\CharacterBag;
@@ -16,6 +17,7 @@ use App\Services\ExpeditionSupplies;
 use App\Services\WeaponEffects;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 final class ExpeditionController extends Controller
 {
@@ -23,7 +25,7 @@ final class ExpeditionController extends Controller
     private const RESULT_TIME = 'COALESCE(owner_returns.last_settled_at, harvest_expeditions.return_at)';
     private const TRIP_RELATIONS = ['origin.terrain', 'target.terrain', 'members.fairy:id,name', 'members.owner:id,name'];
 
-    public function index(Request $request, ExpeditionClock $clock)
+    public function index(Request $request, ExpeditionClock $clock, BossTravel $travel)
     {
         $clock->settle();
         $owner = $request->user();
@@ -35,7 +37,9 @@ final class ExpeditionController extends Controller
         $trips = HarvestExpedition::whereIn('id', $active->merge($recent->take(self::RESULT_PAGE_SIZE)))
             ->with(self::TRIP_RELATIONS)->latest('id')->get();
 
-        return ['now' => now()->toIso8601String(), 'unread_count' => $this->unreadCount($owner->id),
+        // 既存の遠征同期に本人の派遣中IDと移動情報だけを同梱。全開催を定期取得しない。
+        $bosses = $travel->active($owner->id);
+        return ['bosses' => $bosses, 'now' => now()->toIso8601String(), 'unread_count' => $this->unreadCount($owner->id),
             'has_older_results' => $recent->count() > self::RESULT_PAGE_SIZE,
             'trips' => $this->descriptions($trips, $owner->id)];
     }
@@ -138,7 +142,8 @@ final class ExpeditionController extends Controller
             $fairies = $fairies->where('village_id', '!=', $village->id);
         }
         // 遠征中の妖精は一覧に残す。選べない妖精の経路・装備効果は計算しない。
-        [$busy, $fairies] = $fairies->partition(fn ($fairy) => $fairy->harvest_expedition_id !== null);
+        // ボスへの派遣と並行できるのは別の妖精だけ。
+        [$busy, $fairies] = $fairies->partition(fn ($fairy) => $fairy->boss_sortie_id !== null || $fairy->harvest_expedition_id !== null);
         $otherMembers = $group ? ExpeditionRules::party($group->members) : collect();
         $routes = $village->terrain?->harvestSlots()->count() === 7 ? $booking->journeys($village, $fairies->pluck('village_id')->unique()->all()) : [];
         $options = [];

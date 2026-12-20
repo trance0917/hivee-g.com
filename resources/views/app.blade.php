@@ -11,5 +11,9 @@
 <body>
 @if(session('login_error'))<p role="alert">{{ session('login_error') }}</p>@endif
 <div id="app" data-model-stages="{{ json_encode($modelStages) }}"></div>
+@if ($managed = session(\App\Services\ManagedLogin::KEY))
+    @include('settings.users.session')
+@endif
+@include('settings.users.session-sync')
 </body>
 </html>

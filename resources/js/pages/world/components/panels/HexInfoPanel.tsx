@@ -12,6 +12,8 @@ import VillageTransferDialog from './VillageTransferDialog';
 import VillageSettingsIcon from '../settings/VillageSettingsIcon';
 import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { readSpiritTreeGrowth, treeAtLevel } from '../../map/spiritTreeGrowth';
+import { openVillageInfo } from '../../map/villageMenuLayout';
+import TerritoryBonuses, { type TerrainBonus } from './TerritoryBonuses';
 
 type VillageDetails = {
     id: number;
@@ -22,14 +24,18 @@ type VillageDetails = {
     stationed_preview: StationedFairy[];
     level: number;
     can_join: boolean;
+    center_hex_id: string | null;
+    center_name: string | null;
+    mayor_name: string | null;
+    bonus_terrains: TerrainBonus[];
     harvest_items: HarvestItem[];
     hunting_mastery: HuntingMastery | null;
 };
 
 type Result = { key: string; village: VillageDetails } | { key: string; error: string };
 
-/** 選択した村の情報を取得し、BottomPanel上部の枠に表示する。 */
-export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; trips: Trip[] }) {
+/** 選択した村の情報を取得し、旧BottomPanel上部の枠に代わる独立した詳細に表示する。 */
+export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
     const activeHex = useWorldStore((state) => state.activeHex);
     const isOpen = useWorldUIStore((state) => state.windows.hexInfo);
     const closeWindow = useWorldUIStore((state) => state.closeWindow);
@@ -47,6 +53,7 @@ export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; t
     const home = user?.village_id;
     const villageSettingsHex = useWorldUIStore(state => state.villageSettingsHex);
     const setVillageSettingsHex = useWorldUIStore(state => state.setVillageSettingsHex);
+    const setTreeHex = useWorldUIStore(state => state.setTreeHex);
     const detailKey = [user?.id, home, activeHex].join(':');
     const homeNameChangedAt = activeHex === user?.village?.hex_id ? user?.village?.name_changed_at : null;
     const [transferHex, setTransferHex] = useState<string | null>(null);
@@ -79,20 +86,28 @@ export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; t
     if (!isOpen) return null;
     const current = result?.key === detailKey ? result : null;
     const village = current && 'village' in current ? current.village : null;
-    const tree = village?.can_join ? treeAtLevel(readSpiritTreeGrowth(), village.level) : undefined;
     const title = village?.name || '村の情報';
+    const centerHex = village?.center_hex_id;
     const isHome = village && village.id === home && activeHex === user?.village?.hex_id;
+    // 奉納直後は地図の取得時より新しい所属村のレベルで図版と段階をそろえる。
+    const tree = village?.can_join ? treeAtLevel(readSpiritTreeGrowth(), isHome ? user.village.level : village.level) : undefined;
 
     return (
-        <div className={`mb-6 w-96 max-w-full [&_header]:mb-1 [&_header]:pb-1 [&_section>div[aria-busy]]:overflow-y-auto
-            ${expanded ? '[&_section>div[aria-busy]]:max-h-[18dvh]' : '[&_section>div[aria-busy]]:max-h-[min(65dvh,calc(100dvh-240px))]'}`}>
+        // チャットの開閉で表示位置や読みかけのスクロール位置を変えない。
+        <div className="world-village-sheet" role="region" aria-label="選択した村の情報">
             <PanelFrame title={title} titleTooltip={village ? '村ID: ' + village.id : undefined}
                 heading={village && <span className={`flex items-center gap-2 pl-1 ${isHome ? 'pr-14' : 'pr-7'}`}>
                     {/* 精霊樹の透過図版は、成長段階が替わっても同じ正方形に表示する。 */}
-                    {tree?.modelStage && <img src={`/assets/images/trees/stage-${tree.modelStage}.webp`}
-                        alt={tree.modelName} width={64} height={64} className="size-16 shrink-0 object-contain" />}
+                    {tree && <button type="button" aria-label={title+'の精霊樹の詳細'} title="精霊樹の詳細"
+                        className="grid w-16 shrink-0 justify-items-center rounded-sm text-xs text-emerald-900 hover:bg-amber-100/60 disabled:cursor-default"
+                        disabled={!user || user.profile_setup_required} onClick={() => setTreeHex(activeHex)}>
+                        {tree.modelStage && <img src={`/assets/images/trees/stage-${tree.modelStage}.webp`}
+                            alt={tree.name} width={64} height={64} className="size-16 object-contain" />}
+                        {user && !user.profile_setup_required && <span className="underline underline-offset-2">精霊樹 ›</span>}
+                    </button>}
                     {village.flag_url && <img src={village.flag_url} alt="村旗" width={32} height={32} className="size-8 shrink-0 rounded border border-amber-800/20 object-contain"/>}
-                    <span className="break-all">{title}{village.can_join && <span className="block text-xs text-green-800">Lv. {village.level}</span>}</span>
+                    <span className="break-all">{title}{village.can_join &&
+                        <span className="block text-xs text-green-800">Lv. {isHome ? user.village.level : village.level}</span>}</span>
                 </span>}
                 headerAction={<>
                     {isHome && <button type="button" aria-label="村の設定" title="村の設定"
@@ -107,12 +122,28 @@ export default function HexInfoPanel({ expanded, trips }: { expanded: boolean; t
                 loadingScope={loadingScope} compactSpinner onClose={() => closeWindow('hexInfo')}>
                 {village && activeHex ? (
                     <div className="px-2 pb-2">
+                        {/* 周辺の狩場からも現在の村長を確認し、村の中心へ直接移れる。 */}
+                        {centerHex && <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-stone-700">
+                            {centerHex !== activeHex &&
+                                <button type="button" className="break-all text-emerald-900 underline underline-offset-4"
+                                    onClick={() => openVillageInfo(centerHex)}>
+                                    {village.center_name ?? '村'}の中心を見る ›
+                                </button>}
+                            <span className="break-all"><span className="mr-2 text-stone-500">村長</span>{village.mayor_name ?? '不在'}</span>
+                        </div>}
+                        {/* 精霊樹の経験値は所属村だけに表示し、妖精と同じく同期した値を使う。 */}
+                        {isHome && typeof user.village.exp_progress_percent === 'number' &&
+                            <label className="world-tree-progress">精霊樹 EXP
+                                <progress value={user.village.exp_progress_percent} max={100} />
+                                <span>{user.village.exp_progress_percent.toFixed(2)}%</span>
+                            </label>}
                         {/* 入村と駐屯は同じ条件。不可のマスでは人数欄・一覧・妖精のプレビューをまとめて省く。 */}
                         {village.can_join && <VillageStats key={activeHex + ':' + home} hex={activeHex}
                             residents={village.residents_count} stationed={village.stationed_characters_count}
                             ownStationed={ownStationed} preview={village.stationed_preview} />}
                         <VillageHarvestItems key={village.id} items={village.harvest_items} />
                         {village.hunting_mastery && <HuntingMasteryInfo key={detailKey} mastery={village.hunting_mastery}/>}
+                        {village.bonus_terrains?.length > 0 && <TerritoryBonuses bonuses={village.bonus_terrains} />}
                     </div>
                 ) : (
                     <p className="px-2 py-1 text-sm text-slate-500" role="status">

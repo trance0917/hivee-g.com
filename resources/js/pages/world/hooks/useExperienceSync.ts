@@ -69,6 +69,8 @@ export function useExperienceSync() {
         }
         document.addEventListener('visibilitychange', refresh);
         window.addEventListener('hivee:eagle-collected', refresh);
+        // 奉納した本人はブロードキャストの到着前でも村の最新EXPを確認できるようにする。
+        window.addEventListener('hivee:tree-offered', refresh);
         return () => {
             controller.abort();
             unsubscribe();
@@ -76,6 +78,7 @@ export function useExperienceSync() {
             window.clearTimeout(retry);
             document.removeEventListener('visibilitychange', refresh);
             window.removeEventListener('hivee:eagle-collected', refresh);
+            window.removeEventListener('hivee:tree-offered', refresh);
             for (const channel of channels) window.Echo.leave(channel);
         };
     }, [userId, villageId]);

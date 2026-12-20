@@ -16,7 +16,7 @@ class ShopCheckout
 
     public function balances(int $userId): array
     {
-        // 所有者と連番の索引で最後の仕訳を読む。別通貨のアルカは倉庫の品目として扱う。
+        // 所有者と連番の索引で最後の仕訳を読む。ショップコインの残高は倉庫の在庫と独立して管理する。
         $entry = ShopCoinEntry::where('user_id', $userId)->latest('id')->first(['balance_after', 'paid_balance_after']);
         return ['balance' => (int) $entry?->balance_after, 'paid_balance' => (int) $entry?->paid_balance_after];
     }
@@ -103,7 +103,7 @@ class ShopCheckout
 
     private function deliver(int $userId, Item $item, int $quantity): void
     {
-        if ($item->code !== 'arca' && WarehouseStock::used($userId) + $quantity > WarehouseStock::capacity($userId)) {
+        if (WarehouseStock::used($userId) + $quantity > WarehouseStock::capacity($userId)) {
             throw ValidationException::withMessages(['quantity' => '購入すると倉庫の上限を超えます。']);
         }
         WarehouseStock::change($userId, $item->id, $quantity);

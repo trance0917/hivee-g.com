@@ -49,8 +49,9 @@ export default function App() {
             {status === 'ready' && (
                 <>
                     <Routes>
+                        {/* 初期設定の入力内容はアカウントごとに初期化し、他の画面とはキーを分ける。 */}
                         <Route path="/profile/setup" element={needsProfileSetup
-                            ? <ProfileSetup key={user.id} />
+                            ? <ProfileSetup key={`profile-setup-${user.id}`} />
                             : <Navigate replace to={!user ? '/?is_login=1' : user.village_id == null ? '/world' : '/'} />} />
                         <Route element={needsProfileSetup ? <Navigate replace to="/profile/setup" /> : <Outlet />}>
                             <Route index element={<Index />} />

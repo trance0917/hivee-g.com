@@ -5,11 +5,14 @@ import {worldBrowserNotice, OPEN_DIRECT_CHAT} from './browserNotices';
 import {deliverAccountNotice} from '../settings/notificationPreferences';
 import ResidentBook from './ResidentBook';
 import NotificationInbox from './NotificationInbox';
+import {useModerationSession, type ReportTarget} from './userModeration';
 
-type Screen = {kind:'profile'; id:number} | {kind:'inbox'} | null;
+type Screen = {kind:'profile'; id:number; reportTarget?:ReportTarget} | {kind:'inbox'} | null;
 export default function WorldSocialProvider({userId, onResult, onEditProfile, children}: {
     userId?:number; onResult:(id:number)=>void; onEditProfile:()=>void; children:ReactNode;
 }) {
+    // 手帳・通常チャット・討伐部屋は同じ本人のミュート設定を参照する。
+    useModerationSession(userId);
     const [screen, setScreen] = useState<Screen>(null);
     const [unread, setUnread] = useState(0);
     const [newest, setNewest] = useState<Notice | null>(null);
@@ -78,7 +81,7 @@ export default function WorldSocialProvider({userId, onResult, onEditProfile, ch
         navigator.serviceWorker.addEventListener('message', handleWorkerMessage);
         return () => navigator.serviceWorker.removeEventListener('message', handleWorkerMessage);
     }, [userId, onResult, read, updateUnread]);
-    const openProfile = (id:number)=>{setError('');setScreen({kind:'profile', id});};
+    const openProfile = (id:number, reportTarget?:ReportTarget)=>{setError('');setScreen({kind:'profile', id, reportTarget});};
     const openInbox = ()=>{setError('');setScreen({kind:'inbox'});};
     async function openNotice(notice:Notice) {
         try {
@@ -90,7 +93,8 @@ export default function WorldSocialProvider({userId, onResult, onEditProfile, ch
     }
     return <SocialContext.Provider value={{unread,openProfile,openInbox,openNotice}}>
         {children}
-        {screen?.kind==='profile' && userId && <ResidentBook key={screen.id} id={screen.id} viewer={userId} onUser={openProfile} onEditProfile={onEditProfile} close={()=>setScreen(null)}/>}
+        {/* 村民手帳の表示対象が変わったら選択中の妖精や入力内容を引き継がない。 */}
+        {screen?.kind==='profile' && userId && <ResidentBook key={`resident-book-${screen.id}`} id={screen.id} viewer={userId} reportTarget={screen.reportTarget} onUser={openProfile} onEditProfile={onEditProfile} close={()=>setScreen(null)}/>}
         {screen?.kind==='inbox' && userId && <NotificationInbox newest={newest} unread={unread} error={error} read={read} readAll={readAll} open={openNotice} close={()=>setScreen(null)}/>}
     </SocialContext.Provider>;
 }

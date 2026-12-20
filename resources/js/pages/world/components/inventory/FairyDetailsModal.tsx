@@ -2,6 +2,7 @@ import DismissibleDialog from '@/components/DismissibleDialog';
 import { useUser } from '@/stores/useInitialDataStore';
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import {bossStatus, useBossBoard} from '../bosses/state';
 import { activeTripFor, type Trip } from '../expeditions/types';
 import { SpecialtyEmblem } from '../panels/CharacterName';
 import { ExperienceBar } from '../panels/ExperienceGauge';
@@ -10,6 +11,7 @@ import { rarities } from '../itemRarity';
 import ItemArtwork from '../ItemArtwork';
 import { ItemTile } from './InventoryItems';
 import FairyList, { statusFor, type Fairy } from './FairyList';
+import FairyAvatar from '../FairyAvatar';
 import './Inventory.css';
 
 type BagItem = {
@@ -59,7 +61,9 @@ function BagActions({fairy, details, trip, onReturnHome, onShop, reload, classNa
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const reference = useRef('');
-    if (!fairy.village_id || fairy.destination_village_id || fairy.arrives_at || details.moving_to || details.expedition_id || trip) return null;
+    // 討伐中は駐屯地に帰着するまで大鷲を呼べない。
+    const deployed=useBossBoard(s=>s.active.some(row=>row.character_id===fairy.id));
+    if (deployed || !fairy.village_id || fairy.destination_village_id || fairy.arrives_at || details.moving_to || details.expedition_id || trip) return null;
     const hasItems = details.bag.items.length > 0;
     const canReturn = !!home && fairy.village_id !== home;
     async function collect() {
@@ -121,14 +125,17 @@ function bagItemKey(item: BagItem) {
 }
 
 function FairyDetails({ fairy, trip, onReturnHome, onShop }: BagProps) {
+    // バッグを開いたまま到着したときも右下の銘板と同じ状態を表示する。
+    const raid=useBossBoard(s=>s.active.find(row=>row.character_id===fairy.id));
     const {details, feedback, reload} = useFairyDetails(fairy, trip);
     if (feedback || !details) return feedback;
     const {bag} = details;
     // 駐屯地名と現在の行動を分けて、移動中も両方を確認できるようにする。
     const activity = trip && statusFor(fairy, trip);
-    const status = activity?.label ?? (details.moving_to ? details.moving_to + 'へ移動中' : details.expedition_id ? '遠征中' : '駐屯中');
-    const statusColor = activity?.returning ? 'bg-red-50 text-red-800'
-        : trip || details.moving_to || details.expedition_id ? 'bg-sky-50 text-sky-800' : 'bg-[#e8f0df] text-[#416039]';
+    const status = raid ? raid.name + '・' + bossStatus(raid).label : activity?.label ?? (details.moving_to ? details.moving_to + 'へ移動中' : details.expedition_id ? '遠征中' : '駐屯中');
+    const statusColor = raid?.phase === 'bossReturning' ? 'bg-amber-50 text-amber-800'
+        : activity?.returning || raid?.phase === 'bossWaiting' ? 'bg-red-50 text-red-800'
+        : raid || trip || details.moving_to || details.expedition_id ? 'bg-sky-50 text-sky-800' : 'bg-[#e8f0df] text-[#416039]';
     return <>
         <ExperienceBar kind="character" name={fairy.name} level={details.level} percent={details.exp_progress_percent} />
         <dl className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-900/15 pb-2">
@@ -202,7 +209,13 @@ export default function FairyDetailsModal({ fairies, trips, clockOffset, onClose
             {!fairy ? <FairyList fairies={fairies} trips={trips} clockOffset={clockOffset} onSelect={select}/> : <div className="px-2 pb-3 sm:px-4">
                 <div className="mb-3 flex items-center gap-2">
                     {multiple && <button type="button" className={arrowClass} aria-label="前の妖精" onClick={() => step(-1)}>‹</button>}
-                    <SpecialtyEmblem specialty={fairy.specialty} level={fairy.level} />
+                    {/* 小さな画面では紋章を顔の端に添えて、妖精の切り替え欄の幅を保つ。 */}
+                    <span className="relative shrink-0">
+                        <span aria-hidden="true"><FairyAvatar fairy={fairy} className="size-11 border border-[#c5a16a]"/></span>
+                        <span className="absolute -right-1 -bottom-1 rounded-full bg-[#fffaf0] p-0.5">
+                            <SpecialtyEmblem specialty={fairy.specialty} level={fairy.level} size="size-5"/>
+                        </span>
+                    </span>
                     {multiple ? <>
                         <select aria-label="表示する妖精" value={fairy.id} onChange={e => select(Number(e.target.value))}
                             className="min-w-0 flex-1 truncate rounded border border-amber-900/25 bg-[#fffaf0] p-1.5 font-semibold">

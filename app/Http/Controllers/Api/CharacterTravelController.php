@@ -36,6 +36,7 @@ class CharacterTravelController extends Controller
                 'path' => $route['path'] ?? null,
                 'unavailable' => match (true) {
                     $character->harvest_expedition_id !== null => '収穫遠征中',
+                    $character->boss_sortie_id !== null => '討伐中',
                     $character->destination_village_id !== null => '移動中',
                     $character->village_id === $village->id => 'ここに駐屯中',
                     !$route => '通行できる経路がありません',
@@ -59,12 +60,14 @@ class CharacterTravelController extends Controller
         ]);
         CharacterArrivals::settle($request->user()->id);
         DB::transaction(function () use ($request, $character, $village, $routes, $quote): void {
+            // 移動と村の再選択が前後しても、旧テスト村の妖精を移動させない。所有権は先に検証する。
+            $homeId = $request->user()->newQuery()->whereKey($request->user()->id)->sharedLock()->value('village_id');
+            $traveler = $request->user()->characters()->lockForUpdate()->findOrFail($character);
+            abort_unless($homeId, 409, '先に所属村を選んでください。');
             if ($request->boolean('return_home')) {
-                $homeId = $request->user()->newQuery()->whereKey($request->user()->id)->sharedLock()->value('village_id');
                 abort_unless($homeId === $village->id, 409, '所属村が変わりました。バッグから帰還先を確認してください。');
             }
-            $traveler = $request->user()->characters()->lockForUpdate()->findOrFail($character);
-            abort_unless($traveler->specialty && !$traveler->harvest_expedition_id, 409, 'この妖精は移動できません。');
+            abort_unless(!$traveler->boss_sortie_id && $traveler->specialty && !$traveler->harvest_expedition_id, 409, 'この妖精は移動できません。');
             abort_if($traveler->destination_village_id !== null, 409, 'このキャラクターは移動中です。');
             abort_if($traveler->village_id === $village->id, 409, 'すでにこの村に駐屯しています。');
             abort_if((int) $quote['origin_id'] !== $traveler->village_id, 409, '駐屯地が変わりました。選び直してください。');
@@ -82,6 +85,8 @@ class CharacterTravelController extends Controller
             // 同じ秒数でも道筋が変わった場合は、新しい経路を見てから出発してもらう。
             abort_if(isset($quote['path']) && $quote['path'] !== $route['path'], 409, '移動経路が変わりました。選び直してください。');
             $departure = now()->startOfSecond();
+            // 駐屯していた時間だけHPを精算する。
+            \App\Services\Bosses\FairyHealth::pause($traveler, $homeId, $departure->timestamp);
             $traveler->destination_village_id = $village->id;
             $traveler->stationed_at = null;
             $traveler->travel_path = $route['path'];

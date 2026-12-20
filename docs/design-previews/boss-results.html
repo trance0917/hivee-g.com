@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>討伐結果｜Hivee 画面案</title>
+  <link rel="stylesheet" href="boss-results.css">
+  <script src="boss-results.js" defer></script>
+</head>
+<body>
+  <!-- 地図上に重ねる画面案。履歴と報酬はこのページ内の見本だけを使用する。 -->
+  <svg width="0" height="0" aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1.2 7M12 7v5l3 2"/></symbol>
+      <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+      <symbol id="chest" viewBox="0 0 24 24"><path d="M2 11V8a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v11H2zM2 11h8m4 0h8M6 4v15M18 4v15M10 10h4v4h-4z"/></symbol>
+      <symbol id="village" viewBox="0 0 24 24"><path d="m2 14 6-5 6 5M4 13v7h8v-7m-4 7v-4m2-7 6-5 6 5m-9-2V3m7 5v12h-5m1-9v2"/></symbol>
+      <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a7 6 0 0 1 14 0v1zM16 4a4 4 0 0 1 0 8m2 2q4 1 4 6h-3"/></symbol>
+      <symbol id="crown" viewBox="0 0 24 24"><path d="M3 6l5 5 4-7 4 7 5-5-1.5 11h-15zM5 20h14"/></symbol>
+      <symbol id="fairy" viewBox="0 0 24 24"><path d="M12 14C10 8 5 5 2 5q0 8 6 9c-4 0-5 3-4 6q5 0 8-6ZM12 14c2-6 7-9 10-9q0 8-6 9c4 0 5 3 4 6q-5 0-8-6ZM12 13v6m-2-16 2 4 2-4"/></symbol>
+      <symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+      <symbol id="wave" viewBox="0 0 24 24"><path d="M2 9q2 3 5 0t5 0 5 0 5 0M2 15q2 3 5 0t5 0 5 0 5 0"/></symbol>
+      <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="spark" viewBox="0 0 24 24"><path d="M12 1q1 10 10 11-9 1-10 11-1-10-10-11Q11 11 12 1Z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="laurel" viewBox="0 0 46 54">
+        <path d="M44 51C18 43 9 25 13 6" fill="none" stroke="currentColor" stroke-width="1.3"/>
+        <g fill="currentColor" stroke="none">
+          <path d="M13 11Q11 4 18 0q0 7-5 11M12 18Q5 13 7 6q6 5 5 12M13 20q0-9 8-11-1 7-8 11M14 26Q4 24 2 15q7 1 12 11M16 28q-2-8 6-13 1 9-6 13M20 35Q8 34 4 26q9 0 16 9M21 35q-4-9 3-14 2 9-3 14M28 42q-11 2-18-6 12-1 18 6M28 41q-7-6-1-15 4 8 1 15M37 48q-11 5-18-2 10-2 18 2M37 47q-8-5-5-15 6 6 5 15"/>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+  <div class="map"></div>
+  <button id="open" class="reopen"><svg><use href="#history"/></svg>討伐結果を開く</button>
+  <dialog id="result" aria-labelledby="pageTitle">
+    <img class="trim nw" src="../../public/assets/images/decoration-b-corner-tl.png" alt="">
+    <img class="trim se" src="../../public/assets/images/decoration-b-corner-br.png" alt="">
+    <img class="trim south" src="../../public/assets/images/decoration-b-bottom.png" alt="">
+    <header class="windowbar">
+      <h1 id="pageTitle" tabindex="-1" autofocus>討伐結果</h1>
+      <button id="showHistory" class="plain"><svg><use href="#history"/></svg>討伐履歴</button>
+      <button id="close" aria-label="閉じる" class="close"><svg><use href="#cross"/></svg></button>
+    </header>
+    <main id="scroll">
+      <section class="banner" id="banner" aria-labelledby="boss">
+        <div class="legend">
+          <div class="verdict"><svg><use href="#laurel"/></svg><strong id="outcome"></strong><svg><use href="#laurel"/></svg></div>
+          <div class="rule"><svg><use href="#spark"/></svg></div>
+          <h2 id="boss">ヨイカガリ</h2>
+          <div class="place"><svg><use href="#wave"/></svg>深海<span id="date"></span></div>
+        </div>
+      </section>
+      <div id="party" class="party"></div>
+      <nav id="tabs" aria-label="結果の切り替え">
+        <button data-page="rewards" aria-controls="report"><svg><use href="#chest"/></svg>報酬・戦績</button>
+        <button data-page="people" aria-controls="report"><svg><use href="#users"/></svg>個人<span>ランキング</span><b>順位</b></button>
+        <button data-page="villages" aria-controls="report"><svg><use href="#village"/></svg>村別<span>ランキング</span><b>順位</b></button>
+      </nav>
+      <div id="report"></div>
+    </main>
+  </dialog>
+  <dialog id="sheet" aria-labelledby="sheetTitle">
+    <header class="windowbar"><h2 id="sheetTitle" tabindex="-1" autofocus></h2><button class="close" aria-label="閉じる"><svg><use href="#cross"/></svg></button></header>
+    <div class="sheet-body"></div>
+  </dialog>
+</body>
+</html>

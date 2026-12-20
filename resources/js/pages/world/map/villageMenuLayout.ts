@@ -43,7 +43,7 @@ export function selectVillageOnMap(map: Map, hex: string, longitude: number, can
     if (canStation === null) return;
     // 余白の指定がない辺も、中央への移動量を有限値に保つ。
     const { top = 0, right = 0, bottom = 0, left = 0 } = map.getPadding();
-    // 所属村の初期表示用paddingを維持しつつ、今回の目的地だけを画面中央に合わせる。
+    // 所属村の初期表示用paddingは不要。経路表示などで余白があれば維持しつつ、今回の目的地だけを画面中央に合わせる。
     const view = { center: cellCenter(hex, longitude), offset: [(right - left) / 2, (bottom - top) / 2] as [number, number] };
     const menu = { villageMenuHex: hex, canStation };
     if (camera) map.flyTo({ ...camera, ...view }, menu);

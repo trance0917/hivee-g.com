@@ -15,10 +15,16 @@ import { readSpiritTreeGrowth, type SpiritTreeGrowth } from './spiritTreeGrowth'
 import { makeTravelTrack, sampleTravelTrack, type TravelTrack } from './characterTravelTrack';
 import type { MapCharacter } from './mapCharacters';
 import { createFairyActivityPopup, type FairyHit } from './fairyActivityPopup';
+import { MODEL_TILT_RADIANS } from './modelView';
+import { createBossModels } from './bossModels';
+import type { BossMarker } from './bossPins';
 
+// 同名のGLBを差し替えたとき、妖精と村人のブラウザキャッシュを一緒に更新する。
+const CHARACTER_MODEL_VERSION = 4;
+const villagerUrl = `/assets/images/characters/map-villager-girl.glb?v=${CHARACTER_MODEL_VERSION}`;
 const modelUrls: Readonly<Record<number, string | undefined>> = {
-    1: '/assets/images/characters/map-hunter-elf.glb?v=3',
-    2: '/assets/images/characters/map-gatherer-elf.glb?v=3',
+    1: `/assets/images/characters/map-hunter-elf.glb?v=${CHARACTER_MODEL_VERSION}`,
+    2: `/assets/images/characters/map-gatherer-elf.glb?v=${CHARACTER_MODEL_VERSION}`,
 };
 const MODEL_SIZE_METERS = 300;
 const WALKING_SCALE = 1.8;
@@ -26,7 +32,6 @@ const PREPARING_SCALE = 1.3;
 const EAST_OFFSET_METERS = 235;
 const SOUTH_OFFSET_METERS = 205;
 const GROUP_SPREAD_METERS = 400;
-const MODEL_TILT_RADIANS = -Math.PI / 9;
 const TREE_MIN_ZOOM = 11;
 
 type Motion = 'idle' | 'walk' | 'ready' | 'harvest';
@@ -74,6 +79,13 @@ function stationedPosition(hex: string, residents: MapCharacter[], character: Ma
     return cellPosition(hex, east, SOUTH_OFFSET_METERS - index * spacing);
 }
 
+// ボスの手前に最大4体ずつ並べ、往復とも同じ立ち位置に接続する。
+function bossPosition(boss: NonNullable<MapCharacter['boss']>) {
+    const row = Math.floor(boss.index / 4);
+    const count = Math.min(4, boss.count - row * 4);
+    return cellPosition(boss.target, (boss.index % 4 - (count - 1) / 2) * 195, 235 + row * 155);
+}
+
 /** GLBごとに原点と縮尺が異なるため、底面の中心を地面にそろえる。 */
 function fitModelToCell(model: Group): Group {
     const bounds = new Box3().setFromObject(model);
@@ -110,8 +122,8 @@ function disposeModel(model: Group, sharedAssets: boolean): void {
 
 /** MapLibreと同じWebGLコンテキストを使い、静止モデルは地図の再描画時だけ描く。 */
 export function createWorldModelLayer(map: MapLibreMap, {
-    growth = readSpiritTreeGrowth(), treeMinZoom = TREE_MIN_ZOOM, clock = Date.now,
-}: { growth?: SpiritTreeGrowth; treeMinZoom?: number; clock?: () => number } = {}): CustomLayerInterface & {
+    growth = readSpiritTreeGrowth(), treeMinZoom = TREE_MIN_ZOOM, clock = Date.now, bossMarkers = new Map<number, BossMarker>(),
+}: { growth?: SpiritTreeGrowth; treeMinZoom?: number; clock?: () => number; bossMarkers?: Map<number, BossMarker> } = {}): CustomLayerInterface & {
     setCharacters: (characters: MapCharacter[]) => void;
     setHomeVillage: (hex: string | null) => void;
     setTrees: (trees: SpiritTree[], heights?: ReadonlyMap<string, number>) => void;
@@ -143,11 +155,14 @@ export function createWorldModelLayer(map: MapLibreMap, {
     scene.add(new HemisphereLight(0xfff8ec, 0xa69e92, 2), light, faceLight);
     const trees = createSpiritTreeModels((url, onLoad) => { void loadModel(url, onLoad); }, () => map.triggerRepaint(), growth);
     const crystals = createVillageCrystals(map, trees.origin, (url, ready) => { void loadModel(url, ready); });
-    scene.add(trees.group, crystals.group);
+    // ボスも精霊樹と同じ原点で描き、前後関係を画素ごとの深度判定に任せる。
+    const bosses = createBossModels(map, bossMarkers, trees.origin, (url, ready) => { void loadModel(url, ready); });
+    scene.add(trees.group, crystals.group, bosses.group);
     let homeHex: string | null = null;
     let heights: ReadonlyMap<string, number> = new Map();
     let homeTransform: Matrix4 | undefined;
     let villager: Group | undefined;
+    let villagerMixer: AnimationMixer | undefined;
     let renderer: WebGLRenderer | undefined;
     let characters: MapCharacter[] = [];
     let lastPositions = '';
@@ -176,7 +191,10 @@ export function createWorldModelLayer(map: MapLibreMap, {
             if (!source) continue;
 
             const residents = characters.filter(other => other.hexId === character.hexId);
-            const origin = stationedPosition(character.hexId, residents, character);
+            const atBoss = character.activity?.phase === 'bossWaiting'
+                || (character.activity?.phase === 'bossReturning' && character.trip && character.trip.reverseFrom === undefined);
+            const origin = character.boss && atBoss && character.hexId === character.boss.target
+                ? bossPosition(character.boss) : stationedPosition(character.hexId, residents, character);
             const meter = origin.meter * (character.activity?.phase === 'waiting' ? PREPARING_SCALE : 1);
             const transform = new Matrix4().makeTranslation(origin.x, origin.y, 0)
                 .scale(scale.set(meter, -meter, meter)).multiply(upright);
@@ -190,9 +208,13 @@ export function createWorldModelLayer(map: MapLibreMap, {
                     const hex = otherTrip && otherTrip.end <= trip.end ? otherTrip.path.at(-1) : other.hexId;
                     return hex === destination;
                 });
-                const points = [origin, ...trip.path.slice(1, -1).map(hex => cellPosition(hex)),
-                    stationedPosition(destination, atArrival, character)];
-                track = makeTravelTrack(points, trip.start, trip.end);
+                const goal = character.boss && !atBoss && destination === character.boss.target
+                    ? bossPosition(character.boss) : stationedPosition(destination, atArrival, character);
+                // 同じ道を同時に歩く討伐隊を少し横にずらし、後ろの妖精が完全に隠れないようにする。
+                const party = character.boss;
+                const lane = party ? (party.index - (party.count - 1) / 2) * Math.min(290, 720 / Math.max(1, party.count - 1)) : 0;
+                const points = [origin, ...trip.path.slice(1, -1).map(hex => cellPosition(hex, lane)), goal];
+                track = makeTravelTrack(points, trip.start, trip.end, trip.reverseFrom);
             }
             const model = clone(source);
             model.visible = false;
@@ -209,7 +231,7 @@ export function createWorldModelLayer(map: MapLibreMap, {
             const response = await fetch(url, { signal: controller.signal });
             if (!response.ok) throw new Error(`GLBの読み込みに失敗しました (${response.status})`);
             const { scene: source, animations } = await loader.parseAsync(await response.arrayBuffer(), '');
-                // 妖精の待機・歩行と精霊樹の葉揺れの各クリップを、モデルの描画側に渡す。
+            // 妖精の待機・歩行、精霊樹の葉揺れ、ボスの威嚇の各クリップをモデルの描画側に渡す。
             source.animations = animations;
             if (controller.signal.aborted) {
                 disposeModel(source, true);
@@ -246,10 +268,16 @@ export function createWorldModelLayer(map: MapLibreMap, {
                 const {x, y, meter} = cellPosition(hex, -95, 280);
                 homeTransform = new Matrix4().makeTranslation(x, y, 0)
                     .scale(new Vector3(meter, -meter, meter)).multiply(upright);
-                void loadModel('/assets/images/characters/map-villager-girl.glb', source => {
+                void loadModel(villagerUrl, source => {
                     villager = fitModelToCell(source);
                     villager.scale.multiplyScalar(1.2);
                     villager.visible = false;
+                    // 村人は移籍しても同じ1体を使い、妖精の移動・タップ判定とは独立して待機する。
+                    const idle = source.animations.find(clip => clip.name === 'idle');
+                    if (idle) {
+                        villagerMixer = new AnimationMixer(source);
+                        villagerMixer.clipAction(idle).play();
+                    }
                     scene.add(villager);
                     map.triggerRepaint();
                 });
@@ -296,42 +324,49 @@ export function createWorldModelLayer(map: MapLibreMap, {
             const hopProgress = hop ? Math.min(1, (frame - hop.start) / 320) : 1;
             if (hopProgress === 1) hop = null;
             const drawCrystals = map.getZoom() >= TREE_MIN_ZOOM && crystals.update(frame, heights);
-            if (!drawTrees && !drawCrystals && !(homeTransform && villager) && placements.length === 0) return;
             projection.fromArray(args.defaultProjectionData.mainMatrix);
+            camera.projectionMatrix.multiplyMatrices(projection, trees.transform);
+            const drawBosses = bosses.update(frame, heights, camera.projectionMatrix);
+            if (!drawTrees && !drawCrystals && !drawBosses && !(homeTransform && villager) && placements.length === 0) return;
             renderer.resetState();
             renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-            // 地図を回しても、モデルの正面が画面の手前を向くようにする。
-            const facing = -map.getBearing() * Math.PI / 180;
-            // 正面の補助光も同じ方角に合わせ、地図を回したときに顔が暗くならないようにする。
-            faceLight.position.set(Math.sin(facing), 0.8, Math.cos(facing));
+            // 地図を回しても手前が暗くならないよう、正面の補助光だけをカメラに合わせる。
+            const lightHeading = -map.getBearing() * Math.PI / 180;
+            faceLight.position.set(Math.sin(lightHeading), 0.8, Math.cos(lightHeading));
             const pulsing = drawTrees && trees.updatePulses(frame);
-            if (drawTrees || drawCrystals) {
+            if (drawTrees || drawCrystals || drawBosses) {
                 // 精霊樹は地面に固定し、まとめて描画してから個別に向きを変える妖精を描く。
-                camera.projectionMatrix.multiplyMatrices(projection, trees.transform);
                 trees.group.visible = drawTrees;
                 crystals.group.visible = drawCrystals;
+                bosses.group.visible = drawBosses;
                 renderer.render(scene, camera);
             }
             trees.group.visible = false;
             crystals.group.visible = false;
+            bosses.group.visible = false;
+            const delta = Math.min((frame - previousFrame) / 1000, 0.12);
+            previousFrame = frame;
+            let breathing = false;
             if (homeTransform && villager) {
                 homeTransform.elements[14] = (homeHex ? heights.get(homeHex) ?? 0 : 0) * homeTransform.elements[0];
                 camera.projectionMatrix.multiplyMatrices(projection, homeTransform);
-                villager.rotation.y = facing;
+                // 村人と待機中の妖精は精霊樹と同じ地図上の向き（初期表示で左下）に固定する。
+                villager.rotation.y = 0;
+                villagerMixer?.update(delta);
                 villager.visible = true;
                 renderer.render(scene, camera);
+                // この描画では村人だけが可視。画面外で描画回数が0なら待機用タイマーを起こさない。
+                breathing = !!villagerMixer && renderer.info.render.calls > 0;
                 villager.visible = false;
             }
             const now = clock();
             const canvas = map.getCanvas();
             const width = canvas.clientWidth, height = canvas.clientHeight;
             hits.length = 0;
-            const delta = Math.min((frame - previousFrame) / 1000, 0.12);
-            previousFrame = frame;
             let traveling = false;
-            let breathing = false;
             for (const { fairy, model, head, transform, track, motion } of placements) {
-                let heading = facing;
+                // 移動している間だけ、経路の進行方向を向く。
+                let heading = 0;
                 let moving = false;
                 if (track) {
                     const point = sampleTravelTrack(track, now, heights);
@@ -379,9 +414,9 @@ export function createWorldModelLayer(map: MapLibreMap, {
             }
             popup.refresh(hits, now);
             // 金脈や若葉が元に戻ったフレームまで地図を再描画する。
-            if (traveling || pulsing || hop) map.triggerRepaint();
+            if (traveling || pulsing || hop || bosses.threatening()) map.triggerRepaint();
             // 駐屯中は呼吸が分かる頻度で描き、地図全体の連続再描画を抑える。
-            else if ((breathing || (drawCrystals && crystals.animates())) && idleTimer === undefined) {
+            else if ((breathing || (drawCrystals && crystals.animates()) || (drawBosses && bosses.animates())) && idleTimer === undefined) {
                 idleTimer = setTimeout(() => {
                     idleTimer = undefined;
                     map.triggerRepaint();
@@ -393,6 +428,17 @@ export function createWorldModelLayer(map: MapLibreMap, {
             popup.close();
             clearTimeout(idleTimer);
             clearPlacements();
+            if (villagerMixer) {
+                villagerMixer.stopAllAction();
+                villagerMixer.uncacheRoot(villagerMixer.getRoot());
+                villagerMixer = undefined;
+            }
+            if (villager) {
+                // 共有のジオメトリと材質は下のassetsループで一度だけ解放する。
+                scene.remove(villager);
+                villager = undefined;
+            }
+            bosses.dispose();
             trees.clearInstances();
             crystals.group.clear();
             for (const model of assets.values()) disposeModel(model, true);

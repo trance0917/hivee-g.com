@@ -6,6 +6,7 @@ use App\Mails\WorldNotificationMail;
 use App\Models\ChatMessage;
 use App\Models\Notification;
 use App\Models\User;
+use App\Services\ChatMutes;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -31,8 +32,10 @@ final class SendWorldNotificationEmails extends Command
                             $direct = $source instanceof ChatMessage;
                             $recipient = User::find($direct ? $source->recipient_user_id : $source->user_id);
                             $key = $direct ? 'email_direct' : $source->mailPreferenceKey();
+                            // 予約後のミュートも配信時に確認する。見送った未読メールは再予約しない。
                             if ($key && $recipient?->acceptsWorldMail($key)
-                                && ($direct ? $source->recipient_read_at === null : $source->needsMail())) {
+                                && ($direct ? $source->recipient_read_at === null : $source->needsMail())
+                                && (! $direct || ! ChatMutes::pair($recipient->id, $source->user_id)->exists())) {
                                 $mail = $direct
                                     ? new WorldNotificationMail('未読の個人チャットがあります', '個人チャットが届いています。ワールドのチャット欄でご確認ください。')
                                     : new WorldNotificationMail($source->notification_type === Notification::TYPE_HARVEST_RETURN

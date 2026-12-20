@@ -39,10 +39,8 @@ final class WarehouseCrafting
             $materials = DB::table('craft_recipe_ingredients')->where('recipe_id', $recipeId)->orderBy('item_id')->sharedLock()->get();
             abort_if($materials->isEmpty() || $materials->min('quantity') < 1 || $recipe->output_quantity < 1, 422, 'このレシピは製作できません。');
 
-            // 材料を引いてから完成品を入れる。超過中でも倉庫の総数が減る製作は可能。
-            $arca = DB::table('items')->where('code', 'arca')->value('id');
-            $net = ($recipe->output_item_id == $arca ? 0 : (int) $recipe->output_quantity)
-                - (int) $materials->where('item_id', '!=', $arca)->sum('quantity');
+            // 全材料を引いてから完成品を入れる。超過中でも倉庫の総数が減る製作は可能。
+            $net = (int) $recipe->output_quantity - (int) $materials->sum('quantity');
             if ($net > 0) {
                 $count = WarehouseStock::used($userId);
                 abort_if($count + $net > WarehouseStock::capacity($userId), 409, '完成品を入れると倉庫の上限を超えます。');

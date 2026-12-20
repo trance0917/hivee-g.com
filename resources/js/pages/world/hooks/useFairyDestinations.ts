@@ -4,7 +4,8 @@ import {useEffect, useState} from 'react';
 export type DestinationMode = 'harvest' | 'station';
 type Selection = {fairy: number; mode: DestinationMode};
 export const destinationPrompt = {
-    harvest: '採集に行く村を選んでください',
+    // 未開村のマスと村の周辺も狩場として選べる。
+    harvest: '採集に行くマスを選んでください',
     station: '移動先の駐屯地を選んでください',
 };
 export const DESTINATION_GUIDE = 'world:destination-guide';

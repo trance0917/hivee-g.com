@@ -1,12 +1,17 @@
 <?php
 
 use App\Http\Controllers\Api\VillageController;
+use App\Http\Controllers\Settings\BossSettingsController;
 use App\Http\Controllers\Settings\ChatControlController;
 use App\Http\Controllers\Settings\ItemMasterController;
 use App\Http\Controllers\Settings\LoginBonusController;
 use App\Http\Controllers\Settings\ShopBundleController;
 use App\Http\Controllers\Settings\ShopGachaController;
+use App\Http\Controllers\Settings\SpiritTreeController;
 use App\Http\Controllers\Settings\TerrainHarvestController;
+use App\Http\Controllers\Settings\UserController;
+use App\Http\Controllers\Settings\UserReportController;
+use App\Http\Controllers\Settings\VillageDropController;
 use App\Http\Middleware\AuthenticateSettings;
 use App\Models\Prefecture;
 use App\Models\Terrain;
@@ -14,12 +19,30 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::class)->group(function () {
     Route::view('/', 'settings.index')->name('index');
+    // 全環境でBasic認証を必須とし、ログイン先の変更はCSRF保護されたPOSTだけで行う。
+    Route::get('/users', [UserController::class, 'index'])->name('users.index');
+    Route::get('/users/create', [UserController::class, 'create'])->name('users.create');
+    Route::post('/users', [UserController::class, 'store'])->middleware('throttle:20,1,settings-users-')->block()->name('users.store');
+    Route::post('/users/{user}/login', [UserController::class, 'login'])->whereNumber('user')
+        ->middleware('throttle:30,1,settings-login-')->block()->name('users.login');
+    Route::post('/users/leave', [UserController::class, 'leave'])->block()->name('users.leave');
+    // 開催予約は既存の設定画面の管理者に限定。
+    Route::get('/bosses', [BossSettingsController::class, 'index'])->name('bosses');
+    // 設定の呼び出しとテンプレート保存は、出現登録と別の操作にする。
+    Route::get('/bosses/form', [BossSettingsController::class, 'form'])->name('bosses.form');
+    Route::get('/bosses/cells', [BossSettingsController::class, 'cells'])->name('bosses.cells');
+    Route::post('/bosses/templates', [BossSettingsController::class, 'storeTemplate'])->name('bosses.templates.store');
+    Route::post('/bosses', [BossSettingsController::class, 'store'])->name('bosses.store');
     Route::get('/shop-gachas', [ShopGachaController::class, 'index'])->name('gachas.index');
     Route::get('/shop-gachas/create', [ShopGachaController::class, 'form'])->name('gachas.create');
     Route::post('/shop-gachas', [ShopGachaController::class, 'save'])->name('gachas.store');
     Route::get('/shop-gachas/{gacha}', [ShopGachaController::class, 'form'])->whereNumber('gacha')->name('gachas.edit');
     Route::put('/shop-gachas/{gacha}', [ShopGachaController::class, 'save'])->whereNumber('gacha')->name('gachas.update');
     Route::get('/items', [ItemMasterController::class, 'index'])->name('items.index');
+    // 村の限定品は、選択した村と収穫方法の在庫だけを更新する。
+    Route::get('/village-drops', [VillageDropController::class, 'index'])->name('village-drops.index');
+    Route::put('/village-drops/{hex}/{source}', [VillageDropController::class, 'save'])
+        ->where('hex', '[a-f0-9]{15}')->whereIn('source', ['fairy', 'gps'])->name('village-drops.save');
     Route::get('/login-bonuses', [LoginBonusController::class, 'index'])->name('login-bonuses.index');
     Route::put('/login-bonuses', [LoginBonusController::class, 'save'])->name('login-bonuses.save');
     Route::delete('/login-bonuses', [LoginBonusController::class, 'remove'])->name('login-bonuses.remove');
@@ -33,6 +56,13 @@ Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::c
     Route::put('/items/{item}/price', [ItemMasterController::class, 'updatePrice'])->whereNumber('item')->name('items.price');
     Route::put('/items/{item}/discardable', [ItemMasterController::class, 'updateDiscardable'])->whereNumber('item')->name('items.discardable');
     Route::view('/spirit-tree-sizes', 'settings.spirit-tree-sizes')->name('spirit-tree-sizes');
+    // 精霊樹の成長条件は全村に影響するため、設定の認証とCSRF保護の内側でだけ変更する。
+    Route::get('/spirit-tree', [SpiritTreeController::class, 'index'])->name('spirit-tree.index');
+    Route::put('/spirit-tree/{level}', [SpiritTreeController::class, 'update'])->whereNumber('level')->name('spirit-tree.update');
+    // 個人チャットを含む通報の閲覧・対応は、設定画面の認証と web の CSRF 保護の内側に限定する。
+    Route::get('/reports', [UserReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/{report}', [UserReportController::class, 'show'])->whereNumber('report')->name('reports.show');
+    Route::put('/reports/{report}', [UserReportController::class, 'update'])->whereNumber('report')->name('reports.update');
     Route::get('/chat-control', [ChatControlController::class, 'index'])->name('chat-control.index');
     Route::put('/chat-control/{user}', [ChatControlController::class, 'update'])->whereNumber('user')->name('chat-control.update');
     Route::delete('/chat-control/{user}', [ChatControlController::class, 'destroy'])->whereNumber('user')->name('chat-control.destroy');
@@ -41,12 +71,15 @@ Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::c
         return view('settings.villages', [
             'prefectures' => Prefecture::ordered()->get(['id', 'name']),
             // 一括変更でも、選択先の地形を継承した結果が入村不可になるか画面で判定する。
-            'terrains' => Terrain::orderBy('sort_order')->orderBy('code')->get(['code', 'name', 'is_developable']),
+            // 中心拠点と周囲の土地は別々の可否を継承する。
+            'terrains' => Terrain::orderBy('sort_order')->orderBy('code')->get(['code', 'name', 'is_developable', 'is_territory_eligible']),
         ]);
     })->name('villages');
     // 村ごとの入村設定は Basic 認証と web の CSRF 保護を通す。
     Route::get('/api/villages', [VillageController::class, 'getVillageSettings']);
     Route::patch('/api/villages/{hex}/developability', [VillageController::class, 'updateDevelopability']);
+    // 周辺6マスの地形既定値も同じ管理認証下で更新する。
+    Route::patch('/api/terrains/{terrain}/territory', [VillageController::class, 'updateTerrainEligibility']);
     Route::post('/api/villages', [VillageController::class, 'saveVillages']);
 
     // 未登録の設定URLがゲームSPAに流れないようにする。

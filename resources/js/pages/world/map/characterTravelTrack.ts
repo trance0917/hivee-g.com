@@ -1,8 +1,8 @@
 export type TravelPoint = { x: number; y: number; meter: number; hex: string };
-export type TravelTrack = { points: TravelPoint[]; headings: number[]; start: number; end: number };
+export type TravelTrack = { points: TravelPoint[]; headings: number[]; start: number; end: number; reverseFrom?: number };
 
 /** 投影座標はxが東、yが南。GLBの正面（ローカル+Z）が進行方向を向く角度にする。 */
-export function makeTravelTrack(points: TravelPoint[], start: number, end: number): TravelTrack {
+export function makeTravelTrack(points: TravelPoint[], start: number, end: number, reverseFrom?: number): TravelTrack {
     const headings: number[] = [];
     for (let i = 1; i < points.length; i++) {
         const from = points[i - 1];
@@ -11,13 +11,14 @@ export function makeTravelTrack(points: TravelPoint[], start: number, end: numbe
         to.x += Math.round(from.x - to.x);
         headings.push(Math.atan2(to.x - from.x, to.y - from.y));
     }
-    return { points, headings, start, end };
+    return { points, headings, start, end, reverseFrom };
 }
 
-export function sampleTravelTrack({ points, headings, start, end }: TravelTrack, now: number, heights: ReadonlyMap<string, number>) {
+export function sampleTravelTrack({ points, headings, start, end, reverseFrom }: TravelTrack, now: number, heights: ReadonlyMap<string, number>) {
     // 経過時間から直接求めるので、非表示タブや再読込の後もコマ数に依存しない。
     const progress = Math.max(0, Math.min(1, (now - start) / (end - start)));
-    const position = progress * headings.length;
+    // 移動途中の撤退は往路と同じ補間を逆再生し、マスの途中からでも位置を連続させる。
+    const position = (reverseFrom === undefined ? progress : reverseFrom * (1 - progress)) * headings.length;
     const i = Math.min(Math.floor(position), headings.length - 1);
     const t = position - i;
     const from = points[i];
@@ -37,7 +38,7 @@ export function sampleTravelTrack({ points, headings, start, end }: TravelTrack,
         y: from.y + (to.y - from.y) * t,
         meter: from.meter + (to.meter - from.meter) * t,
         height: a + (b - a) * climb * climb * (3 - 2 * climb),
-        heading,
+        heading: reverseFrom === undefined ? heading : heading + Math.PI,
         moving: progress < 1,
     };
 }

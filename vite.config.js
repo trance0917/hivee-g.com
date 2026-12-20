@@ -11,7 +11,9 @@ export default defineConfig({
     plugins: [
         laravel({
             input: ['resources/css/app.css', 'resources/js/main.tsx', 'resources/js/settings/villages.tsx',
-                'resources/js/settings/spirit-tree-sizes.ts'],
+                // 討伐・村独自ドロップの地図は管理者がマスを選ぶときだけ読み込む。
+                'resources/js/settings/spirit-tree-sizes.ts', 'resources/js/settings/bosses.ts',
+                'resources/js/settings/villageDrops.ts'],
             refresh: true,
         }),
         react(),

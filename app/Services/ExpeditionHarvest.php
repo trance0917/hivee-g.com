@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Enums\CharacterSpecialty;
+use App\Enums\VillageDropSource;
 use App\Models\HarvestExpedition;
 use App\Models\Item;
-use Illuminate\Support\Facades\DB;
 
 final class ExpeditionHarvest
 {
@@ -24,32 +24,29 @@ final class ExpeditionHarvest
             $nectarSixths += ($value - 100) * [6, 3, 2][$rank];
         }
         $gatherers = $members->where('specialty', CharacterSpecialty::Gathering->value)->count();
-        $masteries = [
-            'personal' => (int) $members->max('personal_start_bps'),
-            'tree' => (int) $members->max('tree_start_bps'),
-        ];
+        // 合同収穫では個人と精霊樹で別々に最高値を使い、当落は妖精ごとに決める。
+        $personalBps = (int) $members->max('personal_start_bps');
+        $treeBps = (int) $members->max('tree_start_bps');
+        // 出発時の所属村ごとに目的地の地形を照合する。合同遠征でも他の村の地形補正は共有しない。
+        $terrainBonuses = [];
         foreach ($members as $m) {
+            $terrainBonus = $terrainBonuses[$m->home_id] ??= VillageTerritory::bonusPercent($m->home_id, $trip->target->terrain_code);
             $fairy = $m->fairy;
             $fairy->level = $m->level;
             $fairy->specialty = CharacterSpecialty::from($m->specialty);
             $effects = collect($m->equipment);
             $awards = [];
             $draws = ExpeditionRules::draws($m->level, $bells + $members->count() - 1);
-            $origins = array_fill(0, $draws, null);
-            foreach ($masteries as $source => $bps) {
-                if ($bps > 0 && random_int(1, 10000) <= $bps) {
-                    $origins[] = $source;
-                }
-            }
-            foreach ($origins as $source) {
-                $slot = $this->drops->drawSlot($fairy, $trip->target->terrain, $gatherers);
+            foreach (HuntingMastery::drawOrigins($draws, $personalBps, $treeBps) as $source) {
+                $slot = $this->drops->drawSlot($fairy, $trip->target->terrain, $gatherers, $terrainBonus);
                 $count = $slot->specialty === null ? 1 : WeaponEffects::count($effects,
                     strtolower($slot->specialty->name).'_'.$slot->rarity.'_quantity', 1);
                 if ($count > 0) {
                     $awards[] = $this->awardLine($slot->item, $slot->rarity, $count, false) + ['mastery_bonus' => $source];
                 }
             }
-            if ($special = $this->drawVillageItem($trip->target_id)) {
+            // 妖精の遠征は現地採集と別枠。GPS用の当選率や在庫には触れない。
+            if ($special = VillageSpecialDrops::draw($trip->target_id, VillageDropSource::Fairy)) {
                 $awards[] = $this->awardLine($special[0], $special[1], 1, true);
             }
             $base = array_sum(array_map(fn ($a) => $a['quantity'] * ExpeditionRules::EXPERIENCE[$a['rarity']], $awards));
@@ -62,34 +59,5 @@ final class ExpeditionHarvest
     {
         return ['item_id' => $item->id, 'code' => $item->code, 'name' => $item->name, 'category' => $item->category->code,
             'rarity' => $rarity, 'quantity' => $quantity, 'village_bonus' => $special];
-    }
-
-    /** 村の確定率ではずれを含めて1回抽選し、当たった枠内の残存在庫から重み付きで1点選ぶ。 */
-    private function drawVillageItem(int $villageId): ?array
-    {
-        $table = DB::table('village_special_drop_tables')->where('village_id', $villageId)->lockForUpdate()->first();
-        if (! $table) {
-            return null;
-        }
-        $roll = random_int(1, 10000);
-        if ($roll > $table->normal_rate_bps + $table->rare_rate_bps) {
-            return null;
-        }
-        $rarity = $roll <= $table->normal_rate_bps ? 'normal' : 'rare';
-        $pool = DB::table('village_special_drop_items')->where(['village_id' => $villageId, 'rarity' => $rarity])
-            ->where('remaining_quantity', '>', 0)->orderBy('id')->lockForUpdate()->get();
-        if ($pool->isEmpty()) {
-            return null;
-        }
-        $ticket = random_int(1, (int) $pool->sum('weight'));
-        foreach ($pool as $candidate) {
-            $ticket -= $candidate->weight;
-            if ($ticket <= 0) {
-                DB::table('village_special_drop_items')->where('id', $candidate->id)->decrement('remaining_quantity');
-
-                return [Item::findOrFail($candidate->item_id), $rarity];
-            }
-        }
-        throw new \LogicException('村の限定品の抽選範囲が一致しません。');
     }
 }

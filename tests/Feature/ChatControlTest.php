@@ -18,12 +18,17 @@ class ChatControlTest extends TestCase
         config(['settings.username' => 'admin', 'settings.password' => 'secret']);
         $this->withoutVite();
         $this->travelTo(Carbon::parse('2026-12-02 12:00:00'));
-        DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, text_id TEXT, village_id INTEGER,
+        // チャットの履歴はユーザーのサムネイルも一括で読み込む。
+        DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, text_id TEXT, village_id INTEGER, avatar TEXT,
             created_at TEXT, updated_at TEXT, deleted_at TEXT)');
         (require database_path('migrations/2026_11_01_130600_create_chat_bans_table.php'))->up();
+        // 茶禁中も閲覧できる履歴には、本人のミュート設定を適用する。
+        (require database_path('migrations/2026_12_18_010000_create_user_moderation_tables.php'))->up();
         DB::statement('CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, type INTEGER, user_id INTEGER,
             sender_user_text_id TEXT, recipient_user_id INTEGER, recipient_user_text_id TEXT, target_id INTEGER,
             message TEXT, origin_h3 TEXT, ip_address TEXT, user_agent TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT)');
+        // 送信禁止中でも通常を含む履歴の閲覧は可能。
+        (require database_path('migrations/2026_12_19_031000_create_normal_chat_tables.php'))->up();
         Event::fake([ChatMessage::class]);
     }
 
@@ -85,11 +90,8 @@ class ChatControlTest extends TestCase
     {
         $user = User::create(['name' => '小春']);
         ChatBan::create(['user_id' => $user->id, 'expires_at' => now()->addDay()]);
-        $this->getJson('/api/chat/send-permission')->assertUnauthorized();
         $this->actingAs($user);
-        $this->getJson('/api/chat/send-permission')->assertUnprocessable()
-            ->assertJsonPath('errors.message.0', '現在あなたはチャットが禁止されています（残り1日）。');
-        foreach (['village', 'global', 'direct', 'shout_3', 'shout_6', 'shout_3', 'shout_6'] as $type) {
+        foreach (['village', 'global', 'direct', 'normal'] as $type) {
             $this->postJson('/api/chat/send', ['type' => $type, 'message' => '本文'])->assertUnprocessable()
                 ->assertJsonPath('errors.message.0', '現在あなたはチャットが禁止されています（残り1日）。');
         }
@@ -103,7 +105,6 @@ class ChatControlTest extends TestCase
         $this->assertDatabaseCount('chat_messages', 0);
         Event::assertNotDispatched(ChatMessage::class);
         $this->travel(1)->second();
-        $this->getJson('/api/chat/send-permission')->assertNoContent();
         $this->postJson('/api/chat/send', ['type' => 'global', 'message' => '期限後'])->assertCreated();
     }
 

@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type {ReportTarget} from './userModeration';
 
 export type Notice = {
     kind?: 'return' | 'follow' | 'village_level' | null;
@@ -8,7 +9,8 @@ export type Notice = {
 export const LIVE_NOTICE = 'world:live-notice';
 export const PROFILE_MESSAGE = 'world:profile-message';
 export const SocialContext = createContext<{
-    unread: number; openProfile: (id: number) => void; openInbox: () => void;
+    // 発言者名を押したときだけ、その発言を手帳の通報候補にする。
+    unread: number; openProfile: (id: number, reportTarget?: ReportTarget) => void; openInbox: () => void;
     openNotice: (notice: Notice) => void;
 } | null>(null);
 export function useWorldSocial() {

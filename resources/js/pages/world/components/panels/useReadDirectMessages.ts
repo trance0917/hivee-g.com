@@ -1,9 +1,10 @@
 import axios from 'axios';
-import {useEffect, useRef, type RefObject} from 'react';
+import {useEffect, useRef, useState, type RefObject} from 'react';
 
 /** 表示中の受信行だけをまとめて既読にする。フィルター、他のモーダル、非表示タブも考慮する。 */
 export function useReadDirectMessages(log: RefObject<HTMLDivElement | null>, enabled: boolean) {
     const acknowledged = useRef(new Set<number>());
+    const [readIds, setReadIds] = useState<ReadonlySet<number>>(() => new Set());
     useEffect(() => {
         const root = log.current;
         if (!enabled || !root) return;
@@ -27,8 +28,10 @@ export function useReadDirectMessages(log: RefObject<HTMLDivElement | null>, ena
             sending = true;
             try {
                 await axios.put('/api/chat/messages/read', {ids}, {loadingScope:false, signal:controller.signal});
+                // 通信失敗時は未読のまま残す。実際に見えていてサーバーに反映した分だけ除く。
                 for (const id of ids) acknowledged.current.add(id);
                 while (acknowledged.current.size > 500) acknowledged.current.delete(acknowledged.current.values().next().value!);
+                setReadIds(new Set(acknowledged.current));
             } catch { /* 表示が続いていれば次の確認で再送する。 */ }
             finally { sending = false; }
         }
@@ -46,4 +49,5 @@ export function useReadDirectMessages(log: RefObject<HTMLDivElement | null>, ena
             root.removeEventListener('scrollend', check);
         };
     }, [enabled, log]);
+    return readIds;
 }

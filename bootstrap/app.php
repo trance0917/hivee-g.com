@@ -16,6 +16,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         //
         $middleware->statefulApi();
+        // セッションを開いた後、ゲームの画面・API・購読認証のどれでも代理ログインの期限を確認する。
+        $middleware->web(append: [\App\Http\Middleware\CheckManagedLogin::class]);
+        $middleware->api(append: [\App\Http\Middleware\CheckManagedLogin::class]);
+        $middleware->appendToPriorityList(
+            \Illuminate\Session\Middleware\StartSession::class,
+            \App\Http\Middleware\CheckManagedLogin::class,
+        );
         // 設定画面はCSRF・対象ユーザーのモデル解決より前にBasic認証を通す。
         $middleware->prependToPriorityList(
             \Illuminate\Session\Middleware\StartSession::class,

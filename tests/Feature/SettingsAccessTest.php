@@ -32,6 +32,34 @@ class SettingsAccessTest extends TestCase
         $this->postJson('/settings/api/villages', [], $headers)->assertUnprocessable();
     }
 
+    public function test_settings_top_groups_each_existing_destination_once(): void
+    {
+        config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
+        $this->withoutVite();
+        $page = $this->withBasicAuth('test-admin', 'test-password')->get('/settings')->assertOk();
+
+        // グループを増減したときに、既存の入口が消えたり二重に並んだりしないことを確認する。
+        $groups = [
+            'ユーザー管理' => ['users', 'users/create'],
+            '通報・チャット' => ['reports', 'chat-control'],
+            'イベント・報酬' => ['bosses', 'login-bonuses'],
+            '村・精霊樹' => ['villages', 'spirit-tree', 'spirit-tree-sizes'],
+            '収穫・アイテム' => ['items', 'terrain-harvest', 'village-drops'],
+            'ショップ' => ['shop-bundles', 'shop-gachas'],
+        ];
+        $menu = [];
+        foreach ($groups as $title => $paths) {
+            $menu[] = $title;
+            foreach ($paths as $path) {
+                $link = 'href="'.url('/settings/'.$path).'"';
+                $menu[] = $link;
+                $this->assertSame(1, substr_count($page->getContent(), $link), $path);
+            }
+            $menu[] = '</details>';
+        }
+        $page->assertSeeInOrder($menu, false);
+    }
+
     public function test_settings_are_unavailable_without_configured_credentials(): void
     {
         config(['settings.username' => null, 'settings.password' => null]);

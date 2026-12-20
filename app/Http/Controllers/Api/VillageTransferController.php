@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Village;
 use App\Services\CharacterArrivals;
+use App\Services\VillageSuccession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -14,6 +15,12 @@ use Illuminate\Support\Facades\DB;
 
 class VillageTransferController extends Controller
 {
+    /** 他村の候補や貢献度を取得できないよう、本人の現在の所属から引く。 */
+    public function successors(Request $request): JsonResponse
+    {
+        return response()->json(VillageSuccession::preview($request->user()->fresh()));
+    }
+
     public function preview(Request $request, Village $village): JsonResponse
     {
         $user = $request->user()->fresh();
@@ -31,6 +38,7 @@ class VillageTransferController extends Controller
         $input = $request->validate([
             'origin_id' => ['required', 'integer'], 'previous_transfer' => ['present', 'nullable', 'uuid'],
             'reference' => ['required', 'uuid'], 'cooldown_hours' => ['required', 'integer', 'min:0'],
+            'successor_id' => ['nullable', 'integer', 'min:1'],
         ]);
         DB::transaction(function () use ($request, $village, $input) {
             $owner = User::query()->lockForUpdate()->findOrFail($request->user()->id);
@@ -42,7 +50,11 @@ class VillageTransferController extends Controller
                 409, '所属村が変わりました。村を選び直してください。');
             $hours = config('village.transfer_cooldown_hours');
             abort_if($hours !== (int) $input['cooldown_hours'], 409, '待機期間が変わりました。もう一度確認してください。');
-            $target = Village::with(['terrain' => fn ($q) => $q->sharedLock()])->lockForUpdate()->findOrFail($village->id);
+            // 双方向の移籍でも村を取る順序をそろえ、退村時の引き継ぎと移籍先への所属を一緒に確定する。
+            $villages = Village::with(['terrain' => fn ($q) => $q->sharedLock()])
+                ->whereKey([$owner->village_id, $village->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $target = $villages->get($village->id);
+            abort_unless($target && $villages->has($owner->village_id), 409, '村の状態が変わりました。選び直してください。');
             $at = now();
             $this->checkEligibility($owner, $target, $at);
 
@@ -51,6 +63,15 @@ class VillageTransferController extends Controller
                 app(\App\Services\ExpeditionClock::class)->settle();
             }
             CharacterArrivals::settleForOwner($owner, $at);
+            // 移籍前の回復率を、移籍後の経過時間に適用しない。
+            foreach ($owner->characters()->lockForUpdate()->get() as $fairy) {
+                if ($fairy->hp_since !== null) {
+                    \App\Services\Bosses\FairyHealth::pause($fairy, $owner->village_id, $at->timestamp);
+                    \App\Services\Bosses\FairyHealth::resume($fairy, $at->timestamp);
+                    $fairy->save();
+                }
+            }
+            VillageSuccession::handOver($owner, $villages->get($owner->village_id), $input['successor_id'] ?? null);
             $owner->enterVillage($target, $at);
             $owner->village_transfer_available_at = $hours ? $at->copy()->addHours($hours) : null;
             $owner->village_transfer_token = $input['reference'];

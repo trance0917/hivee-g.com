@@ -6,23 +6,25 @@ import {useWorldMapController} from '../../context/WorldMapContext';
 import {chatError} from '../panels/chatError';
 import {CHAT_MESSAGE_LIMIT,chatMessageLength} from '../panels/chatComposer';
 import ResidentFairies,{type PublicFairy} from './ResidentFairies';
+import ResidentGroundMap from './ResidentGroundMap';
+import Avatar, {type Member} from './ResidentAvatar';
+import ResidentActions, {ReportDialog} from './ResidentActions';
+import type {ReportTarget} from './userModeration';
 
-type Member = {id:number;name:string;text_id:string|null;avatar_url:string|null};
 type Counts = {following:number;followers:number;is_following:boolean};
 type Profile = Member & Counts & {
+    bio: string | null;
     village:{name:string;hex_id:string;can_station:boolean}|null; visited:number;mastery:number;mastered:number;contribution:number;
     loot:Record<'rare'|'super_rare'|'epic',number>;fairies:PublicFairy[];
 };
 const fmt = new Intl.NumberFormat('ja-JP');
 const grades = {rare:'レア', super_rare:'スーパーレア', epic:'エピック'} as const;
-function Avatar({person, size = 'size-9'}:{person:Member; size?: 'size-9' | 'size-13.5'}) {
-    const [failed,setFailed]=useState(false);
-    return <span aria-hidden="true" className={`inline-grid ${size} shrink-0 place-items-center overflow-hidden rounded-full border border-amber-200 bg-[#e6ebd9]`}>
-        {person.avatar_url && !failed ? <img className="size-full object-cover" src={person.avatar_url} alt="" onError={()=>setFailed(true)}/> : Array.from(person.name)[0]}
-    </span>;
-}
-export default function ResidentBook({id,viewer,onUser,close,onEditProfile}:{id:number;viewer:number;onUser:(id:number)=>void;close:()=>void;onEditProfile:()=>void}) {
+export default function ResidentBook({id,viewer,onUser,close,onEditProfile,reportTarget}:{
+    id:number;viewer:number;onUser:(id:number)=>void;close:()=>void;onEditProfile:()=>void;reportTarget?:ReportTarget;
+}) {
     const [profile,setProfile]=useState<Profile|null>(null);
+    const [showGrounds, setShowGrounds] = useState(false);
+    const [reporting, setReporting] = useState(false);
     const [tab,setTab]=useState<'following'|'followers'>('following');
     const [members,setMembers]=useState<Member[]>([]);
     const [hasMore,setHasMore]=useState(false);
@@ -81,9 +83,12 @@ export default function ResidentBook({id,viewer,onUser,close,onEditProfile}:{id:
         } catch(e) {setError(chatError(e));}
         finally {saving.current=false;setBusy(false);}
     }
-    return <SocialDialog title="村民手帳" close={close} headerAction={id === viewer &&
+    // 自分の手帳には編集だけを表示し、他の村民は本人の情報を取得してから操作を許可する。
+    const other = id !== viewer && profile?.id === id ? profile : null;
+    return <><SocialDialog title="村民手帳" close={close} headerAction={id === viewer ?
         <button type="button" onClick={() => { close(); onEditProfile(); }}
-            className="mr-7 shrink-0 px-2 py-1 text-[11px] text-stone-600 underline underline-offset-2 hover:text-amber-950">プロフィールを変更</button>}>
+            className="mr-7 shrink-0 px-2 py-1 text-[11px] text-stone-600 underline underline-offset-2 hover:text-amber-950">プロフィールを変更</button>
+        : other && <ResidentActions viewer={viewer} id={other.id} report={() => setReporting(true)}/>}>
         {profile ? <>
             <header className="flex flex-wrap items-center gap-3 border-b border-amber-200 pb-3"><Avatar person={profile} size="size-13.5"/>
                 <div><strong className="text-xl">{profile.name}</strong><p className="text-xs text-stone-600">{profile.text_id && '@'+profile.text_id}</p></div>
@@ -96,9 +101,26 @@ export default function ResidentBook({id,viewer,onUser,close,onEditProfile}:{id:
                         className="inline-grid size-7 shrink-0 place-items-center rounded border leading-none hover:bg-amber-50"
                         onClick={()=>{const village = profile.village; if (village) { close(); visitVillage(village.hex_id, village.can_station); }}}>⌖</button>
                 </p></div>}
+                {/* 自己紹介は改行を保ったままテキストとして表示し、未設定なら余白も残さない。 */}
+                {profile.bio && <p aria-label="自己紹介" className="w-full min-w-0 whitespace-pre-wrap text-sm leading-relaxed text-stone-700 [overflow-wrap:anywhere]">{profile.bio}</p>}
             </header>
             <div className="my-3 grid gap-4 sm:grid-cols-[1fr_36%]"><div className="space-y-4">
-                <section><h3 className="font-semibold">探索実績</h3><dl className="mt-1 grid grid-cols-3 divide-x rounded border border-stone-300 text-center">
+                <section>
+                    <div className="flex items-center gap-1.5">
+                        <h3 className="font-semibold">探索実績</h3>
+                        <button type="button" aria-label="狩場を地図で見る" title="狩場を地図で見る" aria-haspopup="dialog"
+                            className="grid size-8 place-items-center rounded-md border border-amber-900/20 bg-amber-50/60 text-[#715333] hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-700 pointer-coarse:size-10"
+                            onClick={() => setShowGrounds(true)}>
+                            <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3Z" fill="#fff6da"/>
+                                <path d="M9 2v17m6-14v17" opacity=".6"/>
+                                <path d="M5 14c0-4 5-6 9-2" strokeDasharray="1.5 2"/>
+                                <circle cx="17" cy="12" r="2.6" fill="#409392" stroke="#235e60"/>
+                            </svg>
+                        </button>
+                    </div>
+                    {/* 3項目の間だけ文字色を引き継がず、外枠より淡い線で区切る。 */}
+                    <dl className="mt-1 grid grid-cols-3 divide-x divide-stone-300/55 rounded border border-stone-300 text-center">
                     {([['訪れた狩場',profile.visited,'か所'],['総熟練度',profile.mastery,'pt'],['極めた狩場',profile.mastered,'か所']] as const).map(([label,n,unit])=><div key={label} className="py-2"><dt className="text-xs">{label}</dt><dd><b className="text-xl">{fmt.format(n)}</b> {unit}</dd></div>)}
                 </dl><p className="mt-2 flex justify-between text-xs text-green-900">精霊樹への熟練度貢献 <b>{fmt.format(profile.contribution)} pt</b></p></section>
                 <section><h3 className="font-semibold">収穫の記録</h3><dl className="mt-1 grid grid-cols-3 gap-1 text-center">
@@ -119,5 +141,9 @@ export default function ResidentBook({id,viewer,onUser,close,onEditProfile}:{id:
                 <p role="status" className="mt-[5px] text-[12px] font-bold text-green-700 empty:mt-0">{status}</p></form>}
         </> : !error && <p>読み込み中…</p>}
         {error && <p role="alert">{error} <button className="underline" onClick={()=>{setError('');setReload(n=>n+1);setRefresh(n=>n+1);}}>再読み込み</button></p>}
-    </SocialDialog>;
+    </SocialDialog>
+        {/* 手帳のスクロール位置や入力中の個人チャットを残して、閲覧中の村民の地図を重ねる。 */}
+        {showGrounds && profile && <ResidentGroundMap id={id} name={profile.name} close={() => setShowGrounds(false)}/>}
+        {reporting && other && <ReportDialog viewer={viewer} person={other} target={reportTarget} close={() => setReporting(false)}/>}
+    </>;
 }

@@ -9,9 +9,11 @@ use App\Http\Requests\Api\StoreChatMessageRequest;
 use App\Models\ChatMessage;
 use App\Models\ChatBan;
 use App\Models\User;
-use App\Services\ShoutChat;
+use App\Services\ChatMutes;
+use App\Services\NormalChat;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -20,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ChatController extends Controller
 {
-    public function index(Request $request, ShoutChat $shout): JsonResponse
+    public function index(Request $request, NormalChat $normal): JsonResponse
     {
         $user = $request->user('sanctum');
         $userId = $user?->id;
@@ -28,57 +30,45 @@ class ChatController extends Controller
         $limit = 200;
 
         // 旧DM行にはユーザー公開IDスナップショットがないため、関係をまとめて取得する。
-        $withUsers = ['user:id,name,text_id', 'recipient:id,name,text_id'];
+        $withUsers = ['user:id,name,text_id,avatar', 'recipient:id,name,text_id,avatar'];
 
-        $global = ChatMessage::query()
-            ->with($withUsers)
-            ->where('type', ChatMessageType::Global->value)
-            ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
+        // 種別ごとの上限をミュート中の投稿で埋めない。自分から相手へ送った個人チャットは残す。
+        $visible = ChatMessage::query()->with($withUsers)->orderByDesc('id')->limit($limit);
+        if ($userId !== null) {
+            $visible->whereNotExists(ChatMutes::matchingAuthor($userId));
+        }
+
+        $global = (clone $visible)->where('type', ChatMessageType::Global->value)->get();
 
         $village = $villageId !== null
-            ? ChatMessage::query()
-                ->with($withUsers)
+            ? (clone $visible)
                 ->where('type', ChatMessageType::VillageMember->value)
                 ->where('target_id', $villageId)
-                ->orderByDesc('id')
-                ->limit($limit)
                 ->get()
             : collect();
 
         $messages = $global->concat($village);
 
         if ($userId !== null) {
-            $sent = ChatMessage::query()
-                ->with($withUsers)
-                ->where('type', ChatMessageType::Direct->value)
-                ->where('user_id', $userId)
-                ->orderByDesc('id')
-                ->limit($limit)
-                ->get();
+            $direct = (clone $visible)->where('type', ChatMessageType::Direct->value);
+            $sent = (clone $direct)->where('user_id', $userId)->get();
+            $received = (clone $direct)->where('recipient_user_id', $userId)->get();
 
-            $received = ChatMessage::query()
-                ->with($withUsers)
-                ->where('type', ChatMessageType::Direct->value)
-                ->where('recipient_user_id', $userId)
-                ->orderByDesc('id')
-                ->limit($limit)
-                ->get();
-
-            $messages = $messages->concat($sent)->concat($received)->concat($shout->history($user, $limit, $withUsers));
+            // 送信時に近くにいた人だけが、移動後も同じ発言を読める。
+            $nearby = $normal->readableBy($visible, $userId)->get();
+            $messages = $messages->concat($sent)->concat($received)->concat($nearby);
         }
 
+        $history = $messages->unique('id')->sortByDesc('id')->take($limit)->sortBy('id')->values();
+
         return response()->json([
-            'messages' => $messages
-                ->unique('id')
-                ->sortByDesc('id')
-                ->take($limit)
-                ->sortBy('id')
-                ->values()
-                ->map(fn (ChatMessage $message): array => $message->toChatPayload()),
+            'messages' => $history->map(fn (ChatMessage $message): array => $message->toChatPayload()),
+            // 履歴に表示できる本人宛の未読だけを返す。送信者や一斉配信に既読情報を渡さない。
+            'unread_direct_ids' => $userId === null ? [] : $history->filter(fn (ChatMessage $message) =>
+                $message->type === ChatMessageType::Direct && $message->recipient_user_id === $userId
+                && $message->recipient_read_at === null)->pluck('id')->values(),
             'village_id' => $villageId !== null ? (int) $villageId : null,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     /** 公開IDの完全一致で、個人チャットの送り先を送信前に確認する。 */
@@ -101,24 +91,44 @@ class ChatController extends Controller
     public function read(Request $request): JsonResponse
     {
         $ids = $request->validate(['ids' => ['required', 'array', 'max:200'], 'ids.*' => ['integer', 'min:1']])['ids'];
-        ChatMessage::where('type', ChatMessageType::Direct->value)->where('recipient_user_id', $request->user()->id)
-       ->whereKey($ids)->whereNull('recipient_read_at')->toBase()->update(['recipient_read_at' => now(), 'mail_due_at' => null]);
+        // 以前のタブから既読要求が遅れて届いても、現在ミュート中の受信行は更新しない。
+        $viewerId = $request->user()->id;
+        ChatMessage::where('type', ChatMessageType::Direct->value)->where('recipient_user_id', $viewerId)
+            ->whereNotExists(ChatMutes::matchingAuthor($viewerId))
+            ->whereKey($ids)->whereNull('recipient_read_at')->toBase()->update(['recipient_read_at' => now(), 'mail_due_at' => null]);
 
         return response()->json(['ok' => true]);
     }
 
-    public function store(StoreChatMessageRequest $request, ShoutChat $shout): JsonResponse
+    public function location(Request $request, NormalChat $normal): Response
+    {
+        // 測位中に別アカウントに切り替わった場合、更新・解除ともに引き継がない。
+        $user = $request->user();
+        abort_unless($request->header('X-World-User-Id') === (string) $user->id, 409, 'ログイン状態が変わりました。');
+        $leave = $request->isMethod('delete');
+        $data = validator($request->json()->all(), [
+            'location_id' => ['required', 'uuid'],
+            'cell' => $leave ? ['prohibited'] : ['required', 'string', 'regex:/\A88[0-9a-f]{13}\z/'],
+        ], ['cell.*' => '現在地のマスを確認できませんでした。'])->validate();
+        if ($leave) {
+            $normal->leave($user, $data['location_id']);
+        } else {
+            $normal->locate($user, $data['location_id'], $data['cell']);
+        }
+
+        return response()->noContent(204, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function store(StoreChatMessageRequest $request, NormalChat $normal): JsonResponse
     {
         $user = $request->user();
         $type = $request->chatType();
-        $origin = $request->validated('origin_h3');
-        $steps = $type->radius();
-        $shoutChannels = $steps === null ? [] : $shout->channels($user, $origin, $steps);
-
-        $message = DB::transaction(function () use ($request, $user, $type, $origin): ChatMessage {
+        [$message, $channels] = DB::transaction(function () use ($request, $user, $type, $normal): array {
             // 茶禁の設定・解除と同じユーザー行をロックし、送信受付後の変更も保存前に確認する。
             $sender = User::query()->lockForUpdate()->findOrFail($user->id);
             ChatBan::ensureCanSend($sender);
+            $readers = $type === ChatMessageType::Normal
+                ? $normal->audience($sender, $request->validated('location_id')) : [];
             $recipient = null;
             if ($type === ChatMessageType::Direct) {
                 $recipient = User::query()->matchingTextId($request->validated('recipient_text_id'))
@@ -151,27 +161,32 @@ class ChatController extends Controller
             };
             $message->recipient_user_id = $recipient?->id;
             $message->recipient_user_text_id = $recipient?->text_id;
-            $message->origin_h3 = $origin;
-            if ($recipient?->acceptsWorldMail('email_direct')) {
+            // 受信者の行ロック取得後に最新のミュート状態を参照し、本文の保存や送信応答は変えない。
+            if ($recipient?->acceptsWorldMail('email_direct')
+                && ! ChatMutes::pair($recipient->id, $sender->id)->sharedLock()->exists()) {
                 $message->mail_due_at = now()->addMinutes(30);
             }
             $message->message = $request->validated('message');
             $message->ip_address = $request->ip();
             $message->user_agent = mb_substr($request->userAgent() ?? '', 0, 512);
             $message->save();
+            if ($type === ChatMessageType::Normal) {
+                $normal->recordReaders($message->id, $readers);
+            }
 
-            return $message->setRelation('user', $user)->setRelation('recipient', $recipient);
+            // 保存時に候補を固定する。配信キューではこの中から転出者を除く。
+            $channels = match ($type) {
+                ChatMessageType::Global => ['chat.global'],
+                ChatMessageType::Normal => array_map(fn ($id) => 'chat.user.'.$id, $readers),
+                ChatMessageType::VillageMember => ChatMessageEvent::villageAudience([$message->target_id]),
+                ChatMessageType::Direct => array_values(array_unique([
+                    'chat.user.'.$user->id,
+                    'chat.user.'.$message->recipient_user_id,
+                ])),
+            };
+
+            return [$message->setRelation('user', $user)->setRelation('recipient', $recipient), $channels];
         }, attempts: 3);
-
-        $channels = match ($type) {
-            ChatMessageType::Global => ['chat.global'],
-            ChatMessageType::Nearby3, ChatMessageType::Nearby6 => $shoutChannels,
-            ChatMessageType::VillageMember => ChatMessageEvent::villageAudience([$message->target_id]),
-            ChatMessageType::Direct => array_values(array_unique([
-                'chat.user.'.$user->id,
-                'chat.user.'.$message->recipient_user_id,
-            ])),
-        };
 
         broadcast(new ChatMessageEvent($message, $channels));
 

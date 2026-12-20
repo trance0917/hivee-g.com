@@ -15,6 +15,9 @@ class Character extends Model
 
     protected const PROGRESSION_TABLE = 'character';
 
+    // 画像の保存名は公開せず、本人向けの画面でだけ avatar_url を付ける。
+    protected $hidden = ['avatar'];
+
     protected $fillable = [
         'slot',
         'name',
@@ -39,6 +42,22 @@ class Character extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** ユーザーのプロフィール画像や、ほかの妖精の画像を巻き込まずに差し替える。 */
+    public static function avatarDirectory(int $userId, int $characterId): string
+    {
+        return "users/$userId/characters/$characterId/";
+    }
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        // 未設定時は系統に合った既定画像を画面側で表示する。
+        if (! $this->avatar || basename($this->avatar) !== $this->avatar) {
+            return null;
+        }
+
+        return asset('storage/'.self::avatarDirectory($this->user_id, $this->id).$this->avatar);
     }
 
     /** カバンの重量は各品目の pivot.quantity × unit_weight の合計。 */

@@ -16,7 +16,7 @@ final class HarvestDropCalculator
     /** 1回の収穫で当たる7枠。確率は各 weight ÷ 全枠の weight 合計で求める。
      * @return list<array{specialty: ?CharacterSpecialty, rarity: string, weight: int}>
      */
-    public function weights(CharacterSpecialty $specialty, int $level, int $gatherers = 0): array
+    public function weights(CharacterSpecialty $specialty, int $level, int $gatherers = 0, int $terrainBonus = 0): array
     {
         $maxLevel = max(array_keys(config('progression.character')));
         $steps = max(1, min($level, $maxLevel)) - 1;
@@ -46,35 +46,32 @@ final class HarvestDropCalculator
         }
         $normalOnly = min($reserve, self::BASIS - $epic);
         $shared = self::BASIS - $epic - $normalOnly;
-        $slots = [];
-        foreach (CharacterSpecialty::cases() as $group) {
-            $share = $group === $specialty ? 2 : 1;
-            foreach ($rates as $rarity => $rate) {
-                $weight = $shared * $rate;
-                if ($rarity === 'normal') {
-                    $weight += $normalOnly * $total * self::BASIS;
-                }
-                $slots[] = ['specialty' => $group, 'rarity' => $rarity, 'weight' => $share * $weight];
-            }
-        }
-        $slots[] = ['specialty' => null, 'rarity' => 'epic', 'weight' => 3 * $total * self::BASIS * $epic];
+        // 系統の2:1配分は倍率を掛けた後に行い、追加補正で端数を失わないようにする。
+        $weights = array_map(static fn (int $rate) => $shared * $rate, $rates);
+        $weights['normal'] += $normalOnly * $total * self::BASIS;
+        $weights['epic'] = $total * self::BASIS * $epic;
 
         if ($gatherers > 0) {
             // 優遇枠の増分は2つのノーマルから得意:他＝2:1で負担する。
             $bonus = 5 * min($gatherers, 3);
-            $rareTotal = array_sum(array_column(array_filter($slots, fn ($s) => $s['rarity'] !== 'normal'), 'weight'));
-            $normalTotal = array_sum(array_column($slots, 'weight')) - $rareTotal;
+            $normalTotal = $weights['normal'];
+            $rareTotal = array_sum($weights) - $normalTotal;
             // テスト用のエピック確定設定など、ノーマルに余地がなければ元の配分を保つ。
             if ($rareTotal * $bonus <= $normalTotal * 100) {
-                foreach ($slots as &$slot) {
-                    $share = $slot['specialty'] === $specialty ? 2 : 1;
-                    $slot['weight'] = $slot['rarity'] === 'normal'
-                        ? $slot['weight'] * 100 - intdiv($rareTotal * $bonus, 3) * $share
-                        : $slot['weight'] * (100 + $bonus);
-                }
-                unset($slot);
+                $weights = TerrainDropBonus::apply($weights, $bonus);
             }
         }
+
+        // 採集妖精による補正後の率に、当人の村の倍率を掛ける。共通エピック枠は最後に1つだけ作る。
+        $weights = TerrainDropBonus::apply($weights, $terrainBonus);
+        $slots = [];
+        foreach (CharacterSpecialty::cases() as $group) {
+            $share = $group === $specialty ? 2 : 1;
+            foreach (array_keys($rates) as $rarity) {
+                $slots[] = ['specialty' => $group, 'rarity' => $rarity, 'weight' => $share * $weights[$rarity]];
+            }
+        }
+        $slots[] = ['specialty' => null, 'rarity' => 'epic', 'weight' => 3 * $weights['epic']];
 
         return $slots;
     }
@@ -82,9 +79,9 @@ final class HarvestDropCalculator
     /** サーバー側の妖精の系統・レベルから、品目を引くための枠を1つ選ぶ。
      * @return array{specialty: ?CharacterSpecialty, rarity: string}
      */
-    public function draw(Character $character, int $gatherers = 0): array
+    public function draw(Character $character, int $gatherers = 0, int $terrainBonus = 0): array
     {
-        $slots = $this->weights($character->specialty, $character->level, $gatherers);
+        $slots = $this->weights($character->specialty, $character->level, $gatherers, $terrainBonus);
         $ticket = random_int(1, array_sum(array_column($slots, 'weight')));
         foreach ($slots as $slot) {
             $ticket -= $slot['weight'];
@@ -103,9 +100,9 @@ final class HarvestDropCalculator
     }
 
     /** 系統・レア度は当選した枠で判定する。同じ品が複数の枠にあっても正しく区別する。 */
-    public function drawSlot(Character $character, Terrain $terrain, int $gatherers = 0): TerrainHarvestItem
+    public function drawSlot(Character $character, Terrain $terrain, int $gatherers = 0, int $terrainBonus = 0): TerrainHarvestItem
     {
-        $slot = $this->draw($character, $gatherers);
+        $slot = $this->draw($character, $gatherers, $terrainBonus);
         return $terrain->harvestSlots()
             ->where('specialty', $slot['specialty']?->value)
             ->where('rarity', $slot['rarity'])

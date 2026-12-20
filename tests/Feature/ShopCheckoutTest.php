@@ -357,15 +357,13 @@ class ShopCheckoutTest extends TestCase
         $this->getJson(self::URL.'?kind=item')->assertJsonCount(1, 'data')->assertJsonPath('data.0.product_name', '若枝の弓');
     }
 
-    public function test_currency_does_not_take_up_warehouse_capacity_when_buying_supplies(): void
+    public function test_shop_coins_do_not_take_up_warehouse_capacity_when_buying_supplies(): void
     {
-        $category = DB::table('item_categories')->insertGetId(['code' => 'other', 'name' => 'その他']);
-        $arca = DB::table('items')->insertGetId(['code' => 'arca', 'name' => 'アルカ', 'category_id' => $category]);
-        DB::table('user_items')->insert(['user_id' => 1, 'item_id' => $arca, 'quantity' => 1234567]);
-        $this->postJson(self::URL, $this->topup('100'))->assertOk();
-        $this->postJson(self::URL, $this->bell(2))->assertOk();
+        // ショップコインは残高で管理し、購入した鈴の分だけ倉庫を使う。
+        $this->postJson(self::URL, $this->topup('100'))->assertOk()->assertJsonPath('entry.balance_after', 100);
+        $this->assertSame(0, \App\Services\WarehouseStock::used(1));
+        $this->postJson(self::URL, $this->bell(2))->assertOk()->assertJsonPath('entry.balance_after', 0);
         $this->assertSame(2, \App\Services\WarehouseStock::used(1));
-        $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $arca, 'quantity' => 1234567]);
     }
 
     private function addStarter(): void

@@ -1,76 +1,29 @@
 import {DESTINATION_GUIDE} from '../../hooks/useFairyDestinations';
-import { useContext, useEffect, useRef, useReducer, useState, type FormEvent } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useReducer, useState, type FormEvent } from 'react';
 import { PanelLoadingScope } from '@/stores/useApiLoading';
 import axios from 'axios';
 import {LIVE_NOTICE, PROFILE_MESSAGE, useWorldSocial, type Notice} from '../social/worldSocial';
+import {useUserModeration} from '../social/userModeration';
 import {directNotice, OPEN_DIRECT_CHAT} from '../social/browserNotices';
 import {deliverAccountNotice} from '../settings/notificationPreferences';
 import {useReadDirectMessages} from './useReadDirectMessages';
 import ChatRecipientLookup from './ChatRecipientLookup';
-import { H3_RESOLUTION } from '@/pages/world/map/config';
-import { getShoutOrigin } from './shoutLocation';
+import {useChatLocation} from './useChatLocation';
 import { chatError } from './chatError';
-import { CHAT_MESSAGE_LIMIT, chatComposerReducer, chatMessageLength, draftKey, initialComposer, isShoutDestination, makeChatPayload, type ChatDestination, type ChatRecipient } from './chatComposer';
+import { CHAT_MESSAGE_LIMIT, chatComposerReducer, chatMessageLength, draftKey, initialComposer, makeChatPayload, type ChatDestination, type ChatRecipient } from './chatComposer';
 import { useUser } from '@/stores/useInitialDataStore';
-
-/** 全チャットをひとつのタイムラインに表示。種類切替では再取得しない。 */
-type ChatKind = 'normal' | 'village' | 'global' | 'direct' | 'nearby';
-
-type ChatMessage = {
-    id: number;
-    type: number;
-    user_id: number;
-    sender_user_name: string | null;
-    sender_user_text_id: string | null;
-    recipient_user_id: number | null;
-    recipient_user_name: string | null;
-    recipient_user_text_id: string | null;
-    message: string;
-    created_at: string | null;
-};
+import { ChatHelp, ChatLauncher, ChatWindow, ChatPortrait, type ChatHudProps } from './ChatHud';
+import { CHAT_TYPES, chatByline, latestChatMessage, matchesChatVillage, messageKind, receivedTimeline, type ChatKind, type ChatMessage, type TimelineItem } from './chatMessages';
+import './ChatPanel.css';
 
 type ChatHistoryResponse = {
     messages: ChatMessage[];
-};
-
-// システム案内もチャットと同じ時系列に積み、後続の投稿で上へ流す。
-type TimelineItem =
-    | {kind: 'guide'; id: number; text: string}
-    | { kind: 'message'; message: ChatMessage }
-    | { kind: 'notice'; notice: Notice }
-    | { kind: 'system'; id: number; content: 'intro' | 'help' };
-
-const CHAT_TYPES: Record<ChatKind, { label: string; dot: string; color: string }> = {
-    normal:  { label: '通常', dot: 'bg-slate-300', color: 'text-slate-600' },
-    village: { label: '村', dot: 'bg-pink-400', color: 'text-pink-500' },
-    global:  { label: '全体', dot: 'bg-sky-400', color: 'text-sky-500' },
-    direct:  { label: '個人', dot: 'bg-orange-400', color: 'text-orange-500' },
-    nearby:  { label: '叫ぶ', dot: 'bg-emerald-400', color: 'text-emerald-500' },
+    unread_direct_ids: number[];
 };
 
 const KINDS = Object.keys(CHAT_TYPES) as ChatKind[];
 const MESSAGE_LIMIT = 200;
 const TIMELINE_LIMIT = MESSAGE_LIMIT + 50;
-
-function messageKind(type: number): ChatKind {
-    switch (type) {
-        case 2: return 'village';
-        case 3: return 'global';
-        case 4: return 'direct';
-        case 7:
-        case 8: return 'nearby';
-        default: return 'normal';
-    }
-}
-
-function formatSender(kind: ChatKind, sender: string): string {
-    switch (kind) {
-        case 'global': return `${sender}`;
-        case 'village': return `${sender}`;
-        case 'direct': return `(${sender})`;
-        default: return sender;
-    }
-}
 
 function mergeMessages(previous: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
     const byId = new Map<number, ChatMessage>();
@@ -91,19 +44,32 @@ function appendMessages(previous: TimelineItem[], incoming: ChatMessage[]): Time
     return [...previous, ...fresh].slice(-TIMELINE_LIMIT);
 }
 
-export default function ChatPanel({ isVisible }: { isVisible: boolean }) {
+export default function ChatPanel(props: ChatHudProps) {
     const user = useUser();
+    const scope = useId();
     // アカウントまたは所属村が替わったら、前の下書きや受信履歴を引き継がない。
-    return <ChatSession key={`${user?.id}:${user?.village_id}`} isVisible={isVisible} user={user} />;
+    return <PanelLoadingScope.Provider value={scope}>
+        <ChatSession key={`${user?.id}:${user?.village_id}`} {...props} user={user} />
+    </PanelLoadingScope.Provider>;
 }
 
-function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType<typeof useUser> }) {
+function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnType<typeof useUser>}) {
+    const isVisible = mode === 'open';
     // 履歴の取得と送信のどちらも、チャットを囲んでいるフレームに表示する。
     const loadingScope = useContext(PanelLoadingScope);
-    const [visibleKinds, setVisibleKinds] = useState<ChatKind[]>(KINDS);
+    const [filter, setFilter] = useState<ChatKind | null>(null);
     const [timeline, setTimeline] = useState<TimelineItem[]>([]);
+    const [helpOpen, setHelpOpen] = useState(false);
+    const muted = useUserModeration(s => s.muted);
+    const ready = useUserModeration(s => !user || (s.ownerId === user.id && s.ready));
+    const muteError = useUserModeration(s => s.error);
+    // 通常表示・縮小時の最新1件・未読バッジに同じ除外条件を適用する。
+    const received = receivedTimeline(timeline, muted, ready);
     const [composer, dispatch] = useReducer(chatComposerReducer, initialComposer);
     const { destination, recipient } = composer;
+    // 「すべて」を読むだけでは位置情報を求めない。読み書きのどちらかで通常を選んだときだけ有効。
+    const normalSelected = filter === 'normal' || destination === 'normal';
+    const location = useChatLocation(user?.id, isVisible && normalSelected);
     const key = draftKey(composer);
     const input = composer.drafts[key] ?? '';
     const inputLength = chatMessageLength(input);
@@ -116,7 +82,16 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const logRef = useRef<HTMLDivElement>(null);
-    useReadDirectMessages(logRef, !!user && isVisible && visibleKinds.includes('direct'));
+    // 履歴をさかのぼっている間は新着で読んでいる行を押し流さない。
+    const followLatest = useRef(true);
+    // 新着だけで過去の発言を読んでいる位置が変わらないよう、復帰操作の関数を固定する。
+    const restoreLatest = useCallback(() => {
+        followLatest.current = true;
+        const log = logRef.current;
+        if (log) log.scrollTop = log.scrollHeight;
+    }, []);
+    // 縮小中も個人の本文を表示するが、開いた窓で自分宛の行が見えてから既読にする。
+    const readIds = useReadDirectMessages(logRef, !!user && ready && isVisible && (!filter || filter === 'direct'));
     const inputRef = useRef<HTMLInputElement>(null);
     const nextSystemId = useRef(0);
 
@@ -138,7 +113,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
             const message = (event as CustomEvent<ChatMessage>).detail;
             if (message.user_id === user?.id) setTimeline(previous => appendMessages(previous, [message]));
         };
-        const showDirect = () => setVisibleKinds(['direct']);
+        const showDirect = () => setFilter('direct');
         window.addEventListener(OPEN_DIRECT_CHAT, showDirect);
         window.addEventListener(LIVE_NOTICE, noticeReceived);
         window.addEventListener(PROFILE_MESSAGE, messageSent);
@@ -150,17 +125,30 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         };
     }, [user?.id]);
 
-    const allSelected = visibleKinds.length === KINDS.length;
+    const unread = received.filter(row => row.kind === 'message' && row.message.unread && !readIds.has(row.message.id)).length;
     // システム案内は全フィルターで表示し、チャット投稿と同じ場所でスクロールさせる。
-    const visibleTimeline = timeline.filter(
-        (item) => item.kind !== 'message' || visibleKinds.includes(messageKind(item.message.type)),
+    const visibleTimeline = received.filter(
+        (item) => item.kind !== 'message' || !filter || filter === messageKind(item.message.type),
     );
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         // 閉じている間は地図をスクロールさせず、再表示時に最新の発言を見せる。
+        // 受信行を既読判定する前に表示位置を決め、開いた瞬間に古いDMが既読になるのを防ぐ。
         const log = logRef.current;
-        if (isVisible && log) log.scrollTop = log.scrollHeight;
-    }, [timeline, visibleKinds, isVisible]);
+        if (!isVisible || !log) return;
+        restoreLatest();
+        // 履歴の展開、宛先欄や文字数表示の出入りでも最終行を入力欄の上に保つ。
+        const resize = new ResizeObserver(() => {
+            if (followLatest.current) log.scrollTop = log.scrollHeight;
+        });
+        resize.observe(log);
+        return () => resize.disconnect();
+    }, [filter, isVisible, ready, restoreLatest]);
+
+    useLayoutEffect(() => {
+        const log = logRef.current;
+        if (log && followLatest.current) log.scrollTop = log.scrollHeight;
+    }, [timeline]);
 
     useEffect(() => {
         let active = true;
@@ -169,17 +157,33 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         const echo = window.Echo;
 
         const receive = (message: ChatMessage) => {
-            if (active) setTimeline((previous) => appendMessages(previous, [message]));
+            // 更新前のキューに残る旧形式の発言は通常として表示しない。
+            if (!active || ![1, 2, 3, 4].includes(message.type)) return;
+            // 配信中に所属が変わることもあるため、履歴とリアルタイムで同じ村だけを扱う。
+            if (!matchesChatVillage(message, user?.village_id)) return;
+            // 公開チャンネルの投稿でも、ミュート中は既存の履歴やスクロール位置を押し出さない。
+            const current = useUserModeration.getState();
+            if (user && current.ownerId === user.id && current.muted.has(message.user_id)) return;
+            // 自分の投稿のエコーと初期履歴も同じ一覧にまとめ、縮小中の1件はこの一覧から選ぶ。
+            const unread = message.type === 4 && message.recipient_user_id === user?.id;
+            setTimeline(previous => appendMessages(previous, [{...message, unread}]));
         };
 
         // 公開チャンネルは未ログインでも購読できる。
         echo.channel('chat.global').listen('.chat-message', receive);
-        // DM・所属村・叫びを同じ個人チャンネルで受信。配信先の住民判定はサーバーで行う。
+        // DM・所属村・通常を同じ個人チャンネルで受信。配信先の判定はサーバーで行う。
         if (user) {
             userChannel = `chat.user.${user.id}`;
             echo.private(userChannel).listen('.chat-message', (message: ChatMessage) => {
                 receive(message);
-                if (active) void deliverAccountNotice(user.id, directNotice(user.id, message), controller.signal);
+                const notice = directNotice(user.id, message);
+                if (!active || !notice) return;
+                // ブラウザ通知の準備中にミュートされた場合も送出前に確認する。
+                const allowed = () => {
+                    const state = useUserModeration.getState();
+                    return state.ownerId === user.id && state.ready && !state.muted.has(message.user_id);
+                };
+                if (allowed()) void deliverAccountNotice(user.id, notice, controller.signal, allowed);
             });
         }
 
@@ -195,11 +199,14 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                 if (!active) return;
 
                 // 履歴は先頭に配置。取得中に届いたイベントはIDで重複排除する。
+                const unreadIds = new Set(data.unread_direct_ids);
                 setTimeline((previous) => {
                     const existingMessages = previous
                         .filter((item) => item.kind === 'message')
                         .map((item) => item.message);
-                    const history = mergeMessages(existingMessages, data.messages)
+                    const history = mergeMessages(existingMessages, data.messages.filter(m => matchesChatVillage(m, user?.village_id)).map(message => ({
+                        ...message, unread: message.type === 4 && message.recipient_user_id === user?.id && unreadIds.has(message.id),
+                    })))
                         .map((message): TimelineItem => ({ kind: 'message', message }));
                     const localItems = previous.filter((item) => item.kind !== 'message');
                     return [...history, ...localItems].slice(-TIMELINE_LIMIT);
@@ -207,16 +214,8 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
             } catch (err) {
                 if (active) setError(chatError(err));
             } finally {
-                if (active) {
-                    // 履歴の取得結果にかかわらず、初回案内はタイムラインへ1件追加する。
-                    const id = ++nextSystemId.current;
-                    const introItem: TimelineItem = { kind: 'system', id, content: 'intro' };
-                    setTimeline((previous) => [
-                        ...previous,
-                        introItem,
-                    ].slice(-TIMELINE_LIMIT));
-                    setLoading(false);
-                }
+                // 履歴の取得結果にかかわらず、初回案内はヘッダーの「？」だけにする。
+                if (active) setLoading(false);
             }
         };
 
@@ -231,26 +230,10 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         };
     }, [user?.id, user?.village_id, loadingScope]);
 
-    // 単一選択。選択中の種類を再度押してもOFFにはしない。
-    const selectKind = (kind: ChatKind) => {
-        setVisibleKinds([kind]);
-    };
-
     const selectRecipient = (person: ChatRecipient) => {
         dispatch({ type: 'address', recipient: person });
         setError(null);
         window.requestAnimationFrame(() => inputRef.current?.focus());
-    };
-
-    const openHelp = () => {
-        // ヘルプをチャットタイムラインに1件追加（API/DBには保存しない）。
-        const id = ++nextSystemId.current;
-        const helpItem: TimelineItem = { kind: 'system', id, content: 'help' };
-        setTimeline((previous) => [
-            ...previous,
-            helpItem,
-        ].slice(-TIMELINE_LIMIT));
-        setError(null);
     };
 
     const send = async (event: FormEvent<HTMLFormElement>) => {
@@ -258,7 +241,7 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         const text = input.trim();
         if (text === '/help') {
             // ローカルのヘルプ。チャットAPIへは送信せず、DBにも保存しない。
-            openHelp();
+            setHelpOpen(true);
             dispatch({ type: 'clear', key });
             return;
         }
@@ -272,18 +255,12 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         setError(null);
 
         try {
-            let origin: string | undefined;
-            if (isShoutDestination(payload.type)) {
-                // 茶禁中の人には、位置情報の許可を求める前に残り時間を案内する。
-                await axios.get('/api/chat/send-permission', { loadingScope, signal: controller.signal });
-                if (controller.signal.aborted) return;
+            let locationId: string | undefined;
+            if (payload.type === 'normal') {
+                // 移動中の発言を古い場所に送らない。測位の失敗時は下書きと宛先を維持する。
                 setIsLocating(true);
-                try {
-                    origin = await getShoutOrigin(H3_RESOLUTION);
-                } catch (err) {
-                    if (!controller.signal.aborted) setError(err instanceof Error ? err.message : '現在地を取得できませんでした。');
-                    return;
-                }
+                locationId = await location.refresh();
+                if (!locationId) return;
             }
 
             // 測位中に画面を離れたときは、古い下書きを送らない。
@@ -291,10 +268,14 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
             setIsLocating(false);
             const { data } = await axios.post<{ message: ChatMessage }>('/api/chat/send', {
                 ...payload,
-                ...(origin === undefined ? {} : { origin_h3: origin }),
+                ...(locationId && {location_id: locationId}),
             }, { loadingScope, signal: controller.signal });
             if (controller.signal.aborted) return;
-            setTimeline((previous) => appendMessages(previous, [data.message]));
+            // 自分で送信したときは新しい発言に戻る。配信が先着した場合も同じ。
+            followLatest.current = true;
+            if (matchesChatVillage(data.message, user?.village_id)) {
+                setTimeline((previous) => appendMessages(previous, [data.message]));
+            }
             dispatch({ type: 'clear', key });
         } catch (err) {
             // 測位・通信・バリデーションのエラーからそのまま再送できる。
@@ -308,32 +289,39 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
         }
     };
 
-    return (
-        <section className="relative flex h-full min-w-0 flex-col" aria-label="チャット">
-            <div className="absolute right-[5px] top-[-17px] bg-white/70 p-[4px] border rounded-[5px] border-yellow-300/70 flex flex-wrap gap-[5px]" aria-label="チャットの表示フィルター">
-                <button
-                    type="button"
-                    onClick={() => setVisibleKinds(KINDS)}
-                    aria-pressed={allSelected}
-                    title="すべて表示"
-                    aria-label="すべて表示"
-                    className={`grid h-[18px] w-[18px] place-items-center rounded-full border border-slate-300 bg-slate-400 text-[8px] text-white ${allSelected ? 'opacity-100' : 'opacity-40'}`}
-                >All</button>
-                {KINDS.map((kind) => (
-                    <button
-                        key={kind}
-                        type="button"
-                        title={`${CHAT_TYPES[kind].label}チャットのみ表示`}
-                        aria-label={`${CHAT_TYPES[kind].label}チャットのみ表示`}
-                        aria-pressed={visibleKinds.includes(kind)}
-                        onClick={() => selectKind(kind)}
-                        className={`h-[18px] w-[18px] rounded-full border-2 border-white/40 ${CHAT_TYPES[kind].dot} ${visibleKinds.includes(kind) ? 'opacity-100' : 'opacity-40'}`}
-                    />
-                ))}
-            </div>
+    // 表示フィルターの変更で送り先や編集中の下書きは変えない。
+    if (!isVisible) {
+        // 表示中のタブを問わず最新の1件を残す。アイコンだけのときは本文を描画しない。
+        const latest = mode === 'mini' ? latestChatMessage(received) : undefined;
+        // 送信日時は履歴に残し、縮小欄と会話の見出しでは種類と相手の名前を優先する。
+        const preview = latest && {
+            ...chatByline(latest, user?.id),
+            body: latest.message,
+        };
+        return <ChatLauncher mode={mode} unread={unread} preview={preview} onModeChange={onModeChange}
+            onPreview={() => { if (preview) setFilter(preview.kind); onModeChange('open'); }} />;
+    }
 
-            <div ref={logRef} className="min-h-0 flex-1 overflow-y-auto px-[10px] pt-[8px] text-[13px] leading-5" role="log" aria-live="polite">
-                {loading && <p className="text-slate-400">履歴を読み込み中...</p>}
+    return <>
+        <ChatWindow onModeChange={onModeChange} onRestore={restoreLatest} onHelp={() => setHelpOpen(true)} filters={
+            <div className="chat-filters" role="group" aria-label="チャットの表示フィルター">
+                {/* 単一選択。種類を直接選べるよう、狭い画面でも4種類を同じ順に並べる。 */}
+                <button type="button" aria-pressed={!filter} onClick={() => setFilter(null)}>すべて</button>
+                {KINDS.map(kind => <button key={kind} type="button" data-kind={kind} aria-pressed={filter === kind}
+                    title={kind === 'normal' ? '位置情報を使って半径5マスの会話に参加' : undefined}
+                    onClick={() => setFilter(kind)}>{CHAT_TYPES[kind]}
+                    {kind === 'direct' && unread > 0 && <span className="chat-count" aria-label={`未読${unread}件`}>{unread}</span>}
+                </button>)}
+            </div>
+        }>
+            <div ref={logRef} className="chat-timeline" role="log" aria-live="polite"
+                onScroll={({currentTarget: log}) => {
+                    followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 4;
+                }}>
+                {(loading || (!ready && !muteError)) && <p className="text-slate-400">履歴を読み込み中...</p>}
+                {!ready && muteError && <p role="alert">{muteError}
+                    <button type="button" className="underline" onClick={()=>void useUserModeration.getState().refresh()}>再試行</button>
+                </p>}
                 {visibleTimeline.map((item) => {
                     if (item.kind === 'guide') return <p key={'guide-'+item.id} className="text-amber-900">{item.text}</p>;
                     if (item.kind === 'notice') {
@@ -341,31 +329,9 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                             <button type="button" className="text-left hover:underline" onClick={() => openNotice(item.notice)}>［通知］{item.notice.message}</button>
                         </p>;
                     }
-                    if (item.kind === 'system') {
-                        return item.content === 'intro' ? (
-                            <p key={`system-${item.id}`} className="break-words text-red-600">
-                                チャットの使い方については/help と入力してください
-                            </p>
-                        ) : (
-                            <div key={`system-${item.id}`} className="break-words text-red-600" aria-label="チャットの使い方">
-                                <p>チャットの使い方</p>
-                                <p>入力欄の左で送り先を選びます。</p>
-                                <p>「叫ぶ」は現在地を1段目に数え、選んだ範囲の村人に届きます。</p>
-                                <p>発言の末尾の返信アイコンを押すと、その相手に個人チャットを送れます。名前を押すと村民手帳が開きます。</p>
-                                <p>右上のAll／色ボタンで表示種類を切り替えられます。本文は最大{CHAT_MESSAGE_LIMIT}文字です。</p>
-                            </div>
-                        );
-                    }
 
                     const message = item.message;
-                    const kind = messageKind(message.type);
-                    const sender = message.sender_user_name || `ユーザー${message.user_id}`;
-                    // ウィスパーは送信者なら宛先、受信者なら送信元を表示する。
-                    const isSentDirect = kind === 'direct' && message.user_id === user?.id;
-                    const partner = isSentDirect
-                        ? message.recipient_user_name
-                            || (message.recipient_user_id !== null ? `ユーザー${message.recipient_user_id}` : '不明なユーザー')
-                        : sender;
+                    const { kind, partner, label, isSentDirect } = chatByline(message, user?.id);
                     // DMは画面に表示されている「相手」、それ以外は発言者を返信先にする。
                     // 同名のユーザーにも正しく届くよう、公開IDとユーザーIDを組み合わせて確認する。
                     const replyTextId = isSentDirect ? message.recipient_user_text_id : message.sender_user_text_id;
@@ -373,56 +339,62 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                     // 公開ID不明の旧履歴と、自分自身への返信は操作不可（サーバーも自己DMを拒否）。
                     const canReply = !!user && !isSending && !!replyTextId && replyUserId !== null && replyUserId !== user.id;
                     return (
-                        <p key={message.id} data-incoming-dm={kind === 'direct' && message.recipient_user_id === user?.id ? message.id : undefined}
-                            className={`break-words ${CHAT_TYPES[kind].color}`}>
-                            {kind === 'nearby' && <span>［叫ぶ・{message.type === 7 ? 3 : 6}マス］</span>}
-                            {user?.village_id && replyUserId != null ? (
-                                <button
-                                    type="button"
-                                    onClick={() => openProfile(replyUserId)}
-                                    title={`${partner}の村民手帳を開く`}
-                                    aria-label={`${partner}の村民手帳を開く`}
-                                    className="cursor-pointer font-medium text-inherit transition-opacity duration-150 hover:opacity-60 focus-visible:opacity-60 focus-visible:underline active:opacity-40"
-                                >
-                                    {formatSender(kind, partner)}
-                                </button>
-                            ) : (
-                                <span className="font-medium">{formatSender(kind, partner)}</span>
-                            )}
-                            ：{message.message}
+                        <div key={message.id} data-incoming-dm={kind === 'direct' && message.recipient_user_id === user?.id ? message.id : undefined}
+                            className="chat-line" data-kind={kind} data-sent={isSentDirect} title={label}>
+                            <ChatPortrait name={partner} url={isSentDirect ? message.recipient_avatar_url : message.sender_avatar_url}/>
+                            <div className="min-w-0">
+                                <div className="chat-byline">
+                                    {/* 発言の種類・個人の送受信は色分けし、読み上げにも残す。 */}
+                                    <span className="sr-only">{label} </span>
+                                    {user?.village_id && replyUserId != null ? (
+                                        <button type="button" onClick={() => openProfile(replyUserId,
+                                            // 自分が送った個人宛の控えを相手の発言として扱わない。
+                                            !isSentDirect && message.user_id !== user.id
+                                                ? {source:'chat',message_id:message.id} : undefined)}
+                                            title={`${partner}の村民手帳を開く`} aria-label={`${partner}の村民手帳を開く`}>{partner}</button>
+                                    ) : <strong>{partner}</strong>}
+                                </div>
+                                <p>{message.message}</p>
+                            </div>
                             {canReply && <button type="button" title={`${partner}に個人チャットで返信`}
                                 aria-label={`${partner}に個人チャットで返信`}
                                 onClick={() => selectRecipient({id:replyUserId, name:partner, text_id:replyTextId})}
-                                className="ml-0.5 inline-flex size-5 items-center justify-center rounded align-middle text-stone-500 hover:bg-stone-200/60 hover:text-stone-700 focus-visible:text-stone-700">
-                                <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                className="chat-reply">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="m10 5-7 6 7 6M3 11h10a7 7 0 0 1 7 7"/>
                                 </svg>
                             </button>}
-                        </p>
+                        </div>
                     );
                 })}
             </div>
 
             {error && <p role="alert" className="px-[8px] py-[2px] text-[12px] text-red-600">{error}</p>}
+            {normalSelected && <div className="chat-location" role="status">
+                <span>{!user ? '通常チャットにはログインが必要です。' : location.error ||
+                    (location.ready ? '通常 · GPS利用中（半径5マス）' : '通常 · 現在地を確認中…')}</span>
+                {location.error && <button type="button" onClick={location.retry}>再試行</button>}
+                {user && <button type="button" disabled={isSending} onClick={() => {
+                    if (filter === 'normal') setFilter(null);
+                    if (destination === 'normal') dispatch({type:'select', destination:'village'});
+                    setError(null);
+                }}>GPSを停止</button>}
+            </div>}
             {destination === 'direct' && (recipient ? (
                 <div className="flex items-center gap-2 px-2 pt-1 text-[13px] text-orange-800">
                     <span className="truncate">{recipient.name}（@{recipient.text_id}）</span>
-                    <button type="button" aria-label="宛先を変更" disabled={isSending}
+                    <button type="button" className="shrink-0 size-8" aria-label="宛先を変更" disabled={isSending}
                         onClick={() => { dispatch({ type: 'address', recipient: null }); setError(null); }}>×</button>
                 </div>
             ) : <ChatRecipientLookup onSelect={selectRecipient} />)}
-            <form onSubmit={send} className="flex min-w-0 gap-[5px] border-t border-white/20 px-[8px] py-[8px]">
+            <form onSubmit={send} className="chat-compose">
                 <select aria-label="チャットの送り先" value={destination} disabled={!user || isSending}
                     onChange={(event) => {
                         dispatch({ type: 'select', destination: event.target.value as ChatDestination });
                         setError(null);
                     }}
-                    className="rounded border border-amber-300 bg-amber-50 px-1 text-[13px] text-amber-950">
-                    <option value="village">村</option>
-                    <option value="global">全体</option>
-                    <option value="direct">個人</option>
-                    <option value="shout_3">叫ぶ（3マス）</option>
-                    <option value="shout_6">叫ぶ（6マス）</option>
+                    className="chat-target">
+                    {KINDS.map(kind => <option key={kind} value={kind}>{CHAT_TYPES[kind]}</option>)}
                 </select>
                 <input
                     ref={inputRef}
@@ -435,22 +407,23 @@ function ChatSession({ isVisible, user }: { isVisible: boolean; user: ReturnType
                     aria-label="チャット入力"
                     aria-invalid={overLimit || undefined}
                     aria-describedby={user ? 'chat-message-length' : undefined}
-                    className={`min-w-0 flex-1 rounded border border-slate-300/80 px-[5px] py-[5px] text-[13px] text-slate-600 outline-none focus:border-slate-400/60 ${!user ? 'cursor-not-allowed placeholder:text-red-400 bg-slate-200' : 'bg-white/50'}`}
+                    className="chat-input"
                 />
                 {user && (
-                    <span id="chat-message-length" className={`shrink-0 self-center whitespace-nowrap text-xs tabular-nums ${overLimit ? 'font-semibold text-red-700' : 'text-slate-600'}`}>
+                    <span id="chat-message-length" className={`chat-length ${overLimit ? 'font-semibold text-red-700' : ''}`}>
                         {inputLength} / {CHAT_MESSAGE_LIMIT}
                     </span>
                 )}
                 <button
                     type="submit"
-                    disabled={!canWrite || inputLength === 0 || overLimit || isSending}
-                    className="rounded px-[10px] py-[5px] bg-blue-400 text-white text-[14px] disabled:cursor-not-allowed disabled:bg-slate-400/80"
+                    disabled={!canWrite || inputLength === 0 || overLimit || isSending || (destination === 'normal' && !location.ready)}
+                    className="chat-send"
                 >
-                    {isLocating ? '位置情報を取得中' : isSending ? '送信中' : destination === 'global'
-                        ? '全体に送信' : isShoutDestination(destination) ? '叫ぶ' : '送信'}
+                    {isLocating ? '測位中' : isSending ? '送信中' : destination === 'global'
+                        ? '全体に送信' : '送信'}
                 </button>
             </form>
-        </section>
-    );
+        </ChatWindow>
+        {helpOpen && <ChatHelp close={() => setHelpOpen(false)}/>}
+    </>;
 }

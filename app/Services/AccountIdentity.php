@@ -35,10 +35,18 @@ final class AccountIdentity
         return $this->newAccount($email);
     }
 
-    private function newAccount(?string $email): User
+    /** SNSや実在するメールに紐付けず、通常の初期通知を同じ取引で作成する。 */
+    public function createTestUser(string $name, string $textId): User
+    {
+        return DB::transaction(fn () => $this->newAccount(null, [
+            'name' => $name, 'text_id' => strtolower($textId), 'is_test_user' => true,
+        ]), 3);
+    }
+
+    private function newAccount(?string $email, array $testProfile = []): User
     {
         $user = new User(['name' => '', 'email' => $email ?? '', 'password' => Str::random(64)]);
-        $user->forceFill(['text_id' => null, 'email_verified_at' => $email ? now() : null])->save();
+        $user->forceFill($testProfile + ['text_id' => null, 'email_verified_at' => $email ? now() : null])->save();
         Notification::create(['user_id' => $user->id, 'notification_type' => Notification::NOTIFICATION_TYPE_WELCOME]);
         return $user;
     }

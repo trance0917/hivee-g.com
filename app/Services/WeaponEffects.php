@@ -9,6 +9,9 @@ use Illuminate\Support\Collection;
 final class WeaponEffects
 {
     private const LABELS = [
+        // 収穫の倍率とは独立した討伐用の装備効果。
+        'boss_attack_pct' => '討伐攻撃力（%）',
+        'boss_hp_pct' => '最大HP（%）',
         'move_speed' => '移動速度',
         'bag_capacity' => 'カバンの重量上限',
         'hunting_normal_quantity' => '狩猟ノーマルの獲得数',

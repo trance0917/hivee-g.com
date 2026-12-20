@@ -28,7 +28,7 @@ final class WarehouseStock
         $key = ['user_id' => $userId, 'item_id' => $itemId];
         $stock = DB::table('user_items')->where($key);
         if ($delta > 0) {
-            // 加算はDB側で行い、BIGINTのアルカを浮動小数点へ変換しない。
+            // 加算はDB側で行い、BIGINTの在庫数を浮動小数点へ変換しない。
             if (!$stock->increment('quantity', $delta)) {
                 DB::table('user_items')->insert($key + ['quantity' => $delta]);
             }
@@ -59,8 +59,8 @@ final class WarehouseStock
 
     public static function used(int $owner): int
     {
-        $stacked = DB::table('user_items as s')->join('items as i', 'i.id', '=', 's.item_id')
-            ->where('s.user_id', $owner)->where('i.code', '<>', 'arca')->sum('s.quantity');
+        // 全品目を個数で数え、装備だけは倉庫にある個体数を合算する。
+        $stacked = DB::table('user_items')->where('user_id', $owner)->sum('quantity');
         return (int) $stacked + EquipmentInstance::stored($owner)->count();
     }
 

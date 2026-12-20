@@ -3,7 +3,6 @@ import { WeaponDetails, type WeaponInfo } from '../WeaponDetails';
 
 export const categories = { all: 'すべて', harvest: '収穫物', equipment: '装備品', consumable: '消耗品', other: 'その他' };
 const grades = { normal: ['ノーマル', 1], rare: ['レア', 2], super_rare: ['スーパーレア', 3], epic: ['エピック', 4] } as const;
-const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 2 });
 export type InventoryItem = {
     key: string; item_id: number; category: Exclude<keyof typeof categories, 'all'>; code: string; name: string;
     rarity: keyof typeof grades; quantity: string; discardable_quantity: string; id?: number;
@@ -11,24 +10,23 @@ export type InventoryItem = {
     use_effect?: { amount: number; seconds: number | null; code?: string; transfer?: string } | null;
 };
 
-function Diamonds({ item }: { item: Pick<InventoryItem, 'code' | 'rarity'> }) {
-    if (item.code === 'arca') return null;
+// 倉庫と妖精のバッグのどちらも、すべての品目でレアリティを表示する。
+function Diamonds({ item }: { item: Pick<InventoryItem, 'rarity'> }) {
     return <span className="gems" aria-hidden="true">{Array.from({ length: grades[item.rarity][1] }, (_, i) => <i key={i} />)}</span>;
 }
 
 type TileItem = Pick<InventoryItem, 'code' | 'name' | 'rarity' | 'wearer'> & {category: string; quantity: number | string};
 export function ItemTile({ item, selected, onSelect }: { item: TileItem; selected?: boolean; onSelect?: () => void }) {
-    const currency = item.code === 'arca';
     const count = BigInt(item.quantity);
-    const badge = currency ? compact.format(count) : count > 1 ? '×' + count.toLocaleString('ja-JP') : '';
-    const label = [item.name, !currency && grades[item.rarity][0], badge, item.wearer && '装備中'].filter(Boolean).join('、');
+    const badge = count > 1 ? '×' + count.toLocaleString('ja-JP') : '';
+    const label = [item.name, grades[item.rarity][0], badge, item.wearer && '装備中'].filter(Boolean).join('、');
     const contents = <>
         <span className="icon"><ItemArtwork item={item} /><Diamonds item={item} />
             {badge && <span className="quantity">{badge}</span>}
             {item.wearer && <span className="worn">装備中</span>}
         </span><span className="name">{item.name}</span>
     </>;
-    const props = {className: 'item' + (currency ? ' currency' : ''), 'aria-label': label, 'data-rarity': currency ? undefined : item.rarity};
+    const props = {className: 'item', 'aria-label': label, 'data-rarity': item.rarity};
     return onSelect ? <button type="button" {...props} aria-pressed={selected} onClick={onSelect}>{contents}</button>
         : <li {...props}>{contents}</li>;
 }
@@ -36,15 +34,14 @@ export function ItemTile({ item, selected, onSelect }: { item: TileItem; selecte
 export function ItemDetails({ item, busy, onUse, onDiscard }: {
     item: InventoryItem; busy: boolean; onUse: () => void; onDiscard: () => void;
 }) {
-    const currency = item.code === 'arca';
     return <section className="detail" aria-label="アイテム詳細">
-        <div className={'art' + (currency ? ' currency' : '')} data-rarity={currency ? undefined : item.rarity}>
+        <div className="art" data-rarity={item.rarity}>
             <ItemArtwork key={item.code} item={item} large /><Diamonds item={item} />
         </div>
-        <p className="meta">{currency ? '通貨' : categories[item.category]}
-            {!currency && <span className="grade" data-rarity={item.rarity}>{grades[item.rarity][0]}</span>}
+        <p className="meta">{categories[item.category]}
+            <span className="grade" data-rarity={item.rarity}>{grades[item.rarity][0]}</span>
         </p>
-        <h3 className="text-lg font-semibold">{currency ? BigInt(item.quantity).toLocaleString('ja-JP') + ' アルカ' : item.name}</h3>
+        <h3 className="text-lg font-semibold">{item.name}</h3>
         {item.wearer && <p className="owner"><span>装備者</span>{item.wearer}</p>}
         {item.description && <p className="description">{item.description}</p>}
         {item.weapon && <div className="description"><WeaponDetails weapon={item.weapon} /></div>}

@@ -17,7 +17,11 @@
                    class="rounded border border-slate-300 bg-white px-3 py-2 font-normal">
         </label>
         <button class="rounded border border-slate-300 bg-white px-4 py-2 text-sm">検索</button>
-        @if ($search !== '')
+        {{-- 通報の対象者を単独で確認していることを明示し、通常検索にも戻れるようにする。 --}}
+        @if ($userId !== null)
+            <span class="py-2 text-sm">対象ユーザー #{{ $userId }} のみ表示</span>
+        @endif
+        @if ($search !== '' || $userId !== null)
             <a href="{{ route('settings.chat-control.index') }}" class="px-2 py-2 text-sm underline">絞り込みを解除</a>
         @endif
     </form>
@@ -39,7 +43,7 @@
             </thead>
             <tbody>
             @forelse ($users as $user)
-                @php($params = ['user' => $user, 'q' => $search, 'page' => $users->currentPage()])
+                @php($params = ['user' => $user, 'q' => $search, 'page' => $users->currentPage(), 'user_id' => $userId])
                 <tr class="border-t border-slate-200">
                     <th scope="row" class="p-3">
                         {{ $user->name ?: '名前未設定' }}

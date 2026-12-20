@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Enums\CharacterSpecialty;
 use App\Models\Character;
 use App\Services\HarvestDropCalculator;
+use App\Services\TerrainDropBonus;
 use Tests\TestCase;
 
 class HarvestDropCalculatorTest extends TestCase
@@ -52,6 +53,35 @@ class HarvestDropCalculatorTest extends TestCase
                 }
             }
         }
+    }
+
+    public function test_terrain_bonus_multiplies_the_party_boost_and_preserves_the_specialty_split(): void
+    {
+        // 採集2体の補正済みの各枠へ、同じ地形3マス分を掛ける。全体の口数で倍率を比較する。
+        $calculator = new HarvestDropCalculator;
+        foreach (CharacterSpecialty::cases() as $specialty) {
+            foreach ([1, 50] as $level) {
+                $party = $calculator->weights($specialty, $level, 2);
+                $boosted = $calculator->weights($specialty, $level, 2, 15);
+                $this->assertSame(array_sum(array_column($party, 'weight')) * 100, array_sum(array_column($boosted, 'weight')));
+                foreach ($boosted as $i => $slot) {
+                    $this->assertGreaterThanOrEqual(0, $slot['weight']);
+                    if ($slot['rarity'] !== 'normal') {
+                        $this->assertSame($party[$i]['weight'] * 115, $slot['weight']);
+                    }
+                }
+            }
+        }
+    }
+
+    public function test_full_rare_pools_keep_their_ratios_and_cannot_make_normal_negative(): void
+    {
+        // 管理者設定でノーマルの余裕を超えるときも、出ない品を勝手に抽選対象にしない。
+        $rates = [1, 90, 9, 0];
+        $this->assertSame($rates, TerrainDropBonus::apply($rates, 0, 0));
+        $capped = TerrainDropBonus::apply($rates, 5, 0);
+        $this->assertSame([0, 90, 9, 0], $capped);
+        $this->assertSame([0.0, 90.909, 9.091, 0.0], TerrainDropBonus::percentages($capped));
     }
 
     public function test_party_speed_and_reward_use_independent_best_level_and_equipment(): void

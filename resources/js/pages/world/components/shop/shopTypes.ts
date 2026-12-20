@@ -68,6 +68,12 @@ export function orderReference() {
     return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
+// 一覧に戻る操作で、別の明細や通信エラーで未確認の注文を破棄しない。
+export function finishOrderReview(key: string, reference: string, confirmed: string | undefined, missing: string | null) {
+    if (reference !== confirmed && reference !== missing) return;
+    if (pendingIntent(key)?.reference === reference) sessionStorage.removeItem(key);
+}
+
 export function pendingIntent(key: string): Intent | null {
     try {
         return JSON.parse(sessionStorage.getItem(key) ?? 'null');

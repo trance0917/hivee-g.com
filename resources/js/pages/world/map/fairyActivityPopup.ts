@@ -33,12 +33,21 @@ export function createFairyActivityPopup(container: HTMLElement) {
             const activity = fairy.activity!;
             const seconds = Math.max(0, Math.ceil((activity.until - now) / 1000));
             if (activity.phase === 'waiting') return fairy.name + '　' + seconds + '秒後に出発';
+            // 到着後の戦闘待ちは移動時間と区別する。
+            if (fairy.boss) {
+                const prefix = fairy.name + '　' + fairy.boss.name + '\n';
+                if (!seconds && activity.phase === 'bossWaiting') return prefix + '現地到着・戦闘結果を確認中';
+                if (!seconds && activity.phase === 'bossReturning') return prefix + '帰着を確認中';
+                return prefix + activityLabels[activity.phase] + ' ' + travelDuration(seconds);
+            }
             return fairy.name + '　' + activityLabels[activity.phase] + ' ' + travelDuration(seconds);
         }).join('\n');
         if (text !== lastText) { element.textContent = text; lastText = text; }
         const anchor = rows[0];
         const x = Math.max(4, Math.min(container.clientWidth - element.offsetWidth - 4, anchor.x - element.offsetWidth / 2));
-        const y = anchor.top > element.offsetHeight + 8 ? anchor.top - element.offsetHeight - 5 : anchor.bottom + 5;
+        // 現地ではボス本体とHP表示を避け、下側に空きがあるときは足元に出す。
+        const below = anchor.fairy.activity?.phase === 'bossWaiting' && anchor.bottom + element.offsetHeight + 8 < container.clientHeight;
+        const y = !below && anchor.top > element.offsetHeight + 8 ? anchor.top - element.offsetHeight - 5 : anchor.bottom + 5;
         element.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
     }
     return {

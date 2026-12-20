@@ -96,19 +96,16 @@
                         @endif
                     </td>
                     <td class="p-3">
-                        @if ($item->code === 'arca')
-                            不可（通貨）
-                        @else
-                            <form method="post" action="{{ route('settings.items.discardable', ['item' => $item->id, 'category' => $category, 'per_page' => $items->perPage(), 'page' => $items->currentPage()]) }}" class="flex items-center gap-2">
-                                @csrf
-                                @method('PUT')
-                                <select name="is_discardable" aria-label="{{ $item->name }}の廃棄可否" class="rounded border border-slate-300 p-1">
-                                    <option value="1" @selected($item->is_discardable)>可</option>
-                                    <option value="0" @selected(!$item->is_discardable)>不可</option>
-                                </select>
-                                <button class="whitespace-nowrap rounded border border-slate-300 px-3 py-1 hover:bg-slate-100" aria-label="{{ $item->name }}の廃棄設定を保存">保存</button>
-                            </form>
-                        @endif
+                        {{-- 全品目でマスタ上の廃棄可否を使う。ショップの販売設定とは独立して変更できる。 --}}
+                        <form method="post" action="{{ route('settings.items.discardable', ['item' => $item->id, 'category' => $category, 'per_page' => $items->perPage(), 'page' => $items->currentPage()]) }}" class="flex items-center gap-2">
+                            @csrf
+                            @method('PUT')
+                            <select name="is_discardable" aria-label="{{ $item->name }}の廃棄可否" class="rounded border border-slate-300 p-1">
+                                <option value="1" @selected($item->is_discardable)>可</option>
+                                <option value="0" @selected(!$item->is_discardable)>不可</option>
+                            </select>
+                            <button class="whitespace-nowrap rounded border border-slate-300 px-3 py-1 hover:bg-slate-100" aria-label="{{ $item->name }}の廃棄設定を保存">保存</button>
+                        </form>
                     </td>
                 </tr>
             @empty

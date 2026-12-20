@@ -58,6 +58,8 @@ final class ExpeditionClock
     {
         $owner = User::withTrashed()->lockForUpdate()->findOrFail($member->user_id);
         $fairy = Character::lockForUpdate()->findOrFail($member->character_id);
+        // 出発待ちの間は駐屯中。収穫に出た時点で自然回復を止める。
+        Bosses\FairyHealth::pause($fairy, $owner->village_id, $when->timestamp);
         $fairy->stationed_at = null;
         $fairy->save();
         $mastery = HuntingMastery::forTarget($owner->id, $owner->village_id, $member->expedition->target_id);
@@ -134,6 +136,7 @@ final class ExpeditionClock
             $member->update(['settled_at' => $member->returns_at ?? $when, 'unloaded_at_return' => $unload, 'rewards' => $rewards]);
             Notification::recordHarvestReturn($trip, $member, $owner, $fairy, $bag);
             $fairy->stationed_at = $member->settled_at;
+            Bosses\FairyHealth::resume($fairy, $member->settled_at->timestamp);
             $fairy->harvest_expedition_id = null;
             $fairy->save();
         }

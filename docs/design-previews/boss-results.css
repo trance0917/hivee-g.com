@@ -1,0 +1,253 @@
+/* 既存の手帳と同じ地図・飾り枠を使い、スクロールは見出しの下だけに収める。 */
+* { box-sizing:border-box }
+:root {
+  --ink:#243549; --line:#dccaa7; --gold:#896128; --soft:#74685b; --paper:#fffbf1;
+  font:15px/1.5 "Yu Mincho",YuMincho,"Hiragino Mincho ProN","Noto Serif CJK JP",serif;
+  color:var(--ink); font-weight:500; font-variant-numeric:tabular-nums;
+}
+body,h1,h2,h3,p,dl,dd {margin:0}
+body {background:#efe4c7}
+button {border:0;padding:0;cursor:pointer;font:inherit;color:inherit;background:transparent;touch-action:manipulation}
+button:focus-visible {outline:2px solid #9d6030;outline-offset:2px}
+h1:focus,h2:focus {outline:0}
+svg {width:1.22em;height:1.22em;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.symbols {position:absolute;width:0;height:0}
+.map {position:fixed;inset:0;background:url(harvest-map.jpg) center/cover}
+.reopen {position:fixed;left:14px;top:12px;display:flex;align-items:center;gap:7px;padding:8px 14px;background:#493920;color:#fffae9;border:1px solid #dcb25e;border-radius:6px}
+body:has(#result[open]) .reopen {visibility:hidden}
+dialog {
+  color:var(--ink);padding:0;border:1px solid #e1bb70;overflow:visible;
+  border-radius:10px;background:linear-gradient(120deg,#fffcf5,#fbf6e8);
+  box-shadow:inset 0 0 0 2px #fffdf9,0 15px 35px #37210038,0 3px 9px #4a34192b;
+}
+#result {width:min(846px,calc(100vw - 40px));max-width:none;max-height:calc(100dvh - 46px)}
+dialog[open] {display:flex;flex-direction:column}
+#result::backdrop {background:#fff6dd3b;backdrop-filter:blur(5px)}
+.trim {position:absolute;pointer-events:none;z-index:3}
+.nw {width:65px;left:-9px;top:-8px}
+.se {width:65px;right:-9px;bottom:-8px}
+.south {width:108px;left:50%;bottom:-10px;transform:translateX(-50%)}
+.windowbar {display:flex;align-items:center;flex:none;margin:0 6px;min-height:46px;border-bottom:1px solid #e5cf9f;padding:4px 4px 3px 14px;gap:12px}
+.windowbar h1,.windowbar h2 {font-size:17px;letter-spacing:.05em;margin-right:auto}
+.close,.plain {display:inline-flex;align-items:center;justify-content:center;gap:6px;color:#6d604c}
+.close {width:34px;height:34px;color:#526177;border-radius:4px}
+.close svg {width:20px;height:20px;stroke-width:1.4}
+.plain {min-height:34px;font-size:13px;color:#745835}
+.plain:hover {text-decoration:underline;text-underline-offset:4px}
+.close:hover,.history-entry:hover {background:#f3ead6}
+#scroll,.sheet-body {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bcab8d transparent}
+#scroll {padding:14px 14px 18px;margin:0 6px 5px}
+.banner {position:relative;isolation:isolate;display:flex;align-items:center;height:clamp(170px,22vh,205px);border-radius:6px;overflow:hidden;background:#042936;color:#fff9e6}
+.banner:before {content:"";position:absolute;inset:0;z-index:-1;background:url(boss-tomori.webp) 50% 51%/cover}
+.banner:after {content:"";position:absolute;inset:5px;border-radius:3px;border:1px solid #ffe29a70;pointer-events:none}
+.legend {text-align:center;width:51%;text-shadow:0 2px 3px #022333}
+.verdict,.rule,.place,.party,.party span,#tabs button,.section-title,.group-label,.fairies header,.rates {display:flex;align-items:center;justify-content:center}
+.verdict {gap:5px;color:#ffdb87;line-height:1.22}
+.verdict svg {width:45px;height:52px;filter:drop-shadow(0 1px 1px #573500)}
+.verdict svg:last-child {transform:scaleX(-1)}
+.verdict strong {font-size:clamp(34px,4vw,43px);letter-spacing:.12em;padding-left:.12em;background:linear-gradient(#fff8c3 20%,#ffc65b 90%);background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 2px 2px #452602)}
+.rule {color:#f0c26d;gap:7px;margin:4px 0 6px}
+.rule:before,.rule:after {content:"";width:24%;height:1px;background:linear-gradient(to right,transparent,#dcbc73)}
+.rule:after {transform:rotate(180deg)}
+.rule svg {height:12px;width:12px}
+.legend h2 {font-size:22px;letter-spacing:.07em}
+.place {margin-top:6px;gap:6px;color:#eef6f6;font-size:13px}
+.place span {border-left:1px solid #d2e8e597;padding-left:12px;margin-left:6px;line-height:1.1}
+.timeout .banner:before {filter:saturate(.35) brightness(.82)}
+.timeout .verdict strong {color:#fff4df}
+.timeout .verdict svg {visibility:hidden}
+.party {padding:13px 0;flex-wrap:wrap;font-size:13px;color:#655c4f}
+.party span {gap:7px;line-height:1.2;padding:0 22px}
+.party span+span {border-left:1px solid var(--line)}
+.party b {font-size:15px;color:var(--ink)}
+.party svg {color:#957139;width:17px;height:17px}
+#tabs {display:grid;grid-template-columns:repeat(3,1fr);position:sticky;top:0;z-index:1;border-bottom:1px solid #bd9354;background:#f6efdf;border-radius:6px 6px 0 0}
+#tabs button {position:relative;min-height:42px;font-size:15px;font-weight:bold;color:#715835}
+#tabs svg {margin-right:7px}
+#tabs button+button:before {content:"";position:absolute;left:0;height:50%;border-left:1px solid var(--line)}
+#tabs b {display:none}
+#tabs button:hover {background:#f0e4ca}
+#tabs [aria-pressed=true],#tabs [aria-pressed=true]:hover {background:linear-gradient(#806039,#634627);color:#fff8e5;border-radius:5px 5px 0 0}
+#tabs [aria-pressed=true]:before,#tabs [aria-pressed=true]+button:before {display:none}
+#report {padding:0 4px}
+.stats {display:grid;grid-template-columns:repeat(4,1fr);text-align:center;padding:17px 0 5px}
+.stats div+div {border-left:1px solid var(--line)}
+dt {color:var(--soft);font-size:13px}
+dd {font-weight:bold;font-size:25px;line-height:1.28;margin-top:2px}
+dd small {font-size:15px;margin-left:3px}
+.stats div:first-child dd {color:var(--gold)}
+.stats div:last-child dd,.fairies strong,.section-title .bonus {color:#286457}
+.section-title {font-size:16px;gap:9px;margin:15px 0 9px}
+.section-title h2 {font-size:inherit;letter-spacing:.04em}
+.section-title span {font-size:13px;color:#685945}
+.section-title i {height:1px;flex:1;background:var(--line)}
+.info {width:18px;height:18px;border:1px solid #bb965f;color:var(--gold);font:bold 13px Georgia,serif;border-radius:50%;position:relative}
+.info:before {content:"";position:absolute;inset:-9px}
+.info:hover {background:#f3dfb7}
+.loot {display:grid;grid-template-columns:2fr 4fr 1fr;gap:20px;align-items:start}
+.loot-group {min-width:0}
+.group-label {background:#f3ecdc;color:#6e5c43;padding:3px 2px;font-size:13px;gap:6px;margin-bottom:9px;border-radius:3px}
+.group-label span {font-weight:bold}
+.loot-group:last-child .group-label {color:#8b530d;background:linear-gradient(90deg,#f8e9ca,#f8deb0,#f8e9ca)}
+.loot-grid {display:grid;grid-template-columns:repeat(var(--slots),minmax(0,1fr));gap:5px}
+.drop {border-radius:5px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.frame {--rim:#c7bca8;--wash:#faf9f5;position:relative;border:1px solid var(--rim);background:var(--wash);display:grid;place-items:center;border-radius:7px;width:min(80px,100%);aspect-ratio:1}
+/* 初稿の夜光墨と2列2行の素材画像から参加・貢献で共通の4点だけを使う。霊的素材は個別の透過画像。 */
+.frame i {position:absolute;width:92%;height:92%;background:center/contain no-repeat}
+.frame :is(.ink,.cups,.gland,.lantern) {width:83%;height:83%;background-image:url(boss-tomori-parts.webp);background-size:200% 200%}
+.frame .ink {background-image:url(boss-tomori-loot.webp);background-size:300% 200%;background-position:50% 0}
+.frame .cups {background-position:100% 0}
+.frame .gland {background-position:0 100%}
+.frame .lantern {background-position:100% 100%}
+.frame .breath {background-image:url(boss-tomori-breath.webp)}
+.frame .echo {background-image:url(boss-tomori-echo.webp)}
+.frame .flame {background-image:url(boss-tomori-flame.webp)}
+.frame .spirit {background-image:url(boss-tomori-spirit.webp)}
+.grade-0 {color:#696155}
+.grade-1 {color:#216f99;--rim:#76badd;--wash:#ebf8ff}
+.grade-2 {color:#794998;--rim:#b896d9;--wash:#faf5ff;--glow:#b685e56b}
+.grade-3 {color:#966220;--rim:#e2a348;--wash:#fff9df;--glow:#f0b64b91}
+.frame:is(.grade-2,.grade-3) {box-shadow:inset 0 0 10px var(--glow)}
+.loot-group:last-child .frame {background:radial-gradient(#fffef3 28%,#fff3ce);box-shadow:0 1px 7px #e7ae465c,inset 0 0 14px #f1ac4c8a}
+.drop:hover .frame,.drop:focus-visible .frame {outline:1px solid #ad772f;outline-offset:2px}
+.label {max-width:100%;font-size:13px;line-height:1.4;overflow-wrap:anywhere;text-wrap:balance}
+.partial {grid-template-columns:2fr 5fr;align-items:center}
+.partial p {padding-left:4%;font-size:14px;color:var(--soft)}
+.fairies {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fairies article {padding:10px 14px;background:#fffdf7b3;border:1px solid #e1d2b6;border-radius:5px}
+.fairies header {justify-content:start;gap:6px}
+.fairies img {width:23px;height:23px;object-fit:contain}
+.fairies h3 {font-size:16px;line-height:1.3}
+.fairies small {font-size:13px;color:var(--soft)}
+.fairies strong {margin-left:auto;font-size:15px}
+.fairies p {color:var(--soft);font-size:13px;margin:4px 0 0 29px}
+.fairies b {color:var(--ink)}
+/* 数字と並び順は同一の参加データから。自分の行と所属村を同じ色で示す。 */
+.standing {margin:15px 0 7px;color:#604624;background:#f6ead2;border-radius:4px;padding:8px 14px;font-size:14px}
+.standing b {font-size:18px}
+.standing span {float:right;line-height:27px}
+table {width:100%;border-collapse:collapse;text-align:right;font-size:15px}
+th,td {padding:7px 13px;border-bottom:1px solid #e6d9bc}
+th {color:var(--soft);font-size:13px;font-weight:500}
+td:first-child,th:first-child {text-align:center;width:12%}
+td:nth-child(2),th:nth-child(2) {text-align:left;width:38%}
+td:last-child {width:19%}
+td i {display:block;height:3px;margin-top:4px;background:linear-gradient(90deg,#b68943 var(--pct),#ede1c9 var(--pct));border-radius:4px}
+.who {display:flex;gap:11px;align-items:center}
+.who img {width:36px;height:36px;border:1px solid #dac597;background:#fffaf0;object-fit:contain;border-radius:50%;padding:3px}
+.who small,.history-entry small {display:block;color:var(--soft);font-size:12px}
+.inline-count {display:none}
+.who em {color:#32625b;font-size:11px;font-style:normal}
+.who .mvp {font-weight:bold;color:#865315;border:1px solid #dcbc71;background:#fff0c6;border-radius:3px;padding:0 4px}
+.mine {background:#e4f1e8}
+.rank {display:inline-flex;gap:4px;align-items:center;font-weight:bold}
+.r1 {color:#a06510}
+.r1 svg {fill:#fad17c}
+.r2 {color:#647787}
+.r3 {color:#a06748}
+#sheet {width:min(394px,calc(100vw - 32px));max-height:85dvh;box-shadow:0 12px 35px #231b164d}
+#sheet::backdrop {background:#24262349;backdrop-filter:blur(2px)}
+.sheet-body {padding:16px 19px 19px;font-size:14px}
+.sheet-body h3 {font-size:16px;margin:0 0 5px}
+.sheet-body p+h3 {margin-top:16px}
+.item-detail {display:flex;align-items:center;gap:15px;margin-bottom:14px}
+.item-detail .frame {width:clamp(88px,28vw,120px);max-width:none;flex:none}
+.fine {border-top:1px solid var(--line);padding-top:12px;margin-top:13px;color:var(--soft);font-size:13px}
+/* 候補の選択枠はプレビューにだけ連動させ、獲得品の行は固定する。 */
+/* 各候補の説明の長さが違っても、次にタップする位置は動かさない。 */
+#preview p {min-height:3em}
+@media(max-width:385px) {#preview p {min-height:4.5em}}
+.choices {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:9px}
+.choices button {display:grid;justify-items:center;gap:5px;color:var(--soft);font-size:13px}
+.choices .frame {width:min(100%,70px)}
+.choices button:hover,.choices [aria-pressed=true],.fine b {color:var(--ink)}
+.choices [aria-pressed=true] {font-weight:bold}
+.choices [aria-pressed=true] .frame {outline:2px solid #97662b;outline-offset:1px}
+.fine b {display:inline-block;margin-bottom:3px}
+.rates {margin:11px 0 16px;font-size:13px;gap:3px}
+.rates div {text-align:center;background:#f0ebdd;padding:5px;flex:1;border-radius:3px}
+.rates .earned {color:#fff;background:#795832}
+.history-entry {display:flex;align-items:center;width:100%;text-align:left;gap:9px;padding:12px 2px}
+.history-entry+.history-entry {border-top:1px solid var(--line)}
+.history-entry span {margin-left:auto;color:var(--gold)}
+@media(max-width:755px) {
+  .party span {padding:0 12px}
+  .loot {gap:10px}
+  .label,.group-label {font-size:12px}
+  .group-label {gap:3px}
+  .fairies article {padding:8px}
+}
+@media(max-width:660px) {
+  #result {width:calc(100vw - 20px);max-height:calc(100dvh - 30px)}
+  #scroll {margin:0 3px 5px;padding:9px 7px 12px}
+  .windowbar {min-height:42px;gap:10px}
+  .nw,.se {width:49px}
+  .south {width:85px}
+  #report {padding:0}
+  .banner {height:155px}
+  .banner:before {background-position:49% 51%}
+  .legend {width:55%}
+  .verdict {gap:2px}
+  .verdict strong {font-size:clamp(22px,6vw,32px);letter-spacing:.06em}
+  .verdict svg {width:24px;height:35px}
+  .legend h2 {font-size:clamp(15px,4vw,19px);letter-spacing:.01em}
+  .place {font-size:11px;gap:3px;margin-top:6px}
+  .place span {padding-left:5px;margin-left:3px}
+  .rule {margin:3px 0}
+  .party {font-size:12px;gap:6px 0;padding:10px 0}
+  .party svg {display:none}
+  .party span {gap:3px;padding:0 6px}
+  .party b {font-size:12px}
+  #tabs button {font-size:14px;min-height:43px}
+  #tabs b {display:inline}
+  #tabs span {display:none}
+  #tabs svg {margin-right:4px}
+  .stats {padding-top:14px}
+  dt,.section-title span {font-size:12px}
+  dd {font-size:19px}
+  dd small {font-size:12px}
+  .section-title {font-size:15px;margin:11px 0 8px}
+  .loot {grid-template-columns:2fr 1fr;gap:10px 14px}
+  .loot-group:nth-child(2) {grid-area:2 / 1 / 3 / 3}
+  /* 390px幅では7文字の部位名まで4列に収め、狭い端末では折り返す。 */
+  .loot-group:nth-child(2) .loot-grid {gap:4px}
+  .frame {max-width:68px}
+  .drop {gap:4px}
+  .label {font-size:12px}
+  .group-label {margin-bottom:6px}
+  .partial {display:block}
+  .partial p {margin-top:7px;padding:6px;text-align:center;font-size:13px}
+  .fairies {grid-template-columns:1fr;gap:6px}
+  .fairies article {padding:7px 11px}
+  .fairies p {margin-top:1px;font-size:12px}
+  .fairies h3,.fairies strong {font-size:14px}
+  .standing {font-size:13px;padding:6px 8px}
+  .standing b {font-size:16px}
+  .standing span {line-height:24px}
+  th,td {padding:6px 3px;font-size:13px}
+  th {font-size:12px}
+  td:nth-child(2),th:nth-child(2) {width:44%}
+  .count {display:none}
+  .inline-count {display:inline}
+  .who {gap:5px}
+  .who img {width:29px;height:29px}
+  .who small {font-size:11px}
+}
+@media(max-width:440px) {
+  .banner {height:clamp(118px,34vw,145px)}
+  .place {font-size:10.5px}
+  .windowbar h1 {font-size:16px}
+}
+@media(max-width:370px) {
+  .verdict svg {width:18px}
+  .place svg {display:none}
+  .party {display:grid;grid-template-columns:1.35fr 1fr;padding-inline:5%}
+  .party span {padding:0 4px}
+  .party span:nth-child(odd) {border-left:none}
+  .party svg {display:block;width:14px;height:14px}
+  #tabs button {font-size:13px}
+  #tabs svg {width:14px;margin-right:3px}
+  dd {font-size:16px}
+  .who img {display:none}
+  .partial p {text-align:left}
+}

@@ -15,7 +15,9 @@ class VillageTravelRoutes
     {
         $cells = DB::table('villages as v')->join('terrains as t', 't.code', '=', 'v.terrain_code')
             ->where('t.movement_cost', '>=', 0)
-            ->selectRaw('v.hex_id, v.terrain_code, COALESCE(v.can_pass,t.can_pass) as passable, COALESCE(v.is_developable,t.is_developable) as station')
+            // 経路・収穫は従来のマス単位、駐屯先は開村済みの中心だけに絞る。
+            ->selectRaw('v.hex_id, v.terrain_code, COALESCE(v.can_pass,t.can_pass) as passable,
+                CASE WHEN v.center_village_id = v.id THEN COALESCE(v.is_developable,t.is_developable) ELSE 0 END as station')
             ->get()->keyBy('hex_id');
         if (!isset($cells[$origin])) {
             return [];

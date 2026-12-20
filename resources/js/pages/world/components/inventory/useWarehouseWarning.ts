@@ -10,15 +10,16 @@ export function isOverCapacity({ used, capacity }: WarehouseUsage) {
     return used > capacity;
 }
 
-export function useWarehouseWarning({ userId, bonusDate, inventoryOpen, shopOpen, trips }: {
-    userId?: number; bonusDate: string; inventoryOpen: boolean; shopOpen: boolean; trips: Trip[];
+export function useWarehouseWarning({ userId, bonusDate, gpsReceipt, inventoryOpen, shopOpen, trips }: {
+    userId?: number; bonusDate: string; gpsReceipt?: string; inventoryOpen: boolean; shopOpen: boolean; trips: Trip[];
 }) {
     const characters = useCharacters();
     // 持ち込み品は予約時には倉庫に残り、合同遠征でも各妖精の出発時に消費される。
     const departures = useMemo(() => trips.flatMap(t => t.members
         .filter(m => m.mine && m.departed_at && !m.settled_at && m.supplies.length)
         .map(m => t.id + '-' + m.id)).join(','), [trips]);
-    const revision = useMemo(() => ({ characters, bonusDate, departures }), [characters, bonusDate, departures]);
+    // 現地収穫では妖精の状態が変わらないため、受取日時を使って倉庫の残数を再取得する。
+    const revision = useMemo(() => ({ characters, bonusDate, gpsReceipt, departures }), [characters, bonusDate, gpsReceipt, departures]);
     const [overCapacityOwner, setOverCapacityOwner] = useState<number | null>(null);
     const updateUsage = useCallback((usage: WarehouseUsage) => {
         setOverCapacityOwner(userId && isOverCapacity(usage) ? userId : null);

@@ -13,7 +13,8 @@ final class CharacterWeapons
     private function atHome(User $owner, Character $fairy): bool
     {
         return $owner->village_id !== null && (int) $fairy->village_id === $owner->village_id
-            && $fairy->destination_village_id === null && !$fairy->harvest_expedition_id;
+            // 討伐中の装備・バッグは確定時まで固定。
+            && !$fairy->boss_sortie_id && $fairy->destination_village_id === null && !$fairy->harvest_expedition_id;
     }
 
     public function options(User $owner, Character $fairy, WarehouseCrafting $crafting): array

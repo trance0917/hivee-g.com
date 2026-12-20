@@ -32,10 +32,8 @@ class AppServiceProvider extends ServiceProvider
             $view->with('modelStages', array_values($stages));
         });
 
-        // 複数の村に届くシャウトは、2種類を合わせて1アカウントあたり毎分3回。
-        RateLimiter::for('chat-shout', fn (Request $request) => in_array($request->input('type'), ['shout_3', 'shout_6'], true)
-            ? Limit::perMinute(3)->by($request->user()->id)
-            : Limit::none());
+        // 通常チャットの現在地更新でメッセージの送信枠を使わない。
+        RateLimiter::for('chat-location', fn (Request $request) => Limit::perMinute(30)->by($request->user()->id));
 
         Event::listen(function (SocialiteWasCalled $event) {
             $event->extendSocialite('line', \SocialiteProviders\Line\Provider::class);

@@ -113,6 +113,10 @@ return [
     ],
 
     'ignore_paths' => [
+        // 現地収穫の測位情報・プレビュー・収穫結果をリクエスト履歴に残さない。
+        'api/world/gps-harvest*',
+        // 通常チャットの一時的な現在地をリクエスト履歴に残さない。
+        'api/chat/location',
         'login/*',
         'livewire*',
         'nova-api*',

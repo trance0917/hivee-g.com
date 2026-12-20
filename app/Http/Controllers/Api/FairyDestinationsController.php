@@ -18,7 +18,8 @@ final class FairyDestinationsController
         $clock->settle();
         CharacterArrivals::settle($request->user()->id);
         $fairy = $request->user()->characters()->with('stayVillage:id,hex_id')->findOrFail($character);
-        abort_unless($fairy->specialty && $fairy->stayVillage && !$fairy->destination_village_id && !$fairy->harvest_expedition_id, 409, 'この妖精は現在出発できません。');
+        // 討伐参加中は行き先を変更できない。
+        abort_unless(!$fairy->boss_sortie_id && $fairy->specialty && $fairy->stayVillage && !$fairy->destination_village_id && !$fairy->harvest_expedition_id, 409, 'この妖精は現在出発できません。');
         $harvest = $mode === 'harvest';
         $local = false;
         if ($harvest) {

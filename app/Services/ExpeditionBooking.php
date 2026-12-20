@@ -40,6 +40,8 @@ final class ExpeditionBooking
             $trip = $join ? HarvestExpedition::lockForUpdate()->findOrFail($join) : null;
             $owner = User::lockForUpdate()->findOrFail($actor->id);
             $fairy = $owner->characters()->lockForUpdate()->findOrFail($data['character_id']);
+            // 旧テスト村を初期化した直後は、所属と駐屯先が決まるまで出発・合流させない。
+            abort_unless($owner->village_id, 409, '先に所属村を選んでください。');
             $supplies = collect($data['supplies'] ?? [])->map(fn ($s) => [(int) $s['item_id'], (int) $s['quantity']])->sort()->values()->all();
             $fingerprint = hash('sha256', json_encode([$join, $target?->id, $fairy->id, $join ? null : $data['mode'],
                 $join ? null : ($data['title'] ?? null), $join ? null : ($data['minutes'] ?? 5), $supplies], JSON_THROW_ON_ERROR));
@@ -52,7 +54,8 @@ final class ExpeditionBooking
                 return $receipt->expedition_id;
             }
             abort_unless($fairy->specialty && $fairy->name && $fairy->village_id && ! $fairy->destination_village_id
-                && ! $fairy->harvest_expedition_id, 409, 'この妖精は出発できません。');
+                // 討伐中も村IDは出発地を指すため、別途派遣中かを確認する。
+                && ! $fairy->boss_sortie_id && ! $fairy->harvest_expedition_id, 409, 'この妖精は出発できません。');
             $effects = WeaponEffects::active($fairy);
             abort_if($this->bags->bagLoad($fairy, $effects)['full'], 409, 'カバンがいっぱいです。');
             $now = now()->startOfSecond();

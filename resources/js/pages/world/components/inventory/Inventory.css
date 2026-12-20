@@ -17,7 +17,7 @@
   [data-rarity="rare"] { --edge: #88b6d1; --wash: #e0eff8; --ink: #275e7f; }
   [data-rarity="super_rare"] { --edge: #b394d0; --wash: #ece3f6; --ink: #714595; }
   [data-rarity="epic"] { --edge: #d6a958; --wash: #f8e8bf; --ink: #81571e; }
-  .currency { --edge: #d9c9a4; --wash: #f5eedb; }
+  /* 一覧と詳細はどのカテゴリもレアリティの枠色を共用する。 */
   .item, .art { border: 1px solid var(--edge); background: radial-gradient(ellipse at 45% 32%,#fffcf6 20%,var(--wash)); }
   :is(.item,.art):is([data-rarity="super_rare"],[data-rarity="epic"]) { box-shadow: inset 0 0 12px color-mix(in srgb,var(--edge) 43%,transparent); }
   .item { container-type: inline-size; display: flex; flex-direction: column; align-items: stretch; width: 100%; min-width: 0; padding: 6px 4px 7px; border-radius: 6px; }

@@ -77,6 +77,23 @@ class Notification extends Model
     public const TYPE_ANNOUNCEMENT = 500;
     public const TYPE_VILLAGE_LEVEL = 600;
 
+    public const TYPE_BOSS = 700;
+
+    // 長い素材名でも通知本文の255文字を越えないよう、品目の境界で分ける。
+    public static function recordBoss(User $user, BossEvent $event, array $names): void
+    {
+        $title = $event->rules['name'].($event->hp ? '・時間切れ' : '・討伐成功');
+        $message = $title;
+        foreach ($names ?: ['獲得品なし'] as $name) {
+            if (mb_strlen($message.$name) > 245) {
+                self::publish($user, self::TYPE_BOSS, $event, $message);
+                $message = $title;
+            }
+            $message .= '　'.$name;
+        }
+        self::publish($user, self::TYPE_BOSS, $event, $message);
+    }
+
     public static function recordAnnouncement(User $recipient, string $message): self
     {
         return self::publish($recipient, self::TYPE_ANNOUNCEMENT, null, $message);
@@ -211,7 +228,7 @@ class Notification extends Model
         }
 
         return match ($this->notification_type) {
-            self::TYPE_VILLAGE_NAME, self::TYPE_ANNOUNCEMENT, self::TYPE_VILLAGE_LEVEL => $this->value,
+            self::TYPE_VILLAGE_NAME, self::TYPE_ANNOUNCEMENT, self::TYPE_VILLAGE_LEVEL, self::TYPE_BOSS => $this->value,
             self::TYPE_FOLLOW => $this->value.'さんにフォローされました。',
             self::TYPE_HARVEST_RETURN => $this->harvestReturnMessage(),
             default => '新しい通知が届きました。',

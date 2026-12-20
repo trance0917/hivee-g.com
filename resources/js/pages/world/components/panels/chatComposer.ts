@@ -1,4 +1,5 @@
-export type ChatDestination = 'village' | 'global' | 'direct' | 'shout_3' | 'shout_6';
+// 下書きは4種類の送信先ごとに独立させ、通常の範囲はサーバーに任せる。
+export type ChatDestination = 'village' | 'direct' | 'global' | 'normal';
 
 export const CHAT_MESSAGE_LIMIT = 100;
 
@@ -7,9 +8,6 @@ export function chatMessageLength(input: string): number {
     return Array.from(input.trim()).length;
 }
 
-export function isShoutDestination(destination: ChatDestination): boolean {
-    return destination === 'shout_3' || destination === 'shout_6';
-}
 export type ChatRecipient = { id: number; name: string; text_id: string };
 
 export type ComposerState = {

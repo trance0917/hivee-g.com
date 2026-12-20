@@ -31,7 +31,8 @@ export default function Index() {
 
     return (
         <>
-            {user && !user.profile_setup_required && <LoginBonus key={user.id} owner={user.id}/>}
+            {/* ワールドと同様、受取状態を画面名とユーザーIDの組み合わせで区別する。 */}
+            {user && !user.profile_setup_required && <LoginBonus key={`login-bonus-${user.id}`} owner={user.id}/>}
             <div id="home" className="home-page relative isolate overflow-clip">
                 <div className="absolute inset-0 bg-cover bg-[center_50%] saturate-[1.0] animate-[pulse-brightness_4s_ease-in-out_infinite]"
                      style={{

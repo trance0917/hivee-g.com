@@ -11,16 +11,15 @@ class ShopCatalog
 {
     private const ITEM_CATEGORIES = ['equipment', 'consumable', 'other'];
 
-    /** セット・ガチャの候補には、単品価格が未設定の品目も含む。 */
+    /** セット・ガチャの候補には、単品価格が未設定の品目も含む。購入時の再判定と同じ対象カテゴリに絞る。 */
     public static function rewardItems(): Builder
     {
-        return Item::where('code', '<>', 'arca')
-            ->whereHas('category', fn ($query) => $query->whereIn('code', self::ITEM_CATEGORIES));
+        return Item::whereHas('category', fn ($query) => $query->whereIn('code', self::ITEM_CATEGORIES));
     }
 
     public static function acceptsReward(Item $item): bool
     {
-        return $item->code !== 'arca' && in_array($item->category->code, self::ITEM_CATEGORIES, true);
+        return in_array($item->category->code, self::ITEM_CATEGORIES, true);
     }
 
     public function packs(): Collection

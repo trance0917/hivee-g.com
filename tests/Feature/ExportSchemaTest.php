@@ -47,7 +47,11 @@ class ExportSchemaTest extends TestCase
         $this->assertSame(0, $copy->query('SELECT COUNT(*) FROM villages')->fetchColumn());
         $this->assertSame(1, $source->query('SELECT COUNT(*) FROM villages')->fetchColumn());
 
+        // 照合ではスキーマが変化しても前回のファイルを上書きしない。
+        $this->artisan('schema:export --check')->assertSuccessful();
         $source->exec('ALTER TABLE fairies ADD COLUMN weight INTEGER');
+        $this->artisan('schema:export --check')->assertFailed();
+        $this->assertSame($first, file_get_contents($path));
         $this->artisan('schema:export')->assertSuccessful();
         $this->assertStringContainsString('weight INTEGER', file_get_contents($path));
     }

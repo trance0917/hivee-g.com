@@ -10,6 +10,8 @@ use App\Models\Village;
 use App\Services\CharacterArrivals;
 use App\Services\HuntingMastery;
 use App\Services\HarvestCollection;
+use App\Services\VillageFounding;
+use App\Services\VillageTerritory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,12 +35,13 @@ class VillageMembershipController extends Controller
             'residents_count' => $village->residents_count,
             'stationed_characters_count' => $village->stationed_characters_count,
             'level' => $village->level,
-        ];
+        ] + VillageTerritory::details($village); // 狩場は選択したマスのまま、村長とボーナスは所属する村のものを表示する。
 
         // ワールドの村情報を開いたときだけ収穫枠を読む。初回入村の確認画面でもこのAPIを使う。
         if ($request->boolean('with_harvest_items')) {
             $terrainItems = $village->terrain_code === null ? collect() : HarvestCollection::terrainSlots($request->user()->id, $village->terrain_code);
-            $details['harvest_items'] = $terrainItems->concat($village->specialDropItemPreviews());
+            // 地形の7枠に続けて、妖精・現地で入手可能な村独自品を表示する。
+            $details['harvest_items'] = $terrainItems->concat($village->allDropItemPreviews());
         }
 
         if ($request->boolean('with_stationed_preview')) {
@@ -58,6 +61,23 @@ class VillageMembershipController extends Controller
         return response()->json($details)->header('Cache-Control', 'private, no-store');
     }
 
+    /** 同じ地図から既存村と開村候補の両方を選べる。確認中は土地や所属を確保しない。 */
+    public function selection(Village $village): JsonResponse
+    {
+        return response()->json(VillageFounding::preview($village));
+    }
+
+    public function found(Request $request, Village $village, InitialDataController $initialData): JsonResponse
+    {
+        // 確認内容を照合した後で開村し、従来の初回入村と同じデータで開始画面を進める。
+        $input = $request->validate(['version' => ['required', 'string', 'size:64']], [
+            'version.*' => '開村する土地をもう一度確認してください。',
+        ]);
+        VillageFounding::found($request->user(), $village, $input['version']);
+
+        return $initialData($request);
+    }
+
     public function join(Request $request, Village $village, InitialDataController $initialData): JsonResponse
     {
         DB::transaction(function () use ($request, $village): void {
@@ -75,7 +95,7 @@ class VillageMembershipController extends Controller
 
             $user->enterVillage($village, now());
             $user->save();
-        });
+        }, 3);
 
         // 最新の所属と所有妖精をまとめて返し、画面側で次の手順を判定する。
         return $initialData($request);

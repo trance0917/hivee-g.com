@@ -86,14 +86,15 @@ export async function setNoticesEnabled(owner: number, enable: boolean) {
 }
 
 /** 呼び出し元は本人向けのライブ配信だけ。履歴の取得やタブ復帰は通知の契機にしない。 */
-export async function deliverBrowserNotice(owner: number, notice: BrowserNotice | null, signal: AbortSignal): Promise<void> {
+// ワーカー起動を待つ間にミュートされた通知を送らない。
+export async function deliverBrowserNotice(owner: number, notice: BrowserNotice | null, signal: AbortSignal, allowed = () => true): Promise<void> {
     if (!notice || signal.aborted || !noticesEnabled(owner) || browserPermission() !== 'granted') return;
     try {
         const worker = await activeWorker();
-        if (signal.aborted || !noticesEnabled(owner) || browserPermission() !== 'granted') return;
+        if (signal.aborted || !allowed() || !noticesEnabled(owner) || browserPermission() !== 'granted') return;
         if (worker.state === 'redundant') {
             workerPromise = undefined;
-            return deliverBrowserNotice(owner, notice, signal);
+            return deliverBrowserNotice(owner, notice, signal, allowed);
         }
         worker.postMessage({type:'world:notify', owner, notice});
     } catch {

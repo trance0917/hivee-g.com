@@ -15,7 +15,7 @@ class InitialDataController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         // 発言・所属村の主体はユーザー。操作中の単一妖精という概念はなくす。
-        $user = User::select(['id', 'text_id', 'village_id', 'village_naming_pending', 'name', 'avatar', 'name_changed_at', 'text_id_changed_at'])
+        $user = User::select(['id', 'text_id', 'village_id', 'village_naming_pending', 'name', 'avatar', 'bio', 'name_changed_at', 'text_id_changed_at'])
             // 地図の初期位置にはユーザーの所属村の座標を使う。入村直後にも同じ形式で返す。
             // 強調するセルは座標から推測せず、所属村のH3 IDで特定する。
             ->with(['village:id,hex_id,name,name_changed_at,terrain_code,latitude,longitude,level,exp', 'village.terrain:code,name'])
@@ -25,6 +25,8 @@ class InitialDataController extends Controller
             ->append('profile_setup_required');
 
         if ($user) {
+            // プロフィール設定を再度開いたときに保存済みの文章を復元する。
+            $user->makeVisible('bio');
             $user->makeHidden(['name_changed_at', 'text_id_changed_at']);
             $user->setAttribute('has_custom_avatar', (bool) $user->avatar);
             foreach (array_keys(User::PROFILE_CHANGE_DAYS) as $field) {
@@ -52,7 +54,8 @@ class InitialDataController extends Controller
                     or exists (select 1 from equipment_instances where carrier_id = characters.id)) as has_bag_items')
                 ->withCasts(['has_bag_items' => 'boolean'])
                 ->get()
-                ->append('exp_progress_percent')
+                // 妖精ごとの任意画像。未設定なら系統別の既定画像に戻せるようURLをnullで返す。
+                ->append(['exp_progress_percent', 'avatar_url'])
             : collect();
         // 選択待ちの枠だけを別に返す。ゲームで使う妖精一覧に未確定の名前や系統を流さない。
         $pending = $characters->first(fn (Character $fairy) => $fairy->specialty === null);

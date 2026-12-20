@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
  * @property float $movement_cost
  * @property bool $can_pass
  * @property bool|null $is_developable
+ * @property bool $is_territory_eligible
  * @property int $sort_order
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -50,6 +51,8 @@ class Terrain extends Model
             'movement_cost' => 'float',
             'can_pass' => 'boolean',
             'is_developable' => 'boolean',
+            // 川や浅瀬は中心拠点にできなくても、村の周囲には含められる。
+            'is_territory_eligible' => 'boolean',
             'sort_order' => 'integer',
         ];
     }

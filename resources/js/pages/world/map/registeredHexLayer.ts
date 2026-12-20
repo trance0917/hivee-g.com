@@ -3,7 +3,8 @@ import axios from 'axios';
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
 import { VILLAGE_STOCK_CHANGED } from '../villageStockEvents';
-import { BG_GRID_MIN_ZOOM, MAP_MIN_ZOOM, VILLAGE_FLAG_MIN_ZOOM } from './config';
+import { BG_GRID_MIN_ZOOM, MAP_MIN_ZOOM, MAP_ZOOM, VILLAGE_FLAG_MIN_ZOOM } from './config';
+import { villageChoice } from './villageSelection';
 
 /** MapSample3 と同じAPIレスポンス。 */
 export type RegisteredHex = {
@@ -14,6 +15,9 @@ export type RegisteredHex = {
     name?: string | null;
     flag_url?: string;
     is_developable?: boolean;
+    // 入村先を決めるときだけ、既存村の中心と開村できる中心の判定が付く。
+    center_hex_id?: string | null;
+    can_found?: boolean;
     level?: number;
     has_village_items: boolean;
 };
@@ -67,7 +71,7 @@ function isRegisteredHex(item: unknown): item is RegisteredHex {
         && typeof data.terrain_name === 'string';
 }
 
-function createPolygon(item: RegisteredHex, height: number): Feature<Polygon> {
+function createPolygon(item: RegisteredHex, height: number, selectingVillage: boolean): Feature<Polygon> {
     // GeoJSONに必要な [経度, 緯度] の順番で取得する。
     const ring = cellToBoundary(item.hex_id, true).map(([lng, lat]) => [lng, lat]);
     if (ring.length > 0) {
@@ -81,30 +85,26 @@ function createPolygon(item: RegisteredHex, height: number): Feature<Polygon> {
             hex_id: item.hex_id,
             height,
             label: item.name || item.terrain_name || item.terrain_code,
-            color: item.terrain_color || '#3b82f6',
+            // 地形色は通常時と管理画面で使う。村選択中は選択可否を優先し、下地の色を抑える。
+            color: selectingVillage ? villageChoice(item).color : item.terrain_color || '#3b82f6',
+            opacity: selectingVillage ? 0.68 : 0.4,
         },
         geometry: { type: 'Polygon', coordinates: [ring] },
     };
 }
 
 // 取得範囲が同じでも所属村のレベルが変われば、精霊樹と同時に地形も更新する。
-export function drawVillageCells(map: MapLibreMap, cells: RegisteredHex[], heights: ReadonlyMap<string, number>) {
+export function drawVillageCells(map: MapLibreMap, cells: RegisteredHex[], heights: ReadonlyMap<string, number>, selectingVillage = false) {
     const source = map.getSource<GeoJSONSource>(SOURCE_ID);
     if (!source) return;
     return source.setData({
         type: 'FeatureCollection',
-        features: cells.map(cell => createPolygon(cell, heights.get(cell.hex_id) ?? 0)),
+        features: cells.map(cell => createPolygon(cell, heights.get(cell.hex_id) ?? 0, selectingVillage)),
     });
 }
 
-/**
- * map の load イベント後、addH3Layers(map) を呼んだ後に実行する。
- * 既存の選択マス (hex-fill) は消さず、登録済みマスをその下に追加する。
- * 初回と移動完了時に必要な範囲を取得し、返り値の関数で購読と通信を解除する。
- */
-export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (hexes: RegisteredHex[]) => void): () => void {
-    let loadedBounds: Bounds | null = null;
-    let pending: { bounds: Bounds; controller: AbortController } | null = null;
+/** モード変更で取得先が変わっても、村の発光より先に地形レイヤーを用意して描画順を保つ。 */
+export function addRegisteredHexLayers(map: MapLibreMap) {
     const empty: FeatureCollection<Polygon> = { type: 'FeatureCollection', features: [] };
 
     if (!map.getSource(SOURCE_ID)) {
@@ -121,7 +121,7 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
             filter: ['==', ['get', 'height'], 0],
             paint: {
                 'fill-color': ['get', 'color'],
-                'fill-opacity': 0.4,
+                'fill-opacity': ['get', 'opacity'],
             },
         }, beforeId);
     }
@@ -152,10 +152,30 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
                 'line-color': '#ffffff',
                 'line-width': 1,
                 // 地形色や所属村の強調は残し、村旗が見える最後の1段で白線だけを消す。
-                'line-opacity': ['interpolate', ['linear'], ['zoom'], VILLAGE_FLAG_MIN_ZOOM, 0, BG_GRID_MIN_ZOOM, 1],
+                // 引いたときは海上の格子を控えめにし、初期ズームでも地形が透ける濃さに留める。
+                'line-opacity': ['interpolate', ['linear'], ['zoom'],
+                    VILLAGE_FLAG_MIN_ZOOM, 0, BG_GRID_MIN_ZOOM, 0.55, MAP_ZOOM, 0.7],
             },
         }, beforeId);
     }
+}
+
+/**
+ * map の load イベント後、addH3Layers(map) を呼んだ後に実行する。
+ * 既存の選択マス (hex-fill) は消さず、登録済みマスをその下に追加する。
+ * 初回と移動完了時に必要な範囲を取得し、返り値の関数で購読と通信を解除する。
+ */
+export function attachRegisteredHexLayer(
+    map: MapLibreMap,
+    onRegisteredHexes: (hexes: RegisteredHex[]) => void,
+    onLoadError?: () => void,
+    selectingVillage = false,
+): () => void {
+    let loadedBounds: Bounds | null = null;
+    let pending: { bounds: Bounds; controller: AbortController } | null = null;
+    // 管理画面から直接使う場合にも、同じ登録マスのレイヤーを作る。
+    if (!map.getSource(SOURCE_ID)) addRegisteredHexLayers(map);
+
     async function refreshViewport(): Promise<void> {
         // 長距離の経路確認でのみ使う広域ズームでは、全域の村一覧を取得しない。
         if (map.getZoom() < MAP_MIN_ZOOM) return;
@@ -167,7 +187,9 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
         // 中心座標が画面外にあってもH3の一部が見えるため、セル1個分の余白を確保する。
         const farthestLatitude = Math.max(Math.abs(visible.south), Math.abs(visible.north));
         const longitudeScale = Math.max(0.08, Math.cos(farthestLatitude * Math.PI / 180));
-        const needed = expandBounds(visible, CELL_MARGIN_DEGREES, CELL_MARGIN_DEGREES / longitudeScale);
+        // 初回選択では画面端の周辺マスから反対側まで最大2マス離れる。境界を含めて先に取得する。
+        const margin = CELL_MARGIN_DEGREES * (selectingVillage ? 3 : 1);
+        const needed = expandBounds(visible, margin, margin / longitudeScale);
 
         if (loadedBounds && containsBounds(loadedBounds, needed)) {
             pending?.controller.abort();
@@ -186,7 +208,7 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
         try {
             // 通信中も取得済みのマスと地図を表示し、全画面スピナーを重ねない。
             const { data: raw } = await axios.get<unknown>(API_URL, {
-                params: apiBounds(requested),
+                params: selectingVillage ? { ...apiBounds(requested), selection: 1 } : apiBounds(requested),
                 loadingScope: false,
                 signal: controller.signal,
                 headers: { Accept: 'application/json' },
@@ -207,6 +229,8 @@ export function attachRegisteredHexLayer(map: MapLibreMap, onRegisteredHexes: (h
         } catch (error) {
             if (loadedBounds === requested) loadedBounds = null;
             if (!controller.signal.aborted) {
+                // 出現マスの選択画面では、未登録の地域と通信失敗を見分けられるようにする。
+                onLoadError?.();
                 console.error('[WorldMap] 登録済みマスの取得・描画に失敗', error);
             }
         } finally {

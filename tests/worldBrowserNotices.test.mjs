@@ -57,6 +57,12 @@ test('許可した所有者のライブ受信だけを送り、ゲーム画面�
     await assert.rejects(testBrowserNotice(2));
     registration.showNotification = async () => {throw new Error('denied');};
     await assert.rejects(testBrowserNotice(1),/denied/);
+    // 個人チャットの通知準備中にミュートした相手は、ワーカーへ渡す直前にも除外する。
+    let muted = false;
+    const inFlight = deliverBrowserNotice(1,notice,session.signal,()=>!muted);
+    muted = true;
+    await inFlight;
+    assert.equal(posted.length,0);
     await deliverBrowserNotice(1,notice,session.signal);
     await deliverBrowserNotice(2,notice,session.signal);
     await deliverBrowserNotice(1,null,session.signal);

@@ -17,6 +17,10 @@
       "assets/maplibre-gl-worker-MfjJLauD.js"
     ]
   },
+  "_three.module-MByVjhjA.js": {
+    "file": "assets/three.module-MByVjhjA.js",
+    "name": "three.module"
+  },
   "_travelDuration-BZCFMvUD.js": {
     "file": "assets/travelDuration-BZCFMvUD.js",
     "name": "travelDuration",
@@ -24,16 +28,17 @@
       "_config-CEfwjFor.js"
     ]
   },
-  "_worldModelLayer-zcqcZsFB.js": {
-    "file": "assets/worldModelLayer-zcqcZsFB.js",
+  "_worldModelLayer-HWtwdu9X.js": {
+    "file": "assets/worldModelLayer-HWtwdu9X.js",
     "name": "worldModelLayer",
     "imports": [
       "_config-CEfwjFor.js",
-      "_travelDuration-BZCFMvUD.js"
+      "_travelDuration-BZCFMvUD.js",
+      "_three.module-MByVjhjA.js"
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-Bq7D5kFi.css",
+    "file": "assets/app-D3JpDgH6.css",
     "name": "app",
     "names": [
       "app.css"
@@ -42,7 +47,7 @@
     "isEntry": true
   },
   "resources/js/main.tsx": {
-    "file": "assets/main-9wceHTYB.js",
+    "file": "assets/main-Dl_GnjzK.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,
@@ -52,25 +57,35 @@
       "_travelDuration-BZCFMvUD.js"
     ],
     "dynamicImports": [
-      "_worldModelLayer-zcqcZsFB.js"
+      "resources/js/pages/world/map/bossModels.ts",
+      "_worldModelLayer-HWtwdu9X.js"
     ],
     "css": [
-      "assets/main-DGYgwVKq.css"
+      "assets/main-Bhx-aSNi.css"
+    ]
+  },
+  "resources/js/pages/world/map/bossModels.ts": {
+    "file": "assets/bossModels-DmFygEX9.js",
+    "name": "bossModels",
+    "src": "resources/js/pages/world/map/bossModels.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_three.module-MByVjhjA.js"
     ]
   },
   "resources/js/settings/spirit-tree-sizes.ts": {
-    "file": "assets/spirit-tree-sizes-DbErKygu.js",
+    "file": "assets/spirit-tree-sizes-ByiCmt37.js",
     "name": "spirit-tree-sizes",
     "src": "resources/js/settings/spirit-tree-sizes.ts",
     "isEntry": true,
     "imports": [
       "_config-CEfwjFor.js",
       "_travelDuration-BZCFMvUD.js",
-      "_worldModelLayer-zcqcZsFB.js"
+      "_worldModelLayer-HWtwdu9X.js"
     ]
   },
   "resources/js/settings/villages.tsx": {
-    "file": "assets/villages-mSkPKzSf.js",
+    "file": "assets/villages-DyZ8d9IN.js",
     "name": "villages",
     "src": "resources/js/settings/villages.tsx",
     "isEntry": true,

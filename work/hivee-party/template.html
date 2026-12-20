@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Hivee ｜ マップの仲間たち</title>
+<style>
+/* 地図上で見分けたい顔や衣装に背景の色が干渉しないよう、全員を同じ色にする。 */
+*{box-sizing:border-box}
+:root{--ink:#41372a;--muted:#756853;--border:#dfd6bf;--accent:#386150;--gold:#aa8242;--serif:Georgia,"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",serif}
+body{margin:0;color:var(--ink);font:15px/1.5 "Yu Gothic UI","Hiragino Sans",system-ui,sans-serif;background:#f4efe2}
+main{display:flex;flex-direction:column;max-width:1600px;min-height:620px;height:100vh;height:100svh;margin:auto;padding:0 clamp(14px,3vw,50px)}
+header,.brand,.zoom,.title,.timeline,.options,fieldset,.choices{display:flex;align-items:center}
+header,.timeline,.options{justify-content:space-between}
+header{padding:16px 0;gap:10px;display:grid;grid-template-columns:1fr auto 1fr}.zoom{justify-self:end}
+.brand{color:var(--accent);font:normal 32px/1 var(--serif);gap:6px}
+.brand svg{width:36px;height:38px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1{margin:0 0 0 20px;font:600 20px/1.3 var(--serif);letter-spacing:.06em;border-left:1px solid #c9baa1;padding-left:20px}
+button{cursor:pointer;color:inherit;display:grid;place-items:center;font:inherit;background:none;border:none;padding:0;min-height:38px;border-radius:10px;touch-action:manipulation}
+button:hover{background:#e8e1cf}
+button:disabled{opacity:.38;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #b58e46;outline-offset:2px}
+.zoom,.choices{border-radius:13px;padding:3px;background:#fffcf5;border:1px solid var(--border)}
+.zoom button{min-width:36px;min-height:34px}
+button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#reset{min-width:62px;font:500 14px system-ui;font-variant-numeric:tabular-nums}
+.stage{--cols:3;position:relative;display:flex;flex-direction:column;flex:1;min-height:270px;overflow:hidden;border:1px solid var(--border);border-radius:22px;background:radial-gradient(ellipse at 50% 38%,#fffefa 16%,#fbf7e9 70%,#eee9d7) 0 0/calc(100% / var(--cols)) 100%;box-shadow:inset 0 1px 4px #9479510a,0 10px 34px #835d1a0b}
+.stage[data-single]{--cols:1}
+.stage:not([data-single]){max-height:67vw}
+.stage:not([data-single]):before,.stage:not([data-single]):after{content:"";position:absolute;pointer-events:none;top:3%;height:94%;width:1px;background:linear-gradient(transparent,#dbc9ad 15% 85%,transparent)}
+.stage:before{left:33.3333%}
+.stage:after{left:66.6667%}
+.labels{display:grid;grid-template-columns:repeat(var(--cols),1fr);text-align:center;margin-top:15px;font:600 18px/1.5 var(--serif);letter-spacing:.09em}
+.labels div:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:3px}
+.labels span{color:var(--accent);display:flex;align-items:center;gap:10px}
+.labels span:before,.labels span:after{content:"";display:block;width:6px;height:6px;transform:rotate(45deg);border:1px solid var(--gold)}
+.labels small{color:#866d48;font:12px system-ui;letter-spacing:.04em}
+#members button{padding:0 18px;white-space:nowrap}
+#members button[aria-pressed=true]{background:#765c3e}
+#canvas{display:block;flex:1 1 0;min-height:0;width:100%;cursor:grab;touch-action:none}
+#canvas:active{cursor:grabbing}
+.hint{margin:5px 0 14px;text-align:center;font-size:12px;color:var(--muted);letter-spacing:.05em}
+.hint span{padding:4px 15px;border-radius:20px;background:#f8f4e8}
+#status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:12px 22px;margin:0;border-radius:16px;background:#fffcf2;box-shadow:0 3px 15px #442f0e19;text-align:center}
+.timeline{gap:16px;margin:14px auto;width:min(100%,940px)}
+#play{background:var(--accent);width:40px;min-height:40px;border-radius:50%;color:white;flex-shrink:0}
+#play:hover{background:#274639}
+#play svg{width:22px;height:22px;fill:currentColor;stroke:none}
+#play[aria-pressed=true] .resume,#play[aria-pressed=false] .pause{display:none}
+#progress{cursor:pointer;width:100%;margin:0;appearance:none;height:32px;background:transparent;touch-action:none}
+#progress::-webkit-slider-runnable-track{height:5px;border-radius:9px;background:linear-gradient(to right,var(--accent) var(--pct,0%),#d9d1bc var(--pct,0%))}
+#progress::-webkit-slider-thumb{appearance:none;border-radius:50%;width:15px;height:15px;background:#fffcf5;border:3px solid var(--accent);margin-top:-5px}
+#progress::-moz-range-track{height:5px;border-radius:9px;background:#d9d1bc}
+#progress::-moz-range-progress{background:var(--accent);height:5px}
+#progress::-moz-range-thumb{border-radius:50%;background:#fffcf5;border:3px solid var(--accent)}
+#time{font:13px system-ui;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)}
+.options{width:min(100%,940px);margin:0 auto 23px;gap:20px}
+fieldset{flex:1;min-width:0;gap:12px;border:0;padding:0;margin:0}
+.group{font-size:14px;color:var(--muted);font-weight:600}
+.choices{flex:1;gap:3px}
+.choices button{flex:1;font-weight:500;font-size:14px}
+.choices button[aria-pressed=true]{color:white;background:var(--accent)}
+#angles button[aria-pressed=true]{background:#765c3e}
+@media(max-width:1150px){
+  header{grid-template-columns:1fr auto}
+  #members{grid-row:2;grid-column:1/-1;width:min(100%,440px);justify-self:center}
+  #members button{padding:0 4px}
+}
+@media(max-width:790px){
+  header{padding:13px 0}
+  .brand{font-size:23px;gap:4px}
+  .brand svg{width:25px;height:30px}
+  h1{font-size:17px;margin-left:12px;padding-left:12px}
+  .zoom button{min-width:32px}
+  #reset{min-width:48px;font-size:12px}
+  .options{flex-direction:column;gap:9px;margin-bottom:14px}
+  fieldset{width:100%}
+  .timeline{margin:10px auto}
+  .labels{font-size:16px;margin-top:10px}
+  .hint{font-size:11px}
+}
+@media(max-width:500px){
+  .brand{font-size:0;gap:0}
+  h1{margin-left:8px;padding-left:0;border:0}
+  .choices button,.group{font-size:13px}
+  fieldset{gap:8px}
+  .stage{border-radius:15px}
+  .hint span{padding:0}
+  .timeline{gap:11px}
+  .labels span{font-size:14px;gap:5px}
+  .labels small{font-size:11px}
+  .labels span:before,.labels span:after{width:4px;height:4px}
+  .stage:not([data-single]){flex:0 1 max(260px,75vw)}
+  main{height:auto;min-height:0}
+  .stage[data-single]{flex:0 1 max(325px,55svh)}
+}
+@media(max-height:560px) and (orientation:landscape){
+  main{min-height:400px}
+  header{padding:3px 0;display:flex;gap:6px}
+  #members{max-width:44%}
+  #members button{font-size:12px;padding:1px 4px}
+  .title h1{display:none}
+  .stage[data-single],.stage:not([data-single]){flex:1;max-height:none}
+  .stage{min-height:220px}
+  .labels{position:absolute;top:0;left:0;width:100%;font-size:13px;text-align:left;pointer-events:none}
+  .labels div{margin:0 5px;justify-self:start}.labels small{display:none}
+  .hint,.group{display:none}
+  .options{flex-direction:row;gap:9px;margin-bottom:6px}
+  .timeline{margin:5px auto}
+}
+</style>
+<main>
+  <header>
+    <div class="title">
+      <div class="brand">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M20 2.5 35.5 11v18L20 37.5 4.5 29V11Z" stroke="#b18b4b"/>
+          <path d="M12 30c4-1 6-5 8-10 1-3 5-6 7-7M18 23c-7 0-8-5-8-9 4 .4 9 3 8 9Zm2-3c-2-6 5-10 10-11-.4 7-3 13-10 11Z"/>
+          <path d="m26 23 .8 2.2L29 26l-2.2.8L26 29l-.8-2.2L23 26l2.2-.8Z" stroke="#b18b4b" fill="#b18b4b"/>
+        </svg>Hivee
+      </div>
+      <h1>マップの仲間たち</h1>
+    </div>
+    <div class="choices" id="members" role="group" aria-label="表示するキャラクター">
+      <button data-key="all" aria-pressed="true">全員</button><button data-key="0">狩猟</button>
+      <button data-key="1">採集</button><button data-key="2">ユーザー</button>
+    </div>
+    <div class="zoom" role="group" aria-label="表示倍率">
+      <button id="minus" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="reset" title="倍率と向きを初期化" aria-label="倍率と向きを初期化">100%</button>
+      <button id="plus" aria-label="拡大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    </div>
+  </header>
+  <section id="stage" class="stage" aria-label="3Dモデルの比較">
+    <div class="labels">
+      <div id="label0"><span>狩猟の妖精</span><small></small></div>
+      <div id="label1"><span>採集の妖精</span><small></small></div>
+      <div id="label2"><span>ユーザー</span><small></small></div>
+    </div>
+    <canvas id="canvas" aria-label="表示中の3Dモデルをドラッグで回転、ホイールやピンチで拡大できます"></canvas>
+    <p class="hint"><span>ドラッグで回転　・　ホイールやピンチで拡大</span></p>
+    <p id="status" role="status">モデルを読み込んでいます…</p>
+  </section>
+  <div class="timeline">
+    <button type="button" id="play" aria-label="一時停止" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="pause" d="M6 5h4v14H6zM14 5h4v14h-4z"/>
+        <path class="resume" d="M7 4 20 12 7 20Z"/>
+      </svg>
+    </button>
+    <input type="range" id="progress" min="0" max="1000" step="1" value="0" aria-label="アニメーションの再生位置">
+    <output id="time">0.00 / 0.00 s</output>
+  </div>
+  <div class="options">
+    <fieldset id="motions" aria-label="動作"><span class="group">動作</span>
+      <div class="choices">
+        <button data-key="idle" aria-pressed="true">待機</button><button data-key="walk">歩行</button>
+        <button data-key="hand-up">出発</button><button data-key="pick-up">収穫</button>
+      </div>
+    </fieldset>
+    <fieldset id="angles" aria-label="視点"><span class="group">視点</span>
+      <div class="choices">
+        <button data-key="front" aria-pressed="true">正面</button><button data-key="diagonal">斜め</button>
+        <button data-key="map">俯瞰</button><button data-key="back">背面</button><button data-key="face">表情</button>
+      </div>
+    </fieldset>
+  </div>
+</main>
+<!-- MODELS -->
+<script>/* VIEWER */</script>
+</html>

@@ -1,14 +1,18 @@
 import { isValidCell } from 'h3-js';
-import { expeditionActivity, type Trip, type Member } from '../components/expeditions/types';
+import type { Activity } from '../components/bosses/state';
+// 地図の状態判定はViteを経由しないNodeの回帰テストでも同じ実装を読む。
+import { expeditionActivity, type Trip, type Member } from '../components/expeditions/types.ts';
 
 export const activityLabels = {
     waiting: '出発待ち', rendezvous: '収穫開始まで', outbound: '到着まで', harvesting: '収穫完了まで',
     returning: '帰着まで', relocating: '駐屯地への到着まで',
+    bossOutbound: '討伐地まで', bossWaiting: '現地到着・次の戦闘まで', bossReturning: '駐屯地へ帰着まで',
 };
 export type MapCharacter = {
     id: number; name: string; hexId: string; specialty: number;
     activity: { phase: keyof typeof activityLabels; until: number } | null;
-    trip: { path: string[]; start: number; end: number } | null;
+    trip: { path: string[]; start: number; end: number; reverseFrom?: number } | null;
+    boss?: {target: string; name: string; index: number; count: number};
 };
 type Fairy = { id: number; name: string; specialty: number; stay_village?: { hex_id: string } | null;
     destination_village?: { hex_id: string } | null; travel_path?: string[] | null;
@@ -19,7 +23,32 @@ function track(path?: string[] | null, from?: string | null, to?: string | null)
     return path && path.length > 1 && path.every(isValidCell) && end > start ? { path, start, end } : null;
 }
 
-export function mapCharacters(fairies: Fairy[], expeditions: Trip[]): MapCharacter[] {
+function applyBossJourney(model: MapCharacter, raid: Activity, deployments: Activity[]) {
+    const home = model.hexId;
+    const party = deployments.filter(row => row.event_id === raid.event_id);
+    model.boss = {target:raid.target, name:raid.name, index:party.indexOf(raid), count:party.length};
+    const returning = raid.phase === 'bossReturning';
+    const waiting = raid.phase === 'bossWaiting';
+    const turn = raid.return_started_at ?? raid.arrives_at;
+    const interrupted = returning && turn < raid.arrives_at;
+    const end = (returning ? raid.returns_at! : waiting ? raid.next_at ?? raid.arrives_at : raid.arrives_at) * 1000;
+    model.activity = {phase:raid.phase, until:end};
+    if ((waiting || (returning && !interrupted)) && isValidCell(raid.target)) model.hexId = raid.target;
+    if (waiting) return;
+
+    // 到着前に討伐・撤退したときは、往路上で歩いた区間だけを現在地点から逆にたどる。
+    const start = (returning ? turn : raid.sent_at) * 1000;
+    const path = returning && !interrupted ? raid.route.back : raid.route.out;
+    if (path.length && path.every(isValidCell) && end > start) {
+        // 同一マス内の派遣でも駐屯位置からボスの前まで歩く。
+        model.trip = {path:path.length === 1 ? [path[0], path[0]] : path, start, end};
+        if (interrupted) model.trip.reverseFrom = (turn - raid.sent_at) / (raid.arrives_at - raid.sent_at);
+    } else if (returning) {
+        model.hexId = home;
+    }
+}
+
+export function mapCharacters(fairies: Fairy[], expeditions: Trip[], deployments: Activity[] = []): MapCharacter[] {
     const active = new Map<number, {trip: Trip; member: Member}>();
     for (const trip of expeditions) {
         if (trip.state === 'done') continue;
@@ -30,6 +59,12 @@ export function mapCharacters(fairies: Fairy[], expeditions: Trip[]): MapCharact
         const home = fairy.stay_village?.hex_id;
         if (!home || !isValidCell(home)) continue;
         const model: MapCharacter = { id: fairy.id, name: fairy.name, specialty: fairy.specialty, hexId: home, activity: null, trip: null };
+        const raid = deployments.find(row => row.character_id === fairy.id);
+        if (raid) {
+            applyBossJourney(model, raid, deployments);
+            result.push(model);
+            continue;
+        }
         const entry = active.get(fairy.id);
         if (entry && entry.trip.state !== 'done') {
             const {trip, member} = entry;

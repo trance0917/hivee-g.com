@@ -5,13 +5,41 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Rules\DisplayName;
+use App\Services\UserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Intervention\Image\Exceptions\DecoderException;
 
 final class WorldSettingsController extends Controller
 {
+    public function fairyAvatar(Request $request, int $character, InitialDataController $initialData): JsonResponse
+    {
+        // 他人の妖精や系統選択待ちの枠は、画像の処理やファイル作成に進む前に除外する。
+        $owner = $request->user();
+        abort_unless($owner->characters()->whereKey($character)->exists(), 404);
+        $image = null;
+        if ($request->isMethod('post')) {
+            $data = $request->validate([
+                'avatar' => ['bail', 'required', 'file', 'max:1024', 'mimetypes:image/png', 'dimensions:width=256,height=256'],
+            ], ['avatar.*' => '画像は256×256px、1MB以内のPNGを指定してください。']);
+            $image = $data['avatar']->get();
+            // アップロード済みのファイルを読み出せなかった場合も、既定画像に戻すのはDELETEだけ。
+            if (! is_string($image) || $image === '') {
+                throw ValidationException::withMessages(['avatar' => '画像を読み込めませんでした。もう一度お試しください。']);
+            }
+        }
+        try {
+            UserService::replaceAvatar($owner->id, $image, $character);
+        } catch (DecoderException) {
+            // ヘッダーのみ正しく、中身の壊れたPNGを既定画像へのリセットとみなさない。
+            throw ValidationException::withMessages(['avatar' => '画像を読み込めませんでした。別の画像を選択してください。']);
+        }
+
+        return $initialData($request);
+    }
+
     public function fairies(Request $request, InitialDataController $initialData): JsonResponse
     {
         $messages = [];

@@ -21,7 +21,8 @@ class InventoryDemoSeeder extends Seeder
             if (DB::table('inventory_grants')->where($key)->exists()) {
                 return;
             }
-            $stock = ['arca' => 1234567, 'rice' => 48, 'akebi' => 4, 'white_strawberry' => 2,
+            // 通貨廃止後も配布済みキーは変えず、既存ユーザーへの残りの品の再配布を防ぐ。
+            $stock = ['rice' => 48, 'akebi' => 4, 'white_strawberry' => 2,
                 'windbound_susuki' => 1, 'twin_harvest_bell' => 3, 'warehouse_expansion_ticket' => 2,
                 'twig_bow' => 2, 'amber_sword' => 1, 'bud_staff' => 1, 'leaf_sickle' => 1];
             foreach ($stock as $code => $quantity) {

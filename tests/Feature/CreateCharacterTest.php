@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Socialite\Contracts\Provider;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialUser;
@@ -19,6 +21,10 @@ use Tests\TestCase;
 
 class CreateCharacterTest extends TestCase
 {
+    // 初回の入村と開村の両方で、同じ初期データと村選択の検証用スキーマを使う。
+    use VillageFoundingScenarios;
+    use VillageSuccessionScenarios;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -47,6 +53,8 @@ class CreateCharacterTest extends TestCase
         (require database_path('migrations/2026_11_26_000000_add_village_joined_at_to_users_table.php'))->up();
         (require database_path('migrations/2026_12_10_020000_guard_active_login_emails.php'))->up();
         (require database_path('migrations/2026_12_10_030000_track_profile_changes.php'))->up();
+        // 本人の初期データに自己紹介が含まれるため、本番と同じ列定義で確認する。
+        (require database_path('migrations/2026_12_19_020000_add_bio_to_users.php'))->up();
         // 村名のフォールバックと初期滞在村を、異なる2つのセルで検証する。
         Schema::create('terrains', function (Blueprint $table) {
             $table->integer('sort_order')->default(0);
@@ -56,6 +64,9 @@ class CreateCharacterTest extends TestCase
             $table->boolean('can_pass')->default(true);
             $table->decimal('movement_cost', 4, 2)->default(1);
             $table->string('color')->default('#aaccee');
+            // 村の土地にできるかは入村可否と別の地形既定値を持つ。
+            $table->boolean('is_territory_eligible')->default(true);
+            $table->timestamps();
         });
         Schema::create('prefectures', function (Blueprint $table) {
             $table->id();
@@ -78,6 +89,10 @@ class CreateCharacterTest extends TestCase
             $table->string('name')->nullable();
             $table->string('terrain_code');
             $table->unsignedInteger('prefecture_id')->nullable();
+            $table->boolean('is_territory_eligible')->nullable();
+            $table->unsignedBigInteger('center_village_id')->nullable();
+            $table->unsignedBigInteger('mayor_user_id')->nullable();
+            $table->timestamp('founded_at')->nullable();
             $table->boolean('is_developable')->nullable();
             $table->boolean('can_pass')->nullable();
             $table->decimal('latitude', 10, 7);
@@ -92,12 +107,23 @@ class CreateCharacterTest extends TestCase
         ]);
         (require database_path('migrations/2026_12_07_030000_track_village_name_changes.php'))->up();
         (require database_path('migrations/2026_12_10_040000_add_flag_to_villages.php'))->up();
+        // 初回入村と移籍の従来ケースは、どちらも開村済みの中心を指す。
+        DB::table('villages')->update(['center_village_id' => DB::raw('id')]);
+        // 村長の自動継承は村民手帳と同じ貢献度を参照する。
+        Schema::create('village_mastery_contributions', function (Blueprint $table) {
+            $table->unsignedBigInteger('home_id');
+            $table->unsignedBigInteger('user_id');
+            $table->unsignedBigInteger('contribution_bps')->default(0);
+            $table->primary(['home_id', 'user_id']);
+        });
         Schema::create('characters', function (Blueprint $table) {
             $table->id();
             $table->unsignedInteger('level')->default(1);
             $table->unsignedBigInteger('exp')->default(0);
             $table->foreignId('user_id')->constrained();
             $table->unsignedBigInteger('harvest_expedition_id')->nullable();
+            // 討伐参加者も駐屯人数から除外する。
+            $table->unsignedBigInteger('boss_sortie_id')->nullable();
             $table->unsignedTinyInteger('slot');
             $table->string('name');
             $table->unsignedTinyInteger('specialty');
@@ -231,7 +257,8 @@ class CreateCharacterTest extends TestCase
             ->assertJsonPath('id', 9)->assertJsonPath('name', '平地')->assertJsonPath('level', 1)
             ->assertJsonPath('residents_count', 1)->assertJsonPath('stationed_characters_count', 2);
         $preview = '/api/villages/882e60eaa3fffff?with_stationed_preview=1';
-        DB::table('characters')->where('user_id', $user->id)->update(['level' => 41, 'exp' => 45000]);
+        // 駐屯一覧用の妖精も、保存Lvと実際の到達EXPをそろえる。
+        DB::table('characters')->where('user_id', $user->id)->update(['level' => 41, 'exp' => config('progression.character.41')]);
         $this->getJson($preview)->assertOk()->assertJsonCount(2, 'stationed_preview')
             ->assertJsonPath('stationed_preview.0.level', 41)->assertJsonPath('stationed_preview.1.level', 1)
             ->assertJsonPath('stationed_preview.0.specialty', 1)->assertJsonPath('stationed_preview.1.specialty', 2);
@@ -250,6 +277,8 @@ class CreateCharacterTest extends TestCase
             '2026_12_01_010000_add_description_to_items',
             '2026_12_08_010000_create_user_harvest_collection',
             '2026_12_08_010000_register_village_collectibles',
+            // 村の詳細・地図ではGPS側の在庫も参照する。
+            '2026_12_16_110000_create_village_gps_drops',
         ] as $migration) {
             (require database_path("migrations/{$migration}.php"))->up();
         }
@@ -273,6 +302,9 @@ class CreateCharacterTest extends TestCase
         $this->getJson('/api/villages/882e60eaa1fffff/fairies')->assertOk()->assertJsonCount(1, 'data');
         $this->assertNull(Character::findOrFail($id)->stationed_at);
         $this->getJson("/api/characters/$id/harvest")->assertNotFound();
+        // 未選択の購入枠を画像変更APIから操作できない。
+        $this->postJson("/api/world/settings/fairies/$id/avatar")->assertNotFound();
+        $this->deleteJson("/api/world/settings/fairies/$id/avatar")->assertNotFound();
         $setup = ['character_id' => $id, 'name' => '小春', 'specialty' => 2];
         $this->postJson('/api/characters', array_replace($setup, ['name' => '123']))->assertUnprocessable();
         $this->actingAs(User::create(['name' => '秋']))->postJson('/api/characters', $setup)->assertNotFound();
@@ -378,6 +410,23 @@ class CreateCharacterTest extends TestCase
         $flags = collect($this->getJson($mapUrl)->assertOk()->json())->pluck('has_village_items', 'hex_id');
         $this->assertFalse($flags['882e60eaa3fffff']);
         $this->assertTrue($flags['882e60eaa1fffff']);
+
+        // 現地限定の在庫でも目印を出し、両方で取れる同じ枠の品は1回だけ掲載する。
+        foreach ([8, 9] as $village) {
+            DB::table('village_gps_drop_tables')->insert([
+                'village_id' => $village, 'normal_rate_bps' => 10000, 'rare_rate_bps' => 0,
+            ]);
+            DB::table('village_gps_drop_items')->insert([
+                'village_id' => $village, 'item_id' => $ring, 'rarity' => 'normal',
+                'initial_quantity' => 1, 'remaining_quantity' => 1,
+            ]);
+        }
+        $flags = collect($this->getJson($mapUrl)->assertOk()->json())->pluck('has_village_items', 'hex_id');
+        $this->assertTrue($flags['882e60eaa3fffff']);
+        $this->getJson('/api/villages/882e60eaa1fffff?with_harvest_items=true')->assertOk()
+            ->assertJsonCount(5, 'harvest_items')->assertJsonPath('harvest_items.3.harvest_method', 'both');
+        $this->getJson('/api/villages/882e60eaa3fffff?with_harvest_items=true')->assertOk()
+            ->assertJsonCount(3, 'harvest_items')->assertJsonPath('harvest_items.2.harvest_method', 'gps');
     }
 
     public function test_village_unique_demo_seed_can_be_repeated_without_refilling_stock(): void
@@ -766,6 +815,8 @@ class CreateCharacterTest extends TestCase
 
     public function test_village_settings_store_only_developability_differences(): void
     {
+        // 開村済みの区画は無人でも中心の許可を解除できないため、ここでは未開村のマスを使う。
+        DB::table('villages')->where('id', 8)->update(['center_village_id' => null]);
         config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
         $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
         $hex = '882e60eaa1fffff';
@@ -794,6 +845,8 @@ class CreateCharacterTest extends TestCase
 
     public function test_village_settings_recheck_residents_at_save_and_allow_reopening(): void
     {
+        // 領域の有無による保護とは別に、既存の村人を保存時に必ず確認する。
+        DB::table('villages')->where('id', 8)->update(['center_village_id' => null]);
         config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
         $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
         $hex = '882e60eaa1fffff';
@@ -817,6 +870,8 @@ class CreateCharacterTest extends TestCase
 
     public function test_village_settings_protect_a_visiting_fairy_when_reverting_to_blocked_terrain(): void
     {
+        // 駐屯が解かれた後は設定できる未開村のマスで確認する。
+        DB::table('villages')->where('id', 9)->update(['center_village_id' => null]);
         config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
         $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
         $hex = '882e60eaa3fffff';
@@ -844,6 +899,8 @@ class CreateCharacterTest extends TestCase
 
     public function test_bulk_terrain_change_cannot_disable_occupied_villages_or_partially_save(): void
     {
+        // 9は中心拠点としての保護を受けない地形継承マス。
+        DB::table('villages')->where('id', 9)->update(['center_village_id' => null]);
         config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
         $headers = ['Authorization' => 'Basic '.base64_encode('test-admin:test-password')];
         DB::table('prefectures')->insert(['id' => 27, 'name' => '大阪府']);
@@ -872,6 +929,69 @@ class CreateCharacterTest extends TestCase
         $this->assertDatabaseHas('villages', ['id' => 8, 'terrain_code' => 'sea', 'is_developable' => 1]);
         $this->assertDatabaseHas('villages', ['hex_id' => $new]);
         $this->assertDatabaseCount('village_neighbors', 2);
+    }
+
+    public function test_surrounding_flag_is_independent_of_center_and_passability(): void
+    {
+        config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
+        $this->withBasicAuth('test-admin', 'test-password');
+        $hex = '882e60eaa3fffff';
+        $url = "/settings/api/villages/{$hex}/developability";
+        DB::table('terrains')->insert(['code' => 'river', 'name' => '川', 'is_developable' => false, 'is_territory_eligible' => true]);
+        DB::table('villages')->where('id', 9)->update(['terrain_code' => 'river', 'center_village_id' => null]);
+
+        // 川を中心にできないことと、周囲の土地として扱うことは両立する。
+        $this->getJson('/settings/api/villages')->assertOk()->assertJsonFragment([
+            'hex_id' => $hex, 'is_developable' => false, 'is_territory_eligible' => true, 'territory_role' => null,
+        ]);
+        $this->patchJson($url, ['is_territory_eligible' => 2])->assertJsonValidationErrors('is_territory_eligible');
+        $this->patchJson($url, ['is_territory_eligible' => null, 'is_developable' => 1])->assertUnprocessable();
+        $this->patchJson($url, ['is_territory_eligible' => 0])->assertOk()
+            ->assertJsonPath('is_territory_eligible_override', false)->assertJsonPath('terrain_is_territory_eligible', true);
+        $this->assertDatabaseHas('villages', ['id' => 9, 'is_developable' => null, 'can_pass' => null, 'is_territory_eligible' => 0]);
+
+        // 上書きは地形の変更後も残し、明示的な継承または既定値と同じ指定でだけ解除する。
+        $master = '/settings/api/terrains/river/territory';
+        $this->patchJson($master, ['expected_is_territory_eligible' => true, 'is_territory_eligible' => false])->assertOk();
+        $this->patchJson($master, ['expected_is_territory_eligible' => true, 'is_territory_eligible' => false])->assertStatus(409);
+        $this->assertDatabaseHas('villages', ['id' => 9, 'is_territory_eligible' => 0]);
+        foreach ([null, 0] as $reset) {
+            $this->patchJson($url, ['is_territory_eligible' => 1])->assertOk()->assertJsonPath('is_territory_eligible', true);
+            $this->patchJson($url, ['is_territory_eligible' => $reset])->assertOk()
+                ->assertJsonPath('is_territory_eligible_override', null)->assertJsonPath('is_territory_eligible', false);
+        }
+    }
+
+    public function test_territory_settings_cannot_split_an_existing_village_even_when_empty(): void
+    {
+        config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
+        $master = '/settings/api/terrains/plain/territory';
+        $change = ['is_territory_eligible' => false, 'expected_is_territory_eligible' => true];
+        $this->patchJson($master, $change)->assertUnauthorized();
+        $this->withBasicAuth('test-admin', 'test-password');
+        $this->patchJson($master, ['is_territory_eligible' => true])->assertUnprocessable();
+        DB::table('prefectures')->insert(['id' => 27, 'name' => '大阪府']);
+        DB::table('terrains')->where('code', 'plain')->update(['is_territory_eligible' => true]);
+        DB::table('terrains')->insert(['code' => 'shrine', 'name' => '神社', 'is_developable' => false, 'is_territory_eligible' => false]);
+        DB::table('villages')->whereIn('id', [8, 9])->update(['center_village_id' => 8]);
+
+        // 中心だけでなく、周囲の土地が地形継承中のときのマスタ変更・一括変更・削除も保護する。
+        $url = '/settings/api/villages';
+        $this->patchJson("{$url}/882e60eaa1fffff/developability", ['is_developable' => false])->assertStatus(409);
+        $satellite = "{$url}/882e60eaa3fffff/developability";
+        $this->patchJson($satellite, ['is_territory_eligible' => false])->assertStatus(409);
+        $this->patchJson($master, $change)->assertStatus(409);
+        $payload = ['prefecture_id' => 27, 'terrain_code' => 'shrine',
+            'villages' => [['hex_id' => '882e60eaa3fffff', 'latitude' => 34.72, 'longitude' => 135.52]]];
+        foreach (['save', 'delete'] as $mode) {
+            $this->postJson($url, ['mode' => $mode] + $payload)->assertStatus(409);
+        }
+        $this->assertDatabaseHas('villages', ['id' => 9, 'center_village_id' => 8, 'terrain_code' => 'plain']);
+        // 「周囲可」を個別に指定した村があっても、地形の継承に戻して不可にはできない。
+        DB::table('villages')->where('id', 9)->update(['is_territory_eligible' => true]);
+        $this->patchJson($master, $change)->assertOk();
+        $this->patchJson($satellite, ['is_territory_eligible' => null])->assertStatus(409);
+        $this->assertDatabaseHas('villages', ['id' => 9, 'is_territory_eligible' => 1]);
     }
 
     public function test_settings_editor_registers_and_deletes_a_village_with_its_neighbors(): void
@@ -937,6 +1057,24 @@ class CreateCharacterTest extends TestCase
         $this->putJson('/api/world/settings/fairies', ['fairies' => [$change]])->assertOk()->assertJsonPath('characters.0.name', '風花');
     }
 
+    public function test_public_bio_can_be_saved_and_cleared_independently_of_name_and_id_cooldowns(): void
+    {
+        $owner = User::create(['name' => '村人']);
+        $other = User::create(['name' => '別の村人']);
+        $url = '/api/world/settings/profile';
+        // 絵文字と改行も各1文字。公開IDや名前が変更できない日でも自己紹介は更新できる。
+        $bio = str_repeat('あ', 148)."\n🌱";
+        $this->actingAs($owner)->putJson($url, ['name' => '花子', 'text_id' => 'hana'])->assertOk();
+        $this->putJson($url, ['bio' => $bio, 'user_id' => $other->id])->assertOk()->assertJsonPath('user.bio', $bio);
+        $this->assertNull($other->fresh()->bio);
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('user.bio', $bio);
+        $this->putJson($url, ['bio' => $bio.'あ'])->assertUnprocessable()->assertJsonValidationErrors('bio');
+        $this->putJson($url, ['name' => '小春', 'bio' => '変更'])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->putJson($url, ['text_id' => 'hana'])->assertOk()->assertJsonPath('user.bio', $bio);
+        $this->putJson($url, ['bio' => ''])->assertOk()->assertJsonPath('user.bio', null);
+        $this->assertNull($owner->fresh()->bio);
+    }
+
     public function test_profile_change_periods_are_independent_and_expire_at_the_exact_second(): void
     {
         $this->travelTo(now()->startOfSecond());
@@ -957,6 +1095,81 @@ class CreateCharacterTest extends TestCase
         $this->putJson($url, ['text_id' => 'next_id'])->assertUnprocessable()->assertJsonValidationErrors('text_id');
         $this->travel(1)->seconds();
         $this->putJson($url, ['text_id' => 'next_id'])->assertOk();
+    }
+
+    public function test_fairy_avatar_requires_ownership_and_a_valid_image(): void
+    {
+        // 他人の妖精に対しては、アップロードの有無にかかわらず画像を変更できない。
+        $disk = Storage::fake('public');
+        $owner = User::create(['name' => '村人']);
+        $id = DB::table('characters')->insertGetId([
+            'user_id' => $owner->id, 'village_id' => 8, 'slot' => 1, 'name' => '小春', 'specialty' => 1, 'avatar' => 'before.png',
+        ]);
+        $file = "users/{$owner->id}/characters/$id/before.png";
+        $disk->put($file, 'before');
+        $url = "/api/world/settings/fairies/$id/avatar";
+        $this->postJson($url)->assertUnauthorized();
+        $this->deleteJson($url)->assertUnauthorized();
+        $this->actingAs(User::create(['name' => '隣人']))->postJson($url)->assertNotFound();
+        $this->deleteJson($url)->assertNotFound();
+        $this->actingAs($owner)->postJson($url)->assertUnprocessable()->assertJsonValidationErrors('avatar');
+        $this->post($url, ['avatar' => UploadedFile::fake()->createWithContent('wrong.png', 'no image')], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('avatar');
+        $this->assertDatabaseHas('characters', ['id' => $id, 'avatar' => 'before.png']);
+        $disk->assertExists($file);
+    }
+
+    public function test_fairy_avatar_is_reencoded_replaced_and_reset_independently(): void
+    {
+        if (! extension_loaded('gd')) {
+            $this->markTestSkipped('妖精の画像保存はGDを有効にしたアプリ用PHP環境で検証する');
+        }
+        $disk = Storage::fake('public');
+        $owner = User::create(['name' => '村人']);
+        $this->actingAs($owner)->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $id = $this->postJson('/api/characters', ['name' => '小春', 'specialty' => 1])->assertOk()
+            ->assertJsonPath('characters.0.avatar_url', null)->json('characters.0.id');
+        $other = DB::table('characters')->insertGetId([
+            'user_id' => $owner->id, 'village_id' => 8, 'slot' => 2, 'name' => '若葉', 'specialty' => 2, 'avatar' => 'other.png',
+        ]);
+        $root = "users/{$owner->id}/";
+        $owner->forceFill(['avatar' => 'owner.png'])->save();
+        $disk->put($root.'owner.png', 'owner');
+        $disk->put($root."characters/$other/other.png", 'other');
+        $url = "/api/world/settings/fairies/$id/avatar";
+        $upload = fn ($file) => $this->post($url, ['avatar' => $file], ['Accept' => 'application/json']);
+
+        // 元データ末尾の余分な情報を除去して再エンコードし、再読込時も同じURLを返す。
+        $png = UploadedFile::fake()->image('face.png', 256, 256)->get();
+        $response = $upload(UploadedFile::fake()->createWithContent('face.png', $png.'trailing-data'))->assertOk();
+        $prefix = $root."characters/$id/";
+        $first = $prefix.Character::findOrFail($id)->avatar;
+        $response->assertJsonPath('characters.0.avatar_url', asset('storage/'.$first))->assertJsonMissingPath('characters.0.avatar');
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('characters.0.avatar_url', asset('storage/'.$first));
+        $this->assertStringNotContainsString('trailing-data', $disk->get($first));
+        $this->assertSame([256, 256, IMAGETYPE_PNG], array_slice(getimagesizefromstring($disk->get($first)), 0, 3));
+
+        // 画像の破損・規格違いで現在の画像が消えないことも確認する。
+        foreach ([
+            UploadedFile::fake()->image('small.png', 128, 128),
+            UploadedFile::fake()->image('wrong.jpg', 256, 256),
+            UploadedFile::fake()->image('large.png', 256, 256)->size(1025),
+            UploadedFile::fake()->createWithContent('broken.png', substr($png, 0, 33)),
+        ] as $invalid) {
+            $upload($invalid)->assertUnprocessable()->assertJsonValidationErrors('avatar');
+        }
+        $disk->assertExists($first);
+        $upload(UploadedFile::fake()->image('next.png', 256, 256))->assertOk();
+        $second = $prefix.Character::findOrFail($id)->avatar;
+        $this->assertNotSame($first, $second);
+        $disk->assertMissing($first);
+        $disk->assertExists($second);
+        $this->deleteJson($url)->assertOk()->assertJsonPath('characters.0.avatar_url', null)
+            ->assertJsonPath('characters.1.avatar_url', asset('storage/'.$root."characters/$other/other.png"))
+            ->assertJsonPath('user.avatar_url', asset('storage/'.$root.'owner.png'));
+        $this->deleteJson($url)->assertOk();
+        $disk->assertMissing($second);
+        $disk->assertExists([$root.'owner.png', $root."characters/$other/other.png"]);
     }
 
     public function test_registered_avatar_can_be_replaced_and_deleted(): void
@@ -1071,13 +1284,14 @@ class CreateCharacterTest extends TestCase
         $fairy = Character::firstOrFail();
         $service = app(ExperienceService::class);
 
+        // Lv30→31の7,100EXPの中間点と、上限直前のゲージ切り捨てを確認する。
         foreach ([
-            [24650, 30, 0],
-            [25450, 30, 50],
-            [26250, 31, 0],
-            [66149, 49, 99.96],
-            [66150, 50, 100],
-            [67000, 50, 100],
+            [81_200, 30, 0],
+            [84_750, 30, 50],
+            [88_300, 31, 0],
+            [308_699, 49, 99.99],
+            [308_700, 50, 100],
+            [309_000, 50, 100],
         ] as [$exp, $level, $percent]) {
             $service->award($fairy, $exp - $fairy->exp);
             $this->assertSame($exp, $fairy->refresh()->exp);
@@ -1090,6 +1304,8 @@ class CreateCharacterTest extends TestCase
 
     public function test_initial_data_reflects_committed_experience_for_each_curve(): void
     {
+        // 精霊樹の履歴もEXPと同じ確定・取消の単位になることを確認する。
+        (require database_path('migrations/2026_12_19_010000_create_spirit_tree_events.php'))->up();
         Event::fake([ExperienceUpdated::class]);
         $this->actingAs(User::create(['name' => 'test']));
         $this->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
@@ -1097,7 +1313,8 @@ class CreateCharacterTest extends TestCase
             ->assertOk();
         $character = Character::firstOrFail();
         $service = app(ExperienceService::class);
-        $service->award($character, 250);
+        // 妖精のLv2→3は250EXP。精霊樹のLv1→2とそれぞれ半分の位置にする。
+        $service->award($character, 275);
         $service->award(Village::findOrFail(8), 250);
         $this->getJson('/api/initial-data')->assertOk()
             ->assertJsonPath('user.village.display_name', '若葉村')
@@ -1108,7 +1325,7 @@ class CreateCharacterTest extends TestCase
             $event->broadcastOn()->name === 'private-progress.user.'.$character->user_id);
         Event::assertDispatched(ExperienceUpdated::class, fn ($event) =>
             $event->broadcastOn()->name === 'private-progress.village.8');
-        $service->award($character, 100);
+        $service->award($character, 125);
         $this->getJson('/api/initial-data')->assertJsonPath('characters.0.level', 3)
             ->assertJsonPath('characters.0.exp_progress_percent', 0);
         $service->award($character, 1000000);
@@ -1125,12 +1342,14 @@ class CreateCharacterTest extends TestCase
         }
         Event::assertDispatchedTimes(ExperienceUpdated::class, 4);
         $this->assertSame(250, $village->refresh()->exp);
+        $this->assertDatabaseCount('spirit_tree_events', 0);
         $this->assertDatabaseMissing('notifications', ['notification_type' => \App\Models\Notification::TYPE_VILLAGE_LEVEL]);
         $service->award($village, 350);
+        $this->assertDatabaseHas('spirit_tree_events', ['kind' => 'level_up', 'village_id' => 8, 'after_level' => 2]);
         $this->assertDatabaseHas('notifications', ['notification_type' => \App\Models\Notification::TYPE_VILLAGE_LEVEL,
             'related_id' => $village->id, 'user_id' => $character->user_id]);
         $this->getJson('/api/initial-data')->assertJsonPath('user.village.exp_progress_percent', 16.66);
-        $service->award($village, 1000000);
+        $service->award($village, 15_786_100);
         $this->getJson('/api/initial-data')->assertJsonPath('user.village.level', 100)
             ->assertJsonPath('user.village.exp_progress_percent', 100);
     }
@@ -1320,6 +1539,8 @@ class CreateCharacterTest extends TestCase
         $migration = require database_path('migrations/2026_12_05_040000_add_stationed_at_to_characters.php');
         $migration->down();
         $owner = User::create(['name' => '村人']);
+        // 入村済みで、過去の駐屯開始日だけが不明なケース。
+        $owner->forceFill(['village_id' => 8])->save();
         $id = DB::table('characters')->insertGetId(['user_id' => $owner->id, 'slot' => 1, 'name' => '若葉',
             'specialty' => 2, 'village_id' => 8, 'created_at' => '2026-11-01 12:00:00']);
         $migration->up();

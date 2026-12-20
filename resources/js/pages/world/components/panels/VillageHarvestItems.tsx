@@ -8,6 +8,8 @@ export type HarvestItem = {
     category_code?: string;
     unit_weight?: number;
     source: 'terrain' | 'village';
+    // 村の限定枠はどちらかの方式だけに在庫が残ることがある。
+    harvest_method?: 'fairy' | 'gps' | 'both';
     specialty: 1 | 2 | null;
     rarity: keyof typeof rarities;
 };
@@ -19,7 +21,8 @@ function slotKey(item: HarvestItem) {
 
 export function slotLabel(item: HarvestItem) {
     const group = item.source === 'village' ? '村独自アイテム' : item.specialty === null ? '共通' : item.specialty === 1 ? '狩猟' : '採集';
-    return group + '・' + rarities[item.rarity].label;
+    const method = item.harvest_method && { fairy: '妖精のみ', gps: '現地のみ', both: '妖精・現地' }[item.harvest_method];
+    return group + '・' + rarities[item.rarity].label + (method ? '（' + method + '）' : '');
 }
 
 export function ItemImage({ item }: { item: HarvestItem }) {
@@ -96,6 +99,7 @@ export default function VillageHarvestItems({ items }: { items: HarvestItem[] })
                                     className={`item-rarity-frame relative grid size-[40px] place-items-center rounded border p-0.5 shadow-sm hover:brightness-105 focus-visible:outline-2 focus-visible:outline-amber-800 aria-expanded:ring-2 aria-expanded:ring-amber-700 ${rarity.frame}`}>
                                     <ItemImage key={item.category_code + '/' + item.code} item={item} />
                                     {item.source === 'village' && <span aria-hidden="true" className="village-unique-badge">★</span>}
+                                    {item.harvest_method === 'gps' && <span aria-hidden="true" className="absolute top-0 left-0 rounded bg-emerald-800 px-0.5 text-[9px] leading-tight text-white">現地</span>}
                                 </button>
                             </li>
                         );

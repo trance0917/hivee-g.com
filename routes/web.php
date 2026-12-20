@@ -16,7 +16,8 @@ Route::post('login/verify-email', [LoginController::class, 'verify'])->middlewar
 Route::post('logout', [AccountController::class, 'logout'])->name('logout');
 Route::get('logout', fn () => redirect('/'));
 Route::middleware('auth')->group(function () {
-    Route::view('account/withdraw', 'account-withdraw');
+    // 退会する村長には現在の所属村の後任候補を提示する。
+    Route::get('account/withdraw', [AccountController::class, 'confirmWithdrawal']);
     Route::post('account/withdraw', [AccountController::class, 'withdraw'])->middleware('throttle:5,1');
 });
 Route::view('/', 'app')->name('index');

@@ -45,7 +45,7 @@ class ItemMasterController extends Controller
     public function updateDiscardable(Request $request, Item $item): RedirectResponse
     {
         $input = $request->validate(['is_discardable' => ['required', 'boolean']]);
-        abort_if($item->code === 'arca', 422, 'アルカは常に廃棄不可です。');
+        // 全品目の廃棄可否をマスタで管理し、倉庫側の判定と揃える。
         $item->is_discardable = (bool) $input['is_discardable'];
         $item->save();
 

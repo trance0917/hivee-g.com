@@ -1,35 +1,39 @@
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useSceneBgm } from '@/audio/useSceneBgm';
 import CharacterCreationModal from '@/pages/world/components/panels/CharacterCreationModal';
 import { useCharacters, usePendingCharacter, useUser } from '@/stores/useInitialDataStore';
-import VillageSelectionPanel from './components/panels/VillageSelectionPanel';
+import VillageSelectionPanel, { type VillagePick } from './components/panels/VillageSelectionPanel';
 import VillageNamingDialog from './components/panels/VillageNamingDialog';
 import SocialDialog from './components/social/SocialDialog';
 import {useWorldUIStore} from './stores/useWorldUIStore';
 import WorldMap from '@/pages/world/components/WorldMap';
-import WorldMapGuide from './components/guides/WorldMapGuide';
 import ExpeditionModal from './components/expeditions/ExpeditionModal';
 import {useExpeditions} from './components/expeditions/useExpeditions';
 import {isMyActiveTrip, type ExpeditionScreen} from './components/expeditions/types';
 import MapActionMenu from './components/MapActionMenu';
+import BossBoard from './components/bosses/BossBoard';
+import {useBossBoard} from './components/bosses/state';
 import CharacterTravelModal from './components/panels/CharacterTravelModal';
 import { openVillageInfo, type MapMenuAnchor } from './map/villageMenuLayout';
 
 import WorldSocialProvider from './components/social/WorldSocialProvider';
 import VillageSettings from './components/settings/VillageSettings';
+import SpiritTreeDialog from './components/tree/SpiritTreeDialog';
 import WorldSettings from './components/settings/WorldSettings';
 import TopPanel from '@/pages/world/components/panels/TopPanel';
 import InventoryModal from './components/inventory/InventoryModal';
 import { useWarehouseWarning } from './components/inventory/useWarehouseWarning';
 import LoginBonus from './components/LoginBonus';
 import HarvestCollection from './components/HarvestCollection';
+import GpsHarvest from './components/GpsHarvest';
+import { VILLAGE_STOCK_CHANGED } from './villageStockEvents';
 import FairyDetailsModal from './components/inventory/FairyDetailsModal';
 import ShopModal from './components/shop/ShopModal';
 
 
 import {DESTINATION_GUIDE, destinationPrompt, useFairyDestinations, type DestinationMode} from './hooks/useFairyDestinations';
-import BottomPanel, { type FairyPanel } from '@/pages/world/components/panels/BottomPanel';
+import BottomPanel from '@/pages/world/components/panels/BottomPanel';
 import { WorldMapProvider } from '@/pages/world/context/WorldMapContext';
 import {MAP_STYLE_URL} from "@/pages/world/map/config";
 
@@ -44,6 +48,10 @@ export default function Index() {
     const [params, setParams] = useSearchParams();
     const villageSettingsHex = useWorldUIStore(state => state.villageSettingsHex);
     const setVillageSettingsHex = useWorldUIStore(state => state.setVillageSettingsHex);
+    const treeHex = useWorldUIStore(state => state.treeHex);
+    const setTreeHex = useWorldUIStore(state => state.setTreeHex);
+    // アカウント・所属の変更時には個別の履歴と奉納中の選択を破棄する。
+    useEffect(() => { setTreeHex(null); }, [user?.id, user?.village_id, setTreeHex]);
     useEffect(() => { setVillageSettingsHex(null); }, [user?.id, user?.village_id, setVillageSettingsHex]);
     const pendingFairy = usePendingCharacter();
     const characters = useCharacters();
@@ -52,6 +60,15 @@ export default function Index() {
     const [collectionOpen, setCollectionOpen] = useState(false);
     const [bonusOpen, setBonusOpen] = useState(false);
     const [bonusDate, setBonusDate] = useState('');
+    // 端末の現在地と直近の収穫結果は利用中のアカウントの画面でのみ扱う。
+    const [gpsOwner, setGpsOwner] = useState<number | null>(null);
+    const [gpsReceipt, setGpsReceipt] = useState('');
+    const gpsOpen = user != null && !user.profile_setup_required && gpsOwner === user.id;
+    useEffect(() => { setGpsOwner(null); setGpsReceipt(''); }, [user?.id]);
+    // 確定応答が途切れて前回結果から復旧した場合も、地図・村詳細・図鑑を一度だけ再取得する。
+    useEffect(() => {
+        if (gpsReceipt) window.dispatchEvent(new Event(VILLAGE_STOCK_CHANGED));
+    }, [gpsReceipt]);
     const [fairiesOpen, setFairiesOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const canOpenInventory = !!user?.village_id && characters.length > 0 && !pendingFairy;
@@ -65,9 +82,20 @@ export default function Index() {
     }
     const needsVillage = user != null && user.village_id == null;
     // 入村候補はこの画面だけの一時状態。正式な所属はAPIの成功時に反映する。
-    const [candidateHex, setCandidateHex] = useState<string | null>(null);
+    // 説明を終えた本人だけが選べる。確認を閉じても、青と緑を同時に探せる地図に留まる。
+    const [villagePicker, setVillagePicker] = useState<{ owner: number; pick: VillagePick | null } | null>(null);
+    const choosingVillage = needsVillage && villagePicker?.owner === user.id;
+    const candidate = choosingVillage ? villagePicker?.pick ?? null : null;
+    const selectVillage = (hex: string, kind: VillagePick['kind']) => setVillagePicker({ owner: user.id, pick: {hex, kind} });
     const [menuAnchor, setMenuAnchor] = useState<MapMenuAnchor | null>(null);
-    const [fairyPanel, setFairyPanel] = useState<FairyPanel>(null);
+    // 村の選択と妖精の操作カードを同期し、再入場時は直前のアカウントの選択を持ち越さない。
+    const fairyPanel = useWorldUIStore(state => state.fairyPanel);
+    const setFairyPanel = useWorldUIStore(state => state.setFairyPanel);
+    useEffect(() => () => {
+        const ui = useWorldUIStore.getState();
+        ui.setFairyPanel(null);
+        ui.closeWindow('hexInfo');
+    }, [user?.id]);
     const menuFairy = menuAnchor?.kind === 'fairy' ? characters.find(c => c.id === menuAnchor.fairyId) : null;
     const [travel, setTravel] = useState<{hex: string; fairy?: number; returnHome?: boolean} | null>(null);
     const picker = useFairyDestinations();
@@ -76,18 +104,21 @@ export default function Index() {
     const [mapFairy, setMapFairy] = useState<number | null>(null);
     const [expedition, openExpedition] = useState<ExpeditionScreen|null>(null);
     const expeditions = useExpeditions(canOpenInventory ? user?.id : undefined);
+    // マップ上の発見と手帳の履歴は同じ出現詳細を開く。
+    const boss=useBossBoard(s=>s.selected);
     const warehouse = useWarehouseWarning({
-        userId: canOpenInventory ? user.id : undefined, bonusDate, inventoryOpen, shopOpen, trips: expeditions.trips,
+        userId: canOpenInventory ? user.id : undefined, bonusDate, gpsReceipt, inventoryOpen, shopOpen, trips: expeditions.trips,
     });
     const travelOpen = travel !== null;
-    const pickingBlocked = !!villageSettingsHex || !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen || settingsOpen || collectionOpen || bonusOpen || !canOpenInventory;
+    const villageDialogOpen = !!villageSettingsHex || !!treeHex;
+    const pickingBlocked = villageDialogOpen || !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen || settingsOpen || collectionOpen || bonusOpen || gpsOpen || !canOpenInventory;
     const {setSelection} = picker;
     const clearFairySelection = useCallback(() => {
         setSelection(null);
         setFairyPanel(null);
         setMapFairy(null);
         setMenuAnchor(null);
-    }, [setSelection]);
+    }, [setSelection, setFairyPanel]);
     useEffect(() => { if (pickingBlocked) setSelection(null); }, [pickingBlocked, setSelection]);
     useEffect(() => {
         if (!picker.selection) return;
@@ -134,7 +165,7 @@ export default function Index() {
     const [isEnterToWorld, setIsEnterToWorld] = useState(false);
     useEffect(() => {
         setIsEnterToWorld(true);
-    });
+    }, []);
     const onLeaveClick = (path: string) => (e: MouseEvent<HTMLAnchorElement>) => {
         e.preventDefault();
 
@@ -149,12 +180,17 @@ export default function Index() {
 
     return (
         <WorldMapProvider onVisitVillage={clearFairySelection}>
-            <WorldSocialProvider key={user?.id ?? 'guest'} userId={user?.village_id ? user.id : undefined}
+            {/* アカウント切替時は配下のパネルもまとめて初期化する。下部パネルに同じIDのキーは不要。 */}
+            <WorldSocialProvider key={`world-social-${user?.id ?? 'guest'}`} userId={user?.village_id ? user.id : undefined}
                 onEditProfile={() => setSettingsOpen(true)}
                 onResult={id => openExpedition({kind: 'board', tab: 'results', resultId: id})}>
-            <div className="world-screen relative h-screen w-screen overflow-hidden">
-                <WorldMap destinationMode={picker.selection?.mode} destinations={picker.hexes} onDestination={chooseDestination} mapFairy={mapFairy} onMapFairy={setMapFairy} trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={target=>openExpedition({kind:'board',target})} cellSelectionLocked={!!villageSettingsHex || !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen} onVillagePick={needsVillage ? setCandidateHex : undefined} onMenu={setMenuAnchor} />
-                {picker.selection && <div className="absolute top-16 left-1/2 z-20 flex w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center gap-x-3 gap-y-1 rounded border border-amber-300 bg-amber-50/95 px-3 py-2 text-sm shadow">
+            <div className="world-screen relative h-dvh w-screen overflow-hidden">
+                {/* 同じ階層の画面は種類とIDで区別する。持ち物とログインボーナスのように同じIDでも、閉じた画面を確実に取り除く。 */}
+                {canOpenInventory && boss && <BossBoard key={`boss-${boss.id}`} target={boss} refresh={expeditions.refresh}/>}
+                <WorldMap destinationMode={picker.selection?.mode} destinations={picker.hexes} onDestination={chooseDestination} mapFairy={mapFairy} onMapFairy={setMapFairy} trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={target=>openExpedition({kind:'board',target})}
+                    cellSelectionLocked={(needsVillage && (!choosingVillage || !!candidate)) || villageDialogOpen || !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen || gpsOpen}
+                    onVillagePick={needsVillage ? selectVillage : undefined} villageCandidate={candidate?.hex} onMenu={setMenuAnchor} />
+                {picker.selection && <div className="absolute top-[calc(max(12px,env(safe-area-inset-top))+3.75rem)] left-1/2 z-20 flex w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center gap-x-3 gap-y-1 rounded border border-amber-300 bg-amber-50/95 px-3 py-2 text-sm shadow">
                     <span role="status">{picker.message}</span>
                     <button type="button" disabled={harvestBlocked} title={harvestBlocked ? 'バッグがいっぱいです' : undefined}
                         className="underline disabled:cursor-not-allowed disabled:text-stone-400" onClick={() => {
@@ -164,82 +200,78 @@ export default function Index() {
                         className="grid size-7 shrink-0 place-items-center rounded text-xl leading-none hover:bg-amber-100" onClick={()=>setSelection(null)}>×</button>
                 </div>}
                 {!picker.selection && !needsVillage && menuAnchor && (
-                    <MapActionMenu key={menuAnchor.kind === 'fairy' ? menuAnchor.fairyId : menuAnchor.hex} anchor={menuAnchor} onClose={closeMenu}
+                    <MapActionMenu key={menuAnchor.kind === 'fairy' ? `fairy-menu-${menuAnchor.fairyId}` : `village-menu-${menuAnchor.hex}`} anchor={menuAnchor} onClose={closeMenu}
                         onSettings={menuAnchor.kind === 'village' && menuAnchor.hex === user?.village?.hex_id ? () => setVillageSettingsHex(menuAnchor.hex) : undefined}
                         hasBagItems={!!menuFairy?.has_bag_items} bagFull={!!menuFairy?.bag_full} onBag={fairyId => setFairyPanel({kind: 'bag', fairyId})}
                         onReturnHome={user?.village?.hex_id && menuFairy?.stay_village && menuFairy.stay_village.hex_id !== user.village.hex_id ? returnHome : undefined}
                         onHarvest={() => runMapAction('harvest')} onMove={() => runMapAction('station')} />
                 )}
-                {travel && <CharacterTravelModal key={travel.hex} hex={travel.hex} initialFairy={travel.fairy} returnHome={travel.returnHome}
+                {travel && <CharacterTravelModal key={`travel-${travel.hex}`} hex={travel.hex} initialFairy={travel.fairy} returnHome={travel.returnHome}
                     onClose={() => setTravel(null)} onReselectDestination={fairy => {
                         setTravel(null);
                         pickForFairy(fairy, 'station');
                     }} />}
-                <div inert={travelOpen} className="world-hud absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-center">
-                    <WorldMapGuide />
-                    <Link to="/" onClick={onLeaveClick('/')} aria-label="トップページへ" title="トップページへ"
-                        className="group grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-amber-600">
-                        <span className="grid size-7 place-items-center rounded-full border border-[#d4b77c] bg-[#473b30] text-[#d4b77c] shadow-sm group-hover:text-white">
-                            <svg aria-hidden="true" className="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9"/>
-                            </svg>
-                        </span>
-                    </Link>
-                </div>
-                {/* /worldでは初回入村を優先し、続いて最初の妖精または購入済みの枠を設定する。 */}
+                {/* /worldでは初回入村を優先し、続いて最初の妖精または購入済みの枠を設定する。
+                    初回のみ系統と名前を先に仮選択し、入村・開村後に正式作成する。 */}
                 {nameNotice && nameNotice.owner === user?.id ? (
                     <SocialDialog title="村名のお知らせ" close={clearNameNotice}>
                         <p>{nameNotice.message}</p>
                         <div className="mt-4 text-right"><button type="button" className="world-primary-button" onClick={clearNameNotice}>確認しました</button></div>
                     </SocialDialog>
                 ) : needsVillage ? (
-                    <VillageSelectionPanel hex={candidateHex} onCancel={() => setCandidateHex(null)} />
+                    <VillageSelectionPanel key={user.id} owner={user.id} needsFairy={!characters.length && !pendingFairy}
+                        picking={choosingVillage} candidate={candidate} showMap={() => setVillagePicker({owner: user.id, pick: null})} showGuide={() => setVillagePicker(null)} />
                 ) : user?.village_naming_pending && user.village?.hex_id ? (
                     <VillageNamingDialog key={`naming-${user.village.hex_id}`} hex={user.village.hex_id} />
                 ) : (
                     <CharacterCreationModal />
                 )}
-                <div inert={travelOpen} className="world-hud pointer-events-none absolute inset-x-0 bottom-0 top-[max(10px,env(safe-area-inset-top))] z-10">
-                    <div className={`flex justify-start pl-[max(calc(0.85rem_-_5px),env(safe-area-inset-left))] pr-[calc(5.5rem_+_max(0.75rem,env(safe-area-inset-right))_+_4px)] z-[10] transition-all duration-1000 ease-in-out
-                    ${
-                        isLeaveToWorld
-                            ? "-translate-y-[150px] opacity-0"
-                            : isEnterToWorld
-                                ? "translate-y-0 delay-500 opacity-100"
-                                : "-translate-y-[150px] opacity-0"
-                    }
-    `}>
-                        {user && <div className="pointer-events-auto min-w-0 overflow-x-auto rounded-lg border border-[#cba765] bg-gradient-to-b from-[#66563d] to-[#352b21] p-1 text-[#fff2ce] shadow-md">
-                            <TopPanel profileId={canOpenInventory ? user?.id : undefined} unreadCount={expeditions.unreadCount} onJournalClick={canOpenInventory ? () => openExpedition({kind:'board'}) : undefined}
-                                hasActiveTrips={expeditions.trips.some(isMyActiveTrip)}
-                                warehouseOverCapacity={warehouse.overCapacity}
-                                onHomeVillageClick={canOpenInventory && user.village?.hex_id ? () => {
-                                    clearFairySelection();
-                                    useWorldUIStore.getState().setBottomPanelOpen(true);
-                                    openVillageInfo(user.village.hex_id);
-                                } : undefined}
-                                onSettingsClick={canOpenInventory ? () => setSettingsOpen(true) : undefined}
-                                onCollectionClick={canOpenInventory ? () => setCollectionOpen(true) : undefined}
-                                onFairiesClick={canOpenInventory ? () => setFairiesOpen(true) : undefined}
-                                onInventoryClick={canOpenInventory ? () => setInventoryOpen(true) : undefined} onShopClick={() => toggleShop(true)} />
-                        </div>}
+                {/* 上下とも透明な部分では地図に直接触れられる。メニューを開いてもマップの幅・高さは変えない。 */}
+                <div inert={travelOpen} className="world-hud pointer-events-none absolute inset-0 z-10">
+                    <div className={`world-hud-top pointer-events-none absolute z-10 flex items-center transition-[opacity,translate] duration-500 motion-reduce:transition-none ${
+                        isEnterToWorld && !isLeaveToWorld ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
+                    }`}>
+                        <TopPanel onLeaveClick={onLeaveClick} profileId={canOpenInventory ? user?.id : undefined} unreadCount={expeditions.unreadCount} onJournalClick={canOpenInventory ? () => openExpedition({kind:'board'}) : undefined}
+                            hasActiveTrips={expeditions.trips.some(isMyActiveTrip)}
+                            warehouseOverCapacity={warehouse.overCapacity}
+                            onLocalHarvest={user && !user.profile_setup_required ? () => {
+                                clearFairySelection();
+                                setGpsOwner(user.id);
+                            } : undefined}
+                            onHomeVillageClick={canOpenInventory && user.village?.hex_id ? () => {
+                                clearFairySelection();
+                                openVillageInfo(user.village.hex_id);
+                            } : undefined}
+                            onSettingsClick={canOpenInventory ? () => setSettingsOpen(true) : undefined}
+                            onCollectionClick={canOpenInventory ? () => setCollectionOpen(true) : undefined}
+                            onFairiesClick={canOpenInventory ? () => setFairiesOpen(true) : undefined}
+                            onInventoryClick={canOpenInventory ? () => setInventoryOpen(true) : undefined}
+                            onShopClick={canOpenInventory ? () => toggleShop(true) : undefined} />
                     </div>
 
                     {/* 入村中は地図を広く使い、通常のマス情報は入村後に表示する。 */}
-                    {!needsVillage && <BottomPanel fairyPanel={fairyPanel} onFairyPanel={setFairyPanel} onPick={pickForFairy} onReturnHome={returnHome} cancelPick={()=>setSelection(null)} onTrip={id=>openExpedition({kind:'trip',id})} trips={expeditions.trips} onShop={()=>toggleShop(true)}/>}
+                    {!needsVillage && <BottomPanel fairyPanel={fairyPanel} onFairyPanel={setFairyPanel}
+                        onPick={pickForFairy} onReturnHome={returnHome} cancelPick={()=>setSelection(null)}
+                        onTrip={id=>openExpedition({kind:'trip',id})} trips={expeditions.trips} clockOffset={expeditions.offset}
+                        onShowFairy={id => {clearFairySelection(); setMapFairy(id);}} onShop={()=>toggleShop(true)}/>}
                 </div>
-                {canOpenInventory && inventoryOpen && <InventoryModal key={user.id} userId={user.id} stockRevision={warehouse.revision} onUsage={warehouse.updateUsage}
+                {canOpenInventory && inventoryOpen && <InventoryModal key={`inventory-${user.id}`} userId={user.id} stockRevision={warehouse.revision} onUsage={warehouse.updateUsage}
                     onLoginBonus={() => setBonusOpen(true)} onClose={() => setInventoryOpen(false)} />}
                 {canOpenInventory && collectionOpen && <HarvestCollection close={() => setCollectionOpen(false)}/>}
-                {villageSettingsHex && villageSettingsHex === user?.village?.hex_id && <VillageSettings key={villageSettingsHex} hex={villageSettingsHex} close={() => setVillageSettingsHex(null)}/>}
+                {/* 同じユーザーのログイン報酬とキーを分け、画面を閉じた時にダイアログを確実に破棄する。 */}
+                {gpsOpen && <GpsHarvest key={'gps-' + user.id} owner={user.id} onReceipt={setGpsReceipt} close={() => setGpsOwner(null)} />}
+                {villageSettingsHex && villageSettingsHex === user?.village?.hex_id && <VillageSettings key={`village-settings-${villageSettingsHex}`} hex={villageSettingsHex} close={() => setVillageSettingsHex(null)}/>}
+                {treeHex && user && !user.profile_setup_required && <SpiritTreeDialog key={`tree-${treeHex}-${user.id}-${user.village_id}`}
+                    hex={treeHex} owner={user.id} onUsage={warehouse.updateUsage} close={() => setTreeHex(null)} />}
                 {canOpenInventory && settingsOpen && <WorldSettings close={() => setSettingsOpen(false)}/>}
                 {canOpenInventory && fairiesOpen && <FairyDetailsModal fairies={characters} trips={expeditions.trips} clockOffset={expeditions.offset}
                     onReturnHome={returnHome} onClose={() => setFairiesOpen(false)} onShop={() => { setFairiesOpen(false); toggleShop(true); }} />}
                 {expedition && canOpenInventory && <ExpeditionModal onBag={fairyId => {openExpedition(null); clearFairySelection(); setFairyPanel({kind:'bag', fairyId});}}
                     onShowFairy={id=>{openExpedition(null);setMenuAnchor(null);setMapFairy(id);}} screen={expedition} open={openExpedition} close={()=>openExpedition(null)} {...expeditions}/>}
                 {shopOpen && <ShopModal userId={user.id} onClose={() => toggleShop(false)}/>}
-                {user && !user.profile_setup_required && <LoginBonus owner={user.id} open={bonusOpen}
-                    canAnnounce={canOpenInventory && !user.village_naming_pending && !nameNotice && !shopOpen && !inventoryOpen && !collectionOpen && !settingsOpen && !villageSettingsHex && !fairiesOpen && !expedition && !travelOpen}
+                {/* アカウントを切り替えたときは選択中の報酬と受取状態も初期化する。 */}
+                {user && !user.profile_setup_required && <LoginBonus key={`login-bonus-${user.id}`} owner={user.id} open={bonusOpen}
+                    canAnnounce={canOpenInventory && !user.village_naming_pending && !nameNotice && !shopOpen && !inventoryOpen && !collectionOpen && !settingsOpen && !villageDialogOpen && !fairiesOpen && !expedition && !travelOpen && !gpsOpen}
                     onClose={() => setBonusOpen(false)} onReceipt={setBonusDate}/>}
             </div>
             </WorldSocialProvider>

@@ -14,6 +14,7 @@ import {
     historyTitle,
     orderReference,
     pendingIntent,
+    finishOrderReview,
     type Catalog,
     type Bundle,
     type Kind,
@@ -58,7 +59,8 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
     const [error, setError] = useState('');
     const [purchaseError, setPurchaseError] = useState('');
     const [version, reload] = useState(0);
-    const [missing, setMissing] = useState(false);
+    // 404を受けた取引番号だけを見送り可能にする。タイムアウトは注文結果が不明なまま。
+    const [missing, setMissing] = useState<string | null>(null);
     const pending = pendingIntent(storageKey);
     // 送信前から残っていた注文だけを復元する。進行中のPOSTを先回りしてGETしない。
     const [restored, setRestored] = useState(() => pendingIntent(storageKey)?.reference);
@@ -89,7 +91,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
     useEffect(() => {
         const controller = new AbortController();
         setError('');
-        setMissing(false);
+        setMissing(null);
         setOrder(null);
         // 戻りURLや再読み込みはGETだけ。未確定時にも自動で新しい決済を開始しない。
         if (reference) {
@@ -112,7 +114,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                 })
                 .catch((cause) => {
                     if (!controller.signal.aborted) {
-                        setMissing(cause.response?.status === 404);
+                        setMissing(cause.response?.status === 404 ? reference : null);
                         setError(
                             cause.response?.status === 404
                                 ? '注文を確認できませんでした。'
@@ -135,9 +137,11 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
 
     function back() {
         if (sending.current) return;
-        if (reference && reference === pendingIntent(storageKey)?.reference && order)
-            sessionStorage.removeItem(storageKey);
-        if (reference) showReceipt(null);
+        if (reference) {
+            finishOrderReview(storageKey, reference, order?.reference, missing);
+            showReceipt(null);
+        }
+        setMissing(null);
         setRestored(undefined);
         setOrder(null);
         setError('');
@@ -152,6 +156,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
             return;
         }
         sending.current = true;
+        setMissing(null);
         setBusy(true);
         setError('');
         setPurchaseError('');
@@ -213,9 +218,10 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
         >
             <PanelFrame scrollBody title={title} loadingScope={scope} onClose={busy ? undefined : close}>
                 <div className="shop-content" aria-busy={busy}>
-                    {(page !== 'shop' || reference) && !(pending && !order && reference === pending.reference) && (
-                        <button className="shop-link" onClick={back}>
-                            ‹ ショップに戻る
+                    {(page !== 'shop' || reference) && (
+                        <button className="shop-link" disabled={busy} onClick={back}>
+                            {reference && missing === reference && pending?.reference === reference
+                                ? '‹ 再試行せずショップに戻る' : '‹ ショップに戻る'}
                         </button>
                     )}
                     {error && (
@@ -232,7 +238,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                             {order && order.reference === reference && (
                                 <Receipt order={order} refresh={() => reload((v) => v + 1)} />
                             )}
-                            {missing && pending?.reference === reference && (
+                            {missing === reference && pending?.reference === reference && (
                                 <button
                                     className="world-primary-button"
                                     disabled={busy}
@@ -245,6 +251,14 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                     ) : (
                         catalog && (
                             <>
+                                {page === 'shop' && pending && (
+                                    <p role="status">
+                                        結果を確認できていない注文があります。次の購入前に
+                                        <button className="shop-link" onClick={() => showReceipt(pending.reference)}>
+                                            注文を確認する
+                                        </button>
+                                    </p>
+                                )}
                                 {page === 'shop' && (
                                     <div className="shop-wallet">
                                         <span>

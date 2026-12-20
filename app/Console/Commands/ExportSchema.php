@@ -11,7 +11,7 @@ use RuntimeException;
 use Symfony\Component\Filesystem\Filesystem;
 use Throwable;
 
-#[Signature('schema:export')]
+#[Signature('schema:export {--check : 現在のDDLと保存済みの定義を照合するだけで書き込まない}')]
 #[Description('現在の接続先のテーブルDDLを database/schema/current_schema.sql に書き出す')]
 class ExportSchema extends Command
 {
@@ -27,6 +27,17 @@ class ExportSchema extends Command
                 default => throw new RuntimeException('未対応のDBドライバーです: '.$connection->getDriverName()),
             };
 
+            // 検証では既存の定義を保ち、別の接続先や未反映の変更に気付けるようにする。
+            if ($this->option('check')) {
+                if (! is_file($path) || file_get_contents($path) !== $ddl) {
+                    $this->error('保存済みの定義と一致しません。接続先とマイグレーションの適用状況を確認してください。');
+
+                    return self::FAILURE;
+                }
+                $this->info('保存済みの定義と一致しました。');
+
+                return self::SUCCESS;
+            }
             $this->replaceSnapshot($files, $path, $ddl);
         } catch (Throwable $error) {
             $this->error('スキーマの出力に失敗しました: '.$error->getMessage());
@@ -73,7 +84,8 @@ class ExportSchema extends Command
             if (! is_string($ddl) || $ddl === '') {
                 throw new RuntimeException("テーブル {$table} のDDLを取得できませんでした。");
             }
-            $statements[] = $ddl.';';
+            // データの追加で変わる採番の現在値だけを除く。列のAUTO_INCREMENT属性やコメントはそのまま残す。
+            $statements[] = preg_replace('/^(\) ENGINE=\w+) AUTO_INCREMENT=\d+\b/m', '$1', $ddl).';';
         }
         $statements[] = 'SET FOREIGN_KEY_CHECKS = @OLD_FOREIGN_KEY_CHECKS;';
 

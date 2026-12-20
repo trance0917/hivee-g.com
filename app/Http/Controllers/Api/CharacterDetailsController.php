@@ -24,6 +24,8 @@ class CharacterDetailsController extends Controller
 
             return [
                 'id' => $fairy->id, 'name' => $fairy->name, 'specialty' => $fairy->specialty->value,
+                // 妖精の詳細と地図で同じサムネイルを表示する。
+                'avatar_url' => $fairy->avatar_url,
                 'level' => $fairy->level, 'exp_progress_percent' => $fairy->exp_progress_percent,
                 'garrison' => $fairy->stayVillage?->display_name, 'moving_to' => $fairy->destinationVillage?->display_name,
                 'expedition_id' => $fairy->harvest_expedition_id,
@@ -45,7 +47,8 @@ class CharacterDetailsController extends Controller
                 abort_unless($used->effect_code === 'eagle_collection' && (int) $used->value === $character, 409, 'この操作はすでに処理されています。');
                 return;
             }
-            abort_unless($fairy->village_id && ! $fairy->destination_village_id && ! $fairy->arrives_at && ! $fairy->harvest_expedition_id, 409, '駐屯中の妖精に使えます。');
+            // 戦闘不能時の荷物抽選を回避できないよう、帰着まで回収を止める。
+            abort_unless(! $fairy->boss_sortie_id && $fairy->village_id && ! $fairy->destination_village_id && ! $fairy->arrives_at && ! $fairy->harvest_expedition_id, 409, '駐屯中の妖精に使えます。');
             abort_if($bag->contents($fairy)->isEmpty(), 409, 'バッグは空です。');
             $item = DB::table('items')->where('code', 'basket_eagle')->first();
             abort_unless($item, 409, '籠持ちの大鷲を所持していません。');

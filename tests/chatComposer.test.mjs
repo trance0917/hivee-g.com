@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getShoutOrigin } from '../resources/js/pages/world/components/panels/shoutLocation.ts';
+import { getChatCell } from '../resources/js/pages/world/components/panels/chatLocation.ts';
 import { CHAT_MESSAGE_LIMIT, chatComposerReducer as reduce, chatMessageLength, draftKey, initialComposer, makeChatPayload } from '../resources/js/pages/world/components/panels/chatComposer.ts';
 
 const alice = { id: 1, name: 'はち', text_id: 'alice' };
@@ -41,13 +41,14 @@ test('個人宛の下書きは相手ごとに復元し、送信成功時は該�
     assert.equal(makeChatPayload(reduce(state, { type: 'address', recipient: null })), null);
 });
 
-test('3マスと6マスで下書きを分ける', () => {
-    const small = reduce(initialComposer, { type: 'select', destination: 'shout_3' });
-    const edited = reduce(small, { type: 'edit', text: '近くの皆さんへ' });
-    const large = reduce(edited, { type: 'select', destination: 'shout_6' });
-    assert.equal(makeChatPayload(large), null);
-    const back = reduce(large, { type: 'select', destination: 'shout_3' });
-    assert.deepEqual(makeChatPayload(back), { type: 'shout_3', message: '近くの皆さんへ' });
+test('通常の下書きを全体に誤送信せず、送り先を戻すと復元できる', () => {
+    // 近くの人への発言を全体の下書きに引き継がない。
+    const normal = reduce(initialComposer, { type: 'select', destination: 'normal' });
+    const edited = reduce(normal, { type: 'edit', text: '近くの皆さんへ' });
+    const global = reduce(edited, { type: 'select', destination: 'global' });
+    assert.equal(makeChatPayload(global), null);
+    const back = reduce(global, { type: 'select', destination: 'normal' });
+    assert.deepEqual(makeChatPayload(back), { type: 'normal', message: '近くの皆さんへ' });
 });
 
 test('現在地を解像度8のセルに変換し、短時間だけブラウザの測位結果を再利用する', async () => {
@@ -57,13 +58,13 @@ test('現在地を解像度8のセルに変換し、短時間だけブラウザ�
             success({ coords: { latitude: 34.699549, longitude: 135.486715 } });
         },
     };
-    assert.equal(await getShoutOrigin(8, geolocation), '882e6105edfffff');
+    assert.equal(await getChatCell(8, geolocation), '882e6105edfffff');
 });
 
 test('位置情報の許可拒否や取得タイムアウトを通知する', async () => {
     const rejectPosition = (code) => ({
         getCurrentPosition(_success, failure) { failure({ code }); },
     });
-    await assert.rejects(getShoutOrigin(8, rejectPosition(1)), /許可が必要/);
-    await assert.rejects(getShoutOrigin(8, rejectPosition(3)), /取得できませんでした/);
+    await assert.rejects(getChatCell(8, rejectPosition(1)), /許可が必要/);
+    await assert.rejects(getChatCell(8, rejectPosition(3)), /取得できませんでした/);
 });

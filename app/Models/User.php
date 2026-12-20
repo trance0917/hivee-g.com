@@ -67,7 +67,11 @@ class User extends Authenticatable
         'api_token',
         'active_email',
         'email_login_enabled_at',
+        // テスト用の区分は管理画面にだけ表示する。
+        'is_test_user',
         'notification_preferences',
+        // 自己紹介は本人の初期データと村民手帳にだけ明示的に載せる。
+        'bio',
     ];
 
     public const PROFILE_CHANGE_DAYS = ['name' => 14, 'text_id' => 30];
@@ -112,6 +116,7 @@ class User extends Authenticatable
     {
         return [
             'village_id' => 'integer',
+            'is_test_user' => 'boolean',
             'village_naming_pending' => 'boolean',
             'village_joined_at' => 'datetime',
             'village_transfer_available_at' => 'datetime',
@@ -142,9 +147,16 @@ class User extends Authenticatable
     public function enterVillage(Village $village, Carbon $at): void
     {
         $this->village_naming_pending = !$village->has_had_residents && $village->name === null;
-        if (!$village->has_had_residents) {
+        // 初代は開村者。無人の村に再入村した場合も命名権を復活させずに村長だけ決める。
+        $village->mayor_user_id ??= $this->id;
+        if (!$village->has_had_residents || $village->isDirty('mayor_user_id')) {
             $village->has_had_residents = true;
             $village->save();
+        }
+        if ($this->village_id === null) {
+            // テスト村初期化後の再選択では既存の妖精と未選択枠も新しい中心へ戻す。通常の移籍では動かさない。
+            Character::where('user_id', $this->id)->whereNull('specialty')->update(['village_id' => $village->id]);
+            $this->characters()->update(['village_id' => $village->id, 'stationed_at' => $at]);
         }
         $this->village()->associate($village);
         $this->village_joined_at = $at;

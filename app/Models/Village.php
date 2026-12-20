@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\VillageDropSource;
 use App\Models\Traits\HasExperience;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,10 @@ use Illuminate\Support\Carbon;
  * @property int $exp
  * @property bool|null $can_pass
  * @property bool|null $is_developable
+ * @property bool|null $is_territory_eligible
+ * @property int|null $center_village_id
+ * @property int|null $mayor_user_id
+ * @property Carbon|null $founded_at
  * @property float $latitude
  * @property float $longitude
  * @property Carbon|null $created_at
@@ -63,6 +68,10 @@ class Village extends Model
             'latitude' => 'float',
             'level' => 'integer',
             'exp' => 'integer',
+            // 未開村はNULL、中心は自分のID。マスの主キーと型をそろえて所属を比較する。
+            'center_village_id' => 'integer',
+            'mayor_user_id' => 'integer',
+            'founded_at' => 'datetime',
             'name_changed_at' => 'datetime',
             'longitude' => 'float',
         ];
@@ -113,36 +122,71 @@ class Village extends Model
     public function stationedCharacters(): HasMany
     {
         // 移動中も村IDは出発元を指す。到着するまではどちらの村にも数えない。
-        return $this->hasMany(Character::class, 'village_id')->whereHas('user')->whereNotNull('specialty')->whereNull('destination_village_id')
+        // テスト村を初期化してから所属先を選び直すまで、旧駐屯地に残る参照は集計しない。
+        return $this->hasMany(Character::class, 'village_id')->whereHas('user', fn ($q) => $q->whereNotNull('users.village_id'))
+            ->whereNotNull('specialty')->whereNull('destination_village_id')
+            // 討伐中の妖精は出発地に数えない。
+            ->whereNull('boss_sortie_id')
             ->where(fn ($q) => $q->whereNull('harvest_expedition_id')->orWhereNotNull('stationed_at'));
     }
 
-    public function specialDropItems(): BelongsToMany
+    public function specialDropItems(VillageDropSource $source = VillageDropSource::Fairy): BelongsToMany
     {
-        return $this->belongsToMany(Item::class, 'village_special_drop_items');
+        return $this->belongsToMany(Item::class, $source->itemsTable());
     }
 
     /** 地図の目印と詳細一覧で、在庫と村ごとの当選率を同じ条件で判定する。 */
-    public function availableSpecialDropItems(): BelongsToMany
+    public function availableSpecialDropItems(VillageDropSource $source = VillageDropSource::Fairy): BelongsToMany
     {
-        return $this->specialDropItems()
+        $stock = $source->itemsTable();
+
+        return $this->specialDropItems($source)
             ->where('remaining_quantity', '>', 0)
-            ->whereExists(function ($rates) {
-                $rates->selectRaw('1')->from('village_special_drop_tables as rates')
-                    ->whereColumn('rates.village_id', 'village_special_drop_items.village_id')
-                    ->whereRaw("CASE village_special_drop_items.rarity WHEN 'normal' THEN rates.normal_rate_bps WHEN 'rare' THEN rates.rare_rate_bps ELSE 0 END > 0");
+            ->whereExists(function ($rates) use ($source, $stock) {
+                $rates->selectRaw('1')->from($source->ratesTable().' as rates')
+                    ->whereColumn('rates.village_id', $stock.'.village_id')
+                    ->whereRaw("CASE {$stock}.rarity WHEN 'normal' THEN rates.normal_rate_bps WHEN 'rare' THEN rates.rare_rate_bps ELSE 0 END > 0");
             });
     }
 
-    /** 入手可能な村独自アイテムを、ノーマル→レア、同じ枠では配置順に返す。 */
-    public function specialDropItemPreviews(): \Illuminate\Support\Collection
+    // 一方だけに在庫がある村も地図で発見できるよう、GPSの有無を一覧クエリで取得する。
+    public function availableGpsDropItems(): BelongsToMany
     {
-        return $this->availableSpecialDropItems()->toBase()
+        return $this->availableSpecialDropItems(VillageDropSource::Gps);
+    }
+
+    public function gpsDropItemPreviews(): \Illuminate\Support\Collection
+    {
+        return $this->specialDropItemPreviews(VillageDropSource::Gps);
+    }
+
+    /** 同一の品・レア度は一度だけ表示し、入手方法を区別する。 */
+    public function allDropItemPreviews(): \Illuminate\Support\Collection
+    {
+        $items = $this->specialDropItemPreviews()->concat($this->gpsDropItemPreviews());
+
+        return $items->groupBy(fn ($item) => $item->rarity.':'.$item->code)
+            ->map(function ($group) {
+                $preview = $group->first();
+                if ($group->count() > 1) {
+                    $preview->harvest_method = 'both';
+                }
+
+                return $preview;
+            })->sortBy('rarity')->values();
+    }
+
+    /** 入手可能な村独自アイテムを、ノーマル→レア、同じ枠では配置順に返す。 */
+    public function specialDropItemPreviews(VillageDropSource $source = VillageDropSource::Fairy): \Illuminate\Support\Collection
+    {
+        $stock = $source->itemsTable();
+
+        return $this->availableSpecialDropItems($source)->toBase()
             ->join('item_categories', 'item_categories.id', '=', 'items.category_id')
-            ->orderBy('village_special_drop_items.rarity')
-            ->orderBy('village_special_drop_items.id')
-            ->select(['items.code', 'items.name', 'items.unit_weight', 'item_categories.code as category_code', 'village_special_drop_items.rarity'])
-            ->selectRaw("'village' as source, NULL as specialty")
+            ->orderBy($stock.'.rarity')
+            ->orderBy($stock.'.id')
+            ->select(['items.code', 'items.name', 'items.unit_weight', 'item_categories.code as category_code', $stock.'.rarity'])
+            ->selectRaw("'village' as source, NULL as specialty, ? as harvest_method", [$source->value])
             ->get();
     }
 
@@ -165,10 +209,18 @@ class Village extends Model
         return Attribute::get(fn ($value): ?bool => $value === null ? $this->terrain?->is_developable : (bool) $value);
     }
 
+    /** 周囲6マスへの編入可否。中心の開村可否や通行可否とは独立して上書きする。 */
+    protected function isTerritoryEligible(): Attribute
+    {
+        return Attribute::get(fn ($value): ?bool => $value === null ? $this->terrain?->is_territory_eligible : (bool) $value);
+    }
+
     /** 村として所属できるセルに精霊樹がある。地形でも許可が未設定なら false。 */
     public function hasSpiritTree(): bool
     {
-        return $this->is_developable === true;
+        // 開村可能なだけの空き地や、隣の村に編入済みの土地には精霊樹を置かない。
+        return $this->center_village_id !== null && $this->center_village_id === $this->id
+            && $this->is_developable === true;
     }
 
     public function allowsInitialMembership(): bool

@@ -7,6 +7,7 @@ use App\Models\HarvestExpedition;
 use App\Models\Notification;
 use App\Mails\WorldNotificationMail;
 use App\Models\EquipmentInstance;
+use App\Services\HuntingMastery;
 use App\Services\WarehouseStock;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -19,107 +20,16 @@ final class CharacterHarvestTest extends TestCase
 {
     private const URL = '/api/villages/home/expeditions';
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-        // 並列テストだけはネットワークから隔離した使い捨てDBのソケットを指定する。
-        if ($socket = getenv('EXPEDITION_TEST_SOCKET')) {
-            $this->assertMatchesRegularExpression('~^/tmp/hivee-shop-mysql\.[A-Za-z0-9]+/mysql\.sock$~D', $socket);
-            config(['database.default'=>'mysql', 'database.connections.mysql.unix_socket'=>$socket,
-                'database.connections.mysql.database'=>'harvest_test', 'database.connections.mysql.username'=>'root',
-                'database.connections.mysql.password'=>'', 'database.connections.mysql.url'=>null]);
-        }
-        // 独立したテストDB上で、抽選・在庫・限定品・受取記録を実際のDB取引で検証する。
-        Schema::create('users', function (Blueprint $t) {
-            $t->id(); $t->string('name'); $t->unsignedBigInteger('village_id'); $t->softDeletes();
-            $t->string('email')->nullable(); $t->timestamp('email_verified_at')->nullable(); $t->timestamps();
-        });
-        (require database_path('migrations/2026_10_13_233548_create_notifications_table.php'))->up();
-        Schema::create('chat_messages', function (Blueprint $t) {
-            $t->id(); $t->softDeletes();
-        });
-        (require database_path('migrations/2026_12_07_040000_add_world_notification_settings.php'))->up();
-        (require database_path('migrations/2026_12_07_050000_add_return_details_to_notifications.php'))->up();
-        Schema::create('terrains', function (Blueprint $t) {
-            $t->integer('sort_order')->default(0); $t->timestamps();
-            $t->boolean('can_pass')->default(true); $t->decimal('movement_cost')->default(1);
-            $t->string('code')->primary(); $t->string('name'); $t->boolean('is_developable')->default(true);
-        });
-        Schema::create('villages', function (Blueprint $t) {
-            $t->string('hex_id'); $t->boolean('can_pass')->nullable();
-            $t->id(); $t->string('name'); $t->string('terrain_code'); $t->boolean('is_developable')->nullable();
-        });
-        Schema::create('characters', function (Blueprint $t) {
-            $t->id(); $t->string('name')->default('こはく'); $t->unsignedBigInteger('user_id'); $t->unsignedBigInteger('village_id');
-            $t->unsignedInteger('exp')->default(0); $t->unsignedInteger('level')->default(1); $t->unsignedInteger('specialty')->default(1);
-            $t->unsignedBigInteger('destination_village_id')->nullable(); $t->json('travel_path')->nullable();
-            $t->timestamp('departed_at')->nullable(); $t->timestamp('arrives_at')->nullable(); $t->timestamps();
-            $t->dateTime('stationed_at')->nullable();
-        });
-        Schema::create('terrain_harvest_items', function (Blueprint $t) {
-            $t->id(); $t->string('terrain_code'); $t->integer('specialty')->nullable();
-            $t->string('rarity'); $t->unsignedBigInteger('item_id');
-        });
-        foreach (['2026_11_30_010000', '2026_11_30_010001', '2026_11_30_010003', '2026_11_30_010004',
-            '2026_11_30_010005', '2026_11_30_010006', '2026_11_30_010007', '2026_11_30_010008',
-            '2026_11_30_010009', '2026_11_30_010010', '2026_12_01_010000', '2026_12_02_010000', '2026_12_02_010001',
-            '2026_12_05_050000'] as $prefix) {
-            (require glob(database_path("migrations/{$prefix}_*.php"))[0])->up();
-        }
-        DB::table('item_categories')->insert([['id' => 1, 'code' => 'harvest', 'name' => '収穫物'],
-            ['id' => 2, 'code' => 'consumable', 'name' => '消費品'],
-            ['id' => 3, 'code' => 'other', 'name' => 'その他'], ['id' => 4, 'code' => 'equipment', 'name' => '装備品']]);
-        foreach (glob(database_path('migrations/2026_12_05_01000*_*.php')) as $file) {
-            (require $file)->up();
-        }
-        foreach (['reed', 'hare_fur', 'iron_ore', 'mugwort'] as $code) {
-            DB::table('items')->insert(['code' => $code, 'category_id' => 1, 'name' => $code]);
-        }
-        (require database_path('migrations/2026_12_05_050001_register_starter_weapons.php'))->up();
-        DB::table('terrains')->insert(['code' => 'plain', 'name' => '平地']);
-        DB::table('villages')->insert([['id' => 1, 'name' => '所属村', 'hex_id' => 'home', 'terrain_code' => 'plain'],
-            ['id' => 2, 'name' => '旅先', 'hex_id' => 'away', 'terrain_code' => 'plain']]);
-        DB::table('users')->insert([['id' => 1, 'name' => '所有者', 'village_id' => 1],
-            ['id' => 2, 'name' => '別の人', 'village_id' => 1]]);
-        DB::table('characters')->insert(['id' => 1, 'user_id' => 1, 'village_id' => 1]);
-        $item = DB::table('items')->insertGetId(['code' => 'rice', 'category_id' => 1, 'name' => '米', 'unit_weight' => 10]);
-        foreach ([1, 2, null] as $group) {
-            foreach ($group ? ['normal', 'rare', 'super_rare'] : ['epic'] as $rarity) {
-                DB::table('terrain_harvest_items')->insert(['terrain_code' => 'plain', 'specialty' => $group,
-                    'rarity' => $rarity, 'item_id' => $item]);
-            }
-        }
-        foreach (glob(database_path('migrations/2026_12_05_06000*_*.php')) as $file) {
-            (require $file)->up();
-        }
-        (require database_path('migrations/2026_12_06_210000_create_harvest_expeditions.php'))->up();
-        (require database_path('migrations/2026_12_08_010000_create_user_harvest_collection.php'))->up();
-        (require database_path('migrations/2026_12_08_010000_register_village_collectibles.php'))->up();
-        (require database_path('migrations/2026_12_07_000000_add_expedition_rendezvous_and_mastery.php'))->up();
-        (require database_path('migrations/2026_12_06_220000_add_result_read_at_to_expedition_members.php'))->up();
-        (require database_path('migrations/2026_12_10_010000_record_harvest_unload_at_return.php'))->up();
-        (require database_path('migrations/2026_12_06_230000_add_shop_price_coins_to_items.php'))->up();
-        (require database_path('migrations/2026_12_06_231000_add_harvest_duration.php'))->up();
-        (require database_path('migrations/2026_12_06_232000_initialize_terrain_harvest_seconds.php'))->up();
-        (require database_path('migrations/2026_12_06_234000_promote_expedition_consumables.php'))->up();
-        (require database_path('migrations/2026_12_06_235000_initialize_shop_item_prices.php'))->up();
-        (require database_path('migrations/2026_12_07_070000_add_inventory_discards.php'))->up();
-        DB::table('terrains')->where('code', 'plain')->update(['harvest_seconds' => 0]);
-        Schema::create('village_neighbors', function (Blueprint $t) {
-            $t->string('hex_id'); $t->string('neighbor_hex_id');
-        });
-        DB::table('village_neighbors')->insert([['hex_id'=>'home','neighbor_hex_id'=>'away'], ['hex_id'=>'away','neighbor_hex_id'=>'home']]);
-        \Illuminate\Support\Facades\Event::fake([\App\Events\ExperienceUpdated::class]);
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 09:00:00', 'UTC'));
-        $this->actingAs(User::findOrFail(1));
-    }
+    // 討伐との排他も同じ遠征用データで確認する。
+    use \Tests\Concerns\WorldFixture;
 
     public function test_fairy_first_destinations_respect_one_way_edges_and_terminal_harvest_cells(): void
     {
         DB::table('villages')->insert([
-            ['id'=>3, 'name'=>'海', 'hex_id'=>'sea', 'terrain_code'=>'plain', 'can_pass'=>false],
-            ['id'=>4, 'name'=>'孤島', 'hex_id'=>'island', 'terrain_code'=>'plain', 'can_pass'=>true],
-            ['id'=>5, 'name'=>'片道村', 'hex_id'=>'oneway', 'terrain_code'=>'plain', 'can_pass'=>true],
+            // 海は狩場、孤島と片道村は開村済みの中心とする。
+            ['id'=>3, 'name'=>'海', 'hex_id'=>'sea', 'terrain_code'=>'plain', 'can_pass'=>false, 'center_village_id'=>null],
+            ['id'=>4, 'name'=>'孤島', 'hex_id'=>'island', 'terrain_code'=>'plain', 'can_pass'=>true, 'center_village_id'=>4],
+            ['id'=>5, 'name'=>'片道村', 'hex_id'=>'oneway', 'terrain_code'=>'plain', 'can_pass'=>true, 'center_village_id'=>5],
         ]);
         DB::table('village_neighbors')->insert([
             ['hex_id'=>'away','neighbor_hex_id'=>'sea'], ['hex_id'=>'sea','neighbor_hex_id'=>'away'],
@@ -150,6 +60,27 @@ final class CharacterHarvestTest extends TestCase
     private function clock(): void
     {
         app(\App\Services\ExpeditionClock::class)->settle();
+    }
+
+    public function test_remote_harvest_uses_the_members_home_at_departure_for_the_terrain_bonus(): void
+    {
+        // 目的地と同じ平地を出発時の所属村だけに配置。補正後はレア100%で抽選結果がぶれない。
+        DB::table('villages')->insert(['id' => 3, 'center_village_id' => 1, 'hex_id' => 'south', 'name' => '南', 'terrain_code' => 'plain']);
+        config([
+            'harvest.drop_rates.epic' => ['base' => 0, 'per_level' => 0],
+            'harvest.drop_rates.normal_only_bps' => 0,
+            'harvest.drop_rates.base_weights' => ['normal' => 4, 'rare' => 96, 'super_rare' => 0],
+        ]);
+        $id = $this->postJson('/api/villages/away/expeditions', $this->booking())->assertOk()->json('id');
+        $trip = HarvestExpedition::findOrFail($id);
+        $this->travelTo($trip->next_at);
+        $this->clock();
+        DB::table('users')->where('id', 1)->update(['village_id' => 2]);
+        $this->travelTo($trip->refresh()->harvest_at);
+        $this->clock();
+        $member = $trip->members()->sole();
+        $this->assertSame(1, $member->home_id);
+        $this->assertSame('rare', $member->rewards[0]['rarity']);
     }
 
     public function test_shop_and_expedition_supplies_share_item_grades_including_reserved_supplies(): void
@@ -193,8 +124,11 @@ final class CharacterHarvestTest extends TestCase
 
     public function test_fairy_details_only_show_her_bag_and_preserve_individual_carried_equipment(): void
     {
+        // 初期データと同じ所有者・妖精専用の画像URLで、保存名を独立の項目には含めない。
+        DB::table('characters')->where('id', 1)->update(['avatar' => 'face.png']);
         $url = '/api/characters/1/details';
         $this->getJson($url)->assertOk()->assertJsonPath('name', 'こはく')->assertJsonPath('garrison', '所属村')
+            ->assertJsonPath('avatar_url', asset('storage/users/1/characters/1/face.png'))->assertJsonMissingPath('avatar')
             ->assertJsonPath('bag.capacity', 100)->assertJsonPath('bag.weight', 0)->assertJsonCount(0, 'bag.items');
         $rice = $this->item('rice');
         $bow = $this->item('twig_bow');
@@ -247,22 +181,24 @@ final class CharacterHarvestTest extends TestCase
     public function test_inventory_usage_only_tracks_the_owners_capacity_without_loading_item_details(): void
     {
         $url = '/api/inventory?usage_only=1&user_id=2';
-        WarehouseStock::change(1, $this->item('arca'), 1000000);
+        // クエリで指定した別ユーザーの所持品は、本人の使用数に含めない。
+        WarehouseStock::change(2, $this->item('mugwort'), 1000000);
         WarehouseStock::change(1, $this->item('rice'), 200);
         $this->getJson($url)->assertOk()->assertExactJson(['used' => 200, 'capacity' => 200]);
 
         // 倉庫に届いた装備は1個ずつ数え、上限を超えても実数を返す。
         EquipmentInstance::grant(1, $this->item('twig_bow'), 1);
         $this->getJson($url)->assertOk()->assertExactJson(['used' => 201, 'capacity' => 200]);
-        $this->getJson('/api/inventory')->assertOk()->assertJsonPath('used', 201)->assertJsonCount(3, 'items');
+        $this->getJson('/api/inventory')->assertOk()->assertJsonPath('used', 201)->assertJsonCount(2, 'items');
         WarehouseStock::change(1, $this->item('rice'), -2);
         $this->getJson($url)->assertOk()->assertExactJson(['used' => 199, 'capacity' => 200]);
     }
 
-    public function test_inventory_keeps_copies_and_wearers_separate_and_currency_exact(): void
+    public function test_inventory_keeps_copies_and_wearers_separate_and_stack_quantities_exact(): void
     {
         $this->getJson('/api/inventory')->assertOk()->assertJsonCount(0, 'items')->assertJsonPath('used', 0);
-        WarehouseStock::change(1, $this->item('arca'), 9007199254740993);
+        // スタック品の数量はJavaScriptの安全な整数範囲を超えても文字列で保持する。
+        WarehouseStock::change(1, $this->item('rice'), 9007199254740993);
         $weapon = $this->item('twig_bow');
         EquipmentInstance::grant(1, $weapon, 2);
         EquipmentInstance::grant(2, $weapon, 1);
@@ -273,7 +209,7 @@ final class CharacterHarvestTest extends TestCase
         $this->putJson($url, $equip)->assertNoContent();
         $this->putJson($url, $equip)->assertNoContent();
         $this->getJson('/api/inventory?user_id=2')->assertOk()->assertJsonCount(3, 'items')
-            ->assertJsonPath('used', 1)->assertJsonPath('items.0.quantity', '9007199254740993')
+            ->assertJsonPath('used', 9007199254740994)->assertJsonPath('items.0.quantity', '9007199254740993')
             ->assertJsonPath('items.1.wearer', null)->assertJsonPath('items.2.wearer', 'こはく');
         $this->putJson($url, array_replace($equip, ['previous_item_id' => $weapon,
             'previous_instance_id' => $second, 'instance_id' => $first]))->assertNoContent();
@@ -303,23 +239,23 @@ final class CharacterHarvestTest extends TestCase
             ->assertOk()->assertJsonCount(0, 'items')->assertJsonPath('used', 0);
     }
 
-    public function test_currency_and_items_protected_after_opening_inventory_cannot_be_discarded(): void
+    public function test_items_protected_before_or_after_opening_inventory_cannot_be_discarded(): void
     {
-        $arca = $this->item('arca');
+        // ヨモギは画面を開く前から、米は画面を開いた後に管理者が廃棄不可にする。
+        $mugwort = $this->item('mugwort');
         $rice = $this->item('rice');
-        WarehouseStock::change(1, $arca, 100);
+        DB::table('items')->where('id', $mugwort)->update(['is_discardable' => false]);
+        WarehouseStock::change(1, $mugwort, 100);
         WarehouseStock::change(1, $rice, 1);
-        $this->assertDatabaseHas('items', ['id' => $arca, 'is_discardable' => false]);
         $this->getJson('/api/inventory')->assertJsonPath('items.0.discardable_quantity', '0')->assertJsonPath('items.1.discardable_quantity', '1');
         config(['settings.username' => 'admin', 'settings.password' => 'test']);
         $this->putJson("/settings/items/$rice/discardable", ['is_discardable' => 0])->assertUnauthorized();
         $this->withBasicAuth('admin', 'test')->put("/settings/items/$rice/discardable", ['is_discardable' => 0])->assertRedirect();
-        $this->putJson("/settings/items/$arca/discardable", ['is_discardable' => 1])->assertUnprocessable();
-        foreach ([$rice, $arca] as $id) {
+        foreach ([$rice, $mugwort] as $id) {
             $this->postJson('/api/inventory/discards', ['item_id' => $id, 'quantity' => 1, 'reference' => (string) \Illuminate\Support\Str::uuid()])
                 ->assertUnprocessable();
         }
-        $this->getJson('/api/inventory')->assertJsonPath('items.1.discardable_quantity', '0')->assertJsonPath('used', 1);
+        $this->getJson('/api/inventory')->assertJsonPath('items.1.discardable_quantity', '0')->assertJsonPath('used', 101);
         $this->assertDatabaseCount('inventory_discards', 0);
     }
 
@@ -927,7 +863,8 @@ final class CharacterHarvestTest extends TestCase
         $url = '/api/villages/away/expeditions';
         DB::table('users')->insert(['id'=>3,'name'=>'三人目','village_id'=>2]);
         DB::table('characters')->insert([['id'=>2,'user_id'=>2,'village_id'=>1], ['id'=>3,'user_id'=>3,'village_id'=>1]]);
-        DB::table('village_hunting_masteries')->insert(['home_id'=>1,'target_id'=>2,'mastery_bps'=>9990]);
+        // 0.1ポイント未満の空きしかない精霊樹には、残りの0.05ポイントだけ貢献できる。
+        DB::table('village_hunting_masteries')->insert(['home_id'=>1,'target_id'=>2,'mastery_bps'=>9995]);
         DB::table('user_hunting_masteries')->insert(['user_id'=>2,'target_id'=>2,'mastery_bps'=>10000]);
         $id = $this->postJson($url,$this->booking(mode:'group') + ['minutes'=>1])->assertOk()->json('id');
         $join = "/api/expeditions/$id/members";
@@ -941,15 +878,16 @@ final class CharacterHarvestTest extends TestCase
         $this->clock();
         $this->clock();
         $this->assertDatabaseHas('village_hunting_masteries',['home_id'=>1,'mastery_bps'=>10000,'harvest_count'=>2]);
-        $this->assertDatabaseHas('village_hunting_masteries',['home_id'=>2,'mastery_bps'=>20,'harvest_count'=>1]);
-        $this->assertDatabaseHas('village_mastery_contributions',['home_id'=>1,'user_id'=>1,'contribution_bps'=>10]);
+        $this->assertDatabaseHas('village_hunting_masteries',['home_id'=>2,'mastery_bps'=>10,'harvest_count'=>1]);
+        $this->assertDatabaseHas('village_mastery_contributions',['home_id'=>1,'user_id'=>1,'contribution_bps'=>5]);
         $this->assertDatabaseMissing('village_mastery_contributions',['user_id'=>2]);
-        $this->assertDatabaseHas('village_mastery_contributions',['home_id'=>2,'user_id'=>3,'contribution_bps'=>20]);
-        foreach ([1=>100,2=>10000,3=>100] as $person=>$bps) {
+        $this->assertDatabaseHas('village_mastery_contributions',['home_id'=>2,'user_id'=>3,'contribution_bps'=>10]);
+        foreach ([1=>80,2=>10000,3=>80] as $person=>$bps) {
             $this->assertDatabaseHas('user_hunting_masteries',['user_id'=>$person,'target_id'=>2,'mastery_bps'=>$bps,'harvest_count'=>1]);
         }
         $members = \App\Models\HarvestExpedition::findOrFail($id)->members;
-        $this->assertSame([10,0,20],$members->pluck('tree_gain_bps')->all());
+        $this->assertSame([5,0,10],$members->pluck('tree_gain_bps')->all());
+        $this->assertSame([80,0,80],$members->pluck('personal_gain_bps')->all());
         $this->assertSame([0,10000,0],$members->pluck('personal_start_bps')->all());
         foreach ($members as $m) {
             $this->assertCount(1,collect($m->rewards)->where('mastery_bonus','personal'));
@@ -958,9 +896,49 @@ final class CharacterHarvestTest extends TestCase
         $this->travel(2)->minutes();
         $this->clock();
         $next = \App\Models\HarvestExpeditionMember::latest('id')->firstOrFail();
-        $this->assertSame(100,$next->personal_start_bps);
+        $this->assertSame(80,$next->personal_start_bps);
         $this->assertSame(10000,$next->tree_start_bps);
         $this->assertCount(1,collect($next->rewards)->where('mastery_bonus','tree'));
+    }
+
+    public function test_gps_and_fairies_share_existing_mastery_but_credit_different_amounts(): void
+    {
+        // 旧ルールで育てた値を維持し、GPSで得た分が次の妖精の出発時点で使われる。
+        DB::table('user_hunting_masteries')->insert(['user_id' => 1, 'target_id' => 2, 'mastery_bps' => 100]);
+        DB::table('village_hunting_masteries')->insert(['home_id' => 1, 'target_id' => 2, 'mastery_bps' => 20]);
+        $gain = DB::transaction(fn () => HuntingMastery::recordGps(1, 1, 2));
+        $this->assertSame(['personal_gain_bps' => 120, 'tree_gain_bps' => 30], $gain);
+        $this->postJson('/api/villages/away/expeditions', $this->booking())->assertOk();
+        $this->travel(2)->minutes();
+        $this->clock();
+        $this->assertDatabaseHas('harvest_expedition_members', [
+            'personal_start_bps' => 220, 'tree_start_bps' => 50, 'personal_gain_bps' => 80, 'tree_gain_bps' => 10,
+        ]);
+        $this->assertSame(['personal_bps' => 300, 'village_bps' => 60], HuntingMastery::forTarget(1, 1, 2));
+        $this->assertDatabaseHas('user_hunting_masteries', [
+            'user_id' => 1, 'target_id' => 2, 'harvest_count' => 2, 'gps_harvest_count' => 1,
+        ]);
+        $this->assertDatabaseHas('village_mastery_contributions', ['home_id' => 1, 'user_id' => 1, 'contribution_bps' => 40]);
+    }
+
+    public function test_gps_credit_stops_at_the_shared_cap_and_can_skip_home_credit(): void
+    {
+        // 上限までの実増分だけを記録し、所属村のない人も個人分は育てられる。
+        DB::table('user_hunting_masteries')->insert(['user_id' => 1, 'target_id' => 2, 'mastery_bps' => 9970]);
+        DB::table('village_hunting_masteries')->insert(['home_id' => 1, 'target_id' => 2, 'mastery_bps' => 9990]);
+        $gain = DB::transaction(fn () => HuntingMastery::recordGps(1, 1, 2));
+        $this->assertSame(['personal_gain_bps' => 30, 'tree_gain_bps' => 10], $gain);
+        $this->assertSame(['personal_bps' => 10000, 'village_bps' => 10000], HuntingMastery::forTarget(1, 1, 2));
+        // 熟練度が上限でもGPSのみの訪問を公開済みのマスと誤認しない。
+        $gain = DB::transaction(fn () => HuntingMastery::recordGps(1, 1, 2));
+        $this->assertSame(['personal_gain_bps' => 0, 'tree_gain_bps' => 0], $gain);
+        $this->assertDatabaseHas('user_hunting_masteries', [
+            'user_id' => 1, 'target_id' => 2, 'harvest_count' => 2, 'gps_harvest_count' => 2,
+        ]);
+        $this->assertDatabaseHas('village_mastery_contributions', ['home_id' => 1, 'user_id' => 1, 'contribution_bps' => 10]);
+        $gain = DB::transaction(fn () => HuntingMastery::recordGps(2, null, 2));
+        $this->assertSame(['personal_gain_bps' => 120, 'tree_gain_bps' => 0], $gain);
+        $this->assertDatabaseMissing('village_mastery_contributions', ['user_id' => 2]);
     }
 
     public function test_two_simultaneous_applications_for_last_seat_consume_only_the_winners_stock(): void
@@ -1030,9 +1008,10 @@ final class CharacterHarvestTest extends TestCase
         $this->postJson($join,$this->booking(3,$code))->assertOk();
         $this->travel(6)->minutes(); $this->clock();
         $this->assertDatabaseMissing('user_items',['item_id'=>$this->item($code)]);
-        $this->assertDatabaseHas('user_hunting_masteries', ['user_id'=>1, 'target_id'=>2, 'mastery_bps'=>300]);
-        $this->assertDatabaseHas('village_hunting_masteries', ['home_id'=>1, 'target_id'=>2, 'mastery_bps'=>60]);
-        $this->assertDatabaseHas('village_mastery_contributions', ['home_id'=>1, 'user_id'=>1, 'contribution_bps'=>60]);
+        // 同じユーザーが3体を参加させても、1体ごとに個人0.8・精霊樹0.1ポイントを加算する。
+        $this->assertDatabaseHas('user_hunting_masteries', ['user_id'=>1, 'target_id'=>2, 'mastery_bps'=>240]);
+        $this->assertDatabaseHas('village_hunting_masteries', ['home_id'=>1, 'target_id'=>2, 'mastery_bps'=>30]);
+        $this->assertDatabaseHas('village_mastery_contributions', ['home_id'=>1, 'user_id'=>1, 'contribution_bps'=>30]);
         $this->assertSame(39, (int)DB::table('user_items')->where('item_id',$this->item('rice'))->sum('quantity'));
         foreach (\App\Models\HarvestExpeditionMember::all() as $member) {
             $this->assertSame(13, (int)collect($member->rewards)->sum('quantity'));

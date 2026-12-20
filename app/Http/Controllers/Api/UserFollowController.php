@@ -24,12 +24,21 @@ final class UserFollowController
     public function show(Request $request, User $user): array
     {
         $village = $user->village()->with('terrain')->first();
-        return self::card($user) + $this->counts($user, $request->user()->id) + ResidentRecord::for($user) + [
+        // 表示対象と認証済みの閲覧者を別々に渡し、本人向けの実績を他人に返さない。
+        return self::card($user) + $this->counts($user, $request->user()->id) + ResidentRecord::for($user, $request->user()) + [
+            // フォロー一覧などの共通カードには含めず、手帳を開いたときにだけ返す。
+            'bio' => $user->bio,
             'village' => $village ? [
                 'name' => $village->display_name, 'hex_id' => $village->hex_id, 'can_station' => $village->hasSpiritTree(),
                 'center' => [(float) $village->longitude, (float) $village->latitude],
             ] : null,
         ];
+    }
+
+    /** 地図を開いたときだけ、閲覧している村民の狩場をまとめて取得する。 */
+    public function huntingGrounds(Request $request, User $user): array
+    {
+        return ['grounds' => ResidentRecord::huntingGrounds($user, $request->user())];
     }
 
     public function update(Request $request, User $user): array

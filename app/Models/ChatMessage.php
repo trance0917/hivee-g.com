@@ -19,12 +19,13 @@ class ChatMessage extends Model
         'target_id',
         'recipient_user_id',
         'recipient_user_text_id',
-        'origin_h3',
         'message',
     ];
 
     // 管理用の接続情報を通常のAPIレスポンスに含めない。
     protected $hidden = [
+        // 旧形式の送信元セルも含め、現在地は発言の一部として公開しない。
+        'origin_h3',
         'ip_address',
         'user_agent',
     ];
@@ -52,12 +53,18 @@ class ChatMessage extends Model
         return [
             'id' => $this->id,
             'type' => (int) $this->getRawOriginal('type'),
+            // 個人チャンネルへ送信済みの旧村の発言を、移籍後の画面で識別する。
+            ...($this->type === ChatMessageType::VillageMember ? ['village_id' => (int) $this->target_id] : []),
             'user_id' => $this->user_id,
             'sender_user_name' => $this->user?->name,
+            // 全体チャットは未ログインでも購読できるため、画像URLは参加者限定の配信だけに添える。
+            'sender_avatar_url' => $this->type === ChatMessageType::Global ? null : $this->user?->avatar_url,
             // 履歴から返信できるよう現在の公開IDを返し、関連を取得できない旧行では保存時の控えを使う。
             'sender_user_text_id' => $this->user?->text_id ?? $this->sender_user_text_id,
             'recipient_user_id' => $this->recipient_user_id,
             'recipient_user_name' => $this->recipient?->name,
+            // 自分から送った個人チャットでは、返信対象の相手をサムネイルにも使う。
+            'recipient_avatar_url' => $this->type === ChatMessageType::Direct ? $this->recipient?->avatar_url : null,
             'recipient_user_text_id' => $this->recipient?->text_id ?? $this->recipient_user_text_id,
             'message' => $this->message,
             'created_at' => $this->created_at?->toIso8601String(),

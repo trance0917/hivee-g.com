@@ -3,9 +3,12 @@ import { activeTripFor, expeditionActivity, phase, type Trip } from '../expediti
 import CharacterName from '../panels/CharacterName';
 import { ExperienceBar } from '../panels/ExperienceGauge';
 import { travelDuration } from '../panels/travelDuration';
+import FairyAvatar from '../FairyAvatar';
+import { bossStatus, useBossBoard, type Activity } from '../bosses/state';
 
 export type Fairy = {
     id: number; name: string; specialty: 1 | 2; level: number; exp: number; exp_progress_percent: number;
+    avatar_url?: string | null;
     village_id: number | null; destination_village_id: number | null;
     destination_village: {display_name: string} | null; arrives_at: string | null;
     bag_weight: number; bag_capacity: number; bag_full: boolean;
@@ -13,7 +16,12 @@ export type Fairy = {
 
 const clock = new Intl.DateTimeFormat('ja-JP', {hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
 
-export function statusFor(fairy: Fairy, trip?: Trip) {
+export function statusFor(fairy: Fairy, trip?: Trip, raid?: Activity) {
+    // 所属村にいるように見えても、本人の討伐派遣があればそちらを優先する。
+    if (raid) {
+        const {label, end} = bossStatus(raid);
+        return {label: raid.name + '・' + label, deadline: end ? new Date(end).toISOString() : null, returning:raid.phase === 'bossReturning'};
+    }
     const member = trip?.members.find(m => m.id === fairy.id);
     if (trip && member) {
         const activity = expeditionActivity(trip, member);
@@ -30,7 +38,11 @@ export default function FairyList({fairies, trips, clockOffset, onSelect}: {
     fairies: Fairy[]; trips: Trip[]; clockOffset: number; onSelect: (id: number) => void;
 }) {
     const [now, setNow] = useState(Date.now);
-    const rows = fairies.map(fairy => ({fairy, status: statusFor(fairy, activeTripFor(trips, fairy.id))}));
+    const raids = useBossBoard(s => s.active);
+    const rows = fairies.map(fairy => {
+        const raid = raids.find(row => row.character_id === fairy.id);
+        return {fairy, raid, status: statusFor(fairy, activeTripFor(trips, fairy.id), raid)};
+    });
     const ticking = rows.some(({status}) => status.deadline);
     useEffect(() => {
         if (!ticking) return;
@@ -40,15 +52,17 @@ export default function FairyList({fairies, trips, clockOffset, onSelect}: {
     }, [ticking]);
 
     return <ul className="grid grid-cols-1 gap-2 px-2 pb-3 sm:grid-cols-2 sm:px-3">
-        {rows.map(({fairy, status}) => {
+        {rows.map(({fairy, status, raid}) => {
             const end = Date.parse(status.deadline ?? '');
             const seconds = Math.max(0, Math.ceil((end - now - clockOffset) / 1000));
             return <li key={fairy.id} className="min-w-0">
                 <button type="button" onClick={() => onSelect(fairy.id)}
                     className="flex h-full w-full flex-col justify-between gap-2 rounded-md border border-[#ddc49a] bg-[#fffaf0]/80 p-2.5 text-left text-sm hover:border-[#b18a51] hover:bg-[#f8edd6] focus-visible:outline-2 focus-visible:outline-amber-700">
-                    <span className="flex w-full items-center justify-between gap-2">
+                    <span className="flex w-full items-center gap-2">
+                        {/* 顔を変更しても系統と段階の紋章を見分けられるよう、名前と並べて表示する。 */}
+                        <span aria-hidden="true" className="shrink-0"><FairyAvatar fairy={fairy} className="size-10 border border-[#c5a16a]"/></span>
                         <CharacterName name={fairy.name} specialty={fairy.specialty} level={fairy.level} hideLevel />
-                        <span className={'shrink-0 text-xs tabular-nums ' + (fairy.bag_full ? 'font-semibold text-red-700' : 'text-stone-600')}>
+                        <span className={'ml-auto shrink-0 text-xs tabular-nums ' + (fairy.bag_full ? 'font-semibold text-red-700' : 'text-stone-600')}>
                             重量 {fairy.bag_weight} / {fairy.bag_capacity}
                         </span>
                     </span>
@@ -60,7 +74,7 @@ export default function FairyList({fairies, trips, clockOffset, onSelect}: {
                             </span>
                             {Number.isFinite(end) && <span className="ml-auto tabular-nums text-stone-600">
                                 {status.returning && <time dateTime={status.deadline ?? undefined}>{clock.format(end)} 帰着 · </time>}
-                                残り {travelDuration(seconds)}
+                                {raid?.phase === 'bossWaiting' ? '次の戦闘まで' : '残り'} {travelDuration(seconds)}
                             </span>}
                         </span>
                     </span>

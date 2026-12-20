@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { makeTravelTrack, sampleTravelTrack } from '../resources/js/pages/world/map/characterTravelTrack.ts';
+import { makeTravelTrack, sampleTravelTrack as sampleWithHeight } from '../resources/js/pages/world/map/characterTravelTrack.ts';
 
+// 平地のケースにも、実際の描画と同じように標高表を渡す。
+const sampleTravelTrack = (track, time) => sampleWithHeight(track, time, new Map());
 const point = (x, y) => ({ x, y, meter: 1 });
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9);
 
@@ -29,4 +31,21 @@ test('日付変更線の隣接マスへは短い側を通る', () => {
     const track = makeTravelTrack([point(0.999, 0.5), point(0.001, 0.5)], 1000, 2000);
     close(sampleTravelTrack(track, 1500).x, 1);
     close(sampleTravelTrack(track, 1500).heading, Math.PI / 2);
+});
+
+test('討伐地への途中で引き返すと、同じ座標と高さから反対を向いて駐屯地まで戻る', () => {
+    const points = [point(0.2, 0.2), point(0.4, 0.2), point(0.4, 0.3)].map((p, hex) => ({...p,hex}));
+    const heights = new Map([[1,100],[2,250]]);
+    const out = makeTravelTrack(points, 1000, 5000);
+    const back = makeTravelTrack(points, 4000, 7000, 0.75);
+    const a = sampleWithHeight(out, 4000, heights), b = sampleWithHeight(back, 4000, heights);
+    close(a.x,b.x);
+    close(a.y,b.y);
+    close(a.height,b.height);
+    close(b.heading - a.heading,Math.PI);
+    close(sampleWithHeight(back, 5000, heights).y,0.2);
+    const home = sampleWithHeight(back, 7000, heights);
+    close(home.x,0.2);
+    close(home.y,0.2);
+    assert.equal(home.moving,false);
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useInitialDataStore, usePendingCharacter } from '@/stores/useInitialDataStore';
 import { displayNameError } from '@/validation/displayName';
+import { firstFairyDraft, rememberFirstFairy, type FirstFairy } from './firstFairy';
 import './CharacterCreationModal.css';
 
 // idはサーバーのCharacterSpecialty（1=狩猟、2=採集）に対応する。
@@ -11,26 +12,31 @@ const choices = [
     { id: 2, label: '採集系', art: 'gatherer', portrait: 'select-gatherer-3.png', benefits: ['採集系アイテムを多く獲得', 'レア以上の出現率＋5～25%'] },
 ];
 
-export default function CharacterCreationModal() {
+type PreviewProps = { onChoose?: (fairy: FirstFairy) => void; draft?: FirstFairy | null };
+
+export default function CharacterCreationModal({ onChoose, draft }: PreviewProps) {
     const user = useInitialDataStore((state) => state.user);
     const characters = useInitialDataStore((state) => state.characters);
     const pending = usePendingCharacter();
     // 初回と有料枠でフォームを共用する。再読み込み時もDBの選択待ち状態から復帰する。
     if (!user || (characters.length > 0 && !pending)) return null;
     // ユーザーや対象の枠が切り替わった場合は、前の入力内容を破棄する。
-    return <CreationForm key={user.id + '-' + (pending?.id ?? 'first')} characterId={pending?.id} />;
+    return <CreationForm key={user.id + '-' + (pending?.id ?? 'first')} owner={user.id} characterId={pending?.id}
+        draft={draft} onChoose={onChoose} />;
 }
 
-function CreationForm({ characterId }: { characterId?: number }) {
+function CreationForm({ owner, characterId, onChoose, draft }: PreviewProps & { owner: number; characterId?: number }) {
     const dialog = useRef<HTMLDialogElement>(null);
     // refは即座に更新されるため、busyが画面に反映される前の連打も防げる。
     const submitting = useRef(false);
     // nullは未選択。選択したidに対応するイラストだけカラー表示する。
-    const [specialty, setSpecialty] = useState<number | null>(null);
+    // 入村後に妖精の保存だけが失敗した場合も、購入した別の枠には下書きを引き継がない。
+    const [initial] = useState(() => characterId ? null : draft ?? firstFairyDraft(owner));
+    const [specialty, setSpecialty] = useState<number | null>(initial?.specialty ?? null);
     const selectedChoice = choices.find((choice) => choice.id === specialty);
-    const [name, setName] = useState('');
+    const [name, setName] = useState(initial?.name ?? '');
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
+    const [error, setError] = useState(initial && !onChoose ? '村は決まりました。妖精の登録を再開してください。' : '');
     const setInitialData = useInitialDataStore((state) => state.setInitialData);
     // Unicodeコードポイント数で数える。サーバーでも16文字上限を検証する。
     const trimmedName = name.trim();
@@ -50,12 +56,19 @@ function CreationForm({ characterId }: { characterId?: number }) {
 
     async function submit(event: React.FormEvent) {
         event.preventDefault();
-        if (submitting.current || !canSubmit) return;
+        if (submitting.current || !canSubmit || specialty === null) return;
+        if (onChoose) {
+            // 最初の妖精の駐屯地は、続く地図で所属村を確定した後にサーバーが決める。
+            onChoose({ specialty, name: trimmedName });
+            return;
+        }
         submitting.current = true;
         setBusy(true);
         setError('');
         try {
             const { data } = await axios.post('/api/characters', { character_id: characterId, specialty, name: trimmedName });
+            if (useInitialDataStore.getState().user?.id !== owner) return;
+            if (!characterId) rememberFirstFairy(owner, null);
             // POST成功レスポンスは/api/initial-dataと同じ形式。
             // 全ページ共通のストアを更新すると、上の所有数判定も更新される。
             setInitialData(data);
@@ -122,7 +135,7 @@ function CreationForm({ characterId }: { characterId?: number }) {
                     {nameError && <p id="character-name-error" role="alert">{nameError}</p>}
                     {error && <p role="alert">{error}</p>}
                     <button className="world-primary-button mt-[25px]" disabled={!canSubmit}>
-                        {busy ? '作成しています…' : 'このキャラクターで始める'}
+                        {busy ? '作成しています…' : onChoose ? 'この妖精と村を探す' : 'このキャラクターで始める'}
                     </button>
                 </div>
                 </div>

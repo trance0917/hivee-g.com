@@ -15,10 +15,17 @@ class ChatControlController extends Controller
 {
     public function index(Request $request): View
     {
-        $input = $request->validate(['q' => ['nullable', 'string', 'max:255']]);
+        $input = $request->validate([
+            'q' => ['nullable', 'string', 'max:255'],
+            'user_id' => ['sometimes', 'integer', 'min:1'],
+        ]);
         $search = trim($input['q'] ?? '');
+        $userId = $input['user_id'] ?? null;
         $users = User::query()->select(['id', 'name', 'text_id'])->with('activeChatBan');
-        if ($search !== '') {
+        if ($userId !== null) {
+            // 通報から開いた場合は改名や同名でも別人を禁止しないよう、内部IDの一致だけで選ぶ。
+            $users->whereKey($userId);
+        } elseif ($search !== '') {
             // 公開IDに使える「_」も、部分一致検索では文字として扱う。
             $pattern = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
             $users->where(function ($query) use ($pattern) {
@@ -28,8 +35,9 @@ class ChatControlController extends Controller
         }
 
         return view('settings.chat-control', [
-            'users' => $users->orderBy('id')->paginate(50)->appends(['q' => $search]),
+            'users' => $users->orderBy('id')->paginate(50)->appends(['q' => $search, 'user_id' => $userId]),
             'search' => $search,
+            'userId' => $userId,
         ]);
     }
 
@@ -78,6 +86,6 @@ class ChatControlController extends Controller
 
     private function backToList(Request $request): RedirectResponse
     {
-        return redirect()->route('settings.chat-control.index', $request->only(['q', 'page']));
+        return redirect()->route('settings.chat-control.index', $request->only(['q', 'page', 'user_id']));
     }
 }

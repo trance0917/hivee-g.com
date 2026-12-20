@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Character;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -48,10 +49,11 @@ final class UserService
         }
     }
 
-    public static function replaceAvatar(int $userId, ?string $image): void
+    /** 本人・妖精のどちらも元画像は保存せず、再エンコードしたPNGを新しいファイル名で置く。 */
+    public static function replaceAvatar(int $userId, ?string $image, ?int $characterId = null): void
     {
         $disk = Storage::disk('public');
-        $directory = "users/$userId/";
+        $directory = $characterId === null ? "users/$userId/" : Character::avatarDirectory($userId, $characterId);
         $filename = null;
         if ($image !== null) {
             $square = ImageManager::usingDriver(Driver::class)->decodeBinary($image)->cover(256, 256);
@@ -61,10 +63,12 @@ final class UserService
             }
         }
         try {
-            DB::transaction(function () use ($userId, $filename, $directory, $disk) {
+            DB::transaction(function () use ($userId, $characterId, $filename, $directory, $disk) {
                 $user = User::lockForUpdate()->findOrFail($userId);
-                $old = $user->avatar;
-                $user->forceFill(['avatar' => $filename])->save();
+                // 所有者とお迎え済みであることを保存時にも検証し、ロック後に読んだ旧画像だけを削除する。
+                $target = $characterId === null ? $user : $user->characters()->lockForUpdate()->findOrFail($characterId);
+                $old = $target->avatar;
+                $target->forceFill(['avatar' => $filename])->save();
                 if ($old && basename($old) === $old) {
                     DB::afterCommit(function () use ($disk, $directory, $old) {
                         try {

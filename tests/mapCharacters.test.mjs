@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { latLngToCell, gridRing } from 'h3-js';
 import { mapCharacters } from '../resources/js/pages/world/map/mapCharacters.ts';
+import { bossActivityAt, bossStatus } from '../resources/js/pages/world/components/bosses/state.ts';
 import { AnimationMixer, Box3, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -14,14 +15,80 @@ const trip = { members: [{ id: 7, mine: true }], origin: home, target,
     route: { out: { path: [home, target] }, back: { path: [target, home] } },
     departed_at: start, harvest_at: arrive, return_departure_at: leave, return_at: back };
 
-test('GLBの出発待ちは両足で跳んで着地し、収穫は直立からしゃがんで立ち上がる', async () => {
+// 派遣の時刻はサーバーで秒、歩行・カウントダウン側でミリ秒。
+const raid = {character_id:7,event_id:12,name:'ベニガラ',target,sent_at:100,arrives_at:160,next_at:200,
+    return_started_at:null,returns_at:null,route:{out:[home,target],back:[target,gridRing(home,1)[1],home]}};
+
+test('討伐も往路・現地待機・帰還で地図から消えず、右下と同じタイミングで切り替わる', () => {
+    const out = bossActivityAt(raid,159999);
+    const [walking] = mapCharacters([fairy],[],[out]);
+    assert.deepEqual(walking.trip,{path:[home,target],start:100000,end:160000});
+    assert.equal(bossStatus(out).label,'移動中');
+    const waiting = bossActivityAt(raid,160000);
+    const other = bossActivityAt({...raid,character_id:8},160000);
+    const [first,second] = mapCharacters([fairy,{...fairy,id:8}],[],[waiting,other]);
+    assert.equal(first.hexId,target);
+    assert.equal(first.trip,null);
+    assert.deepEqual(first.activity,{phase:'bossWaiting',until:200000});
+    assert.equal(bossStatus(waiting).label,'現地待機');
+    assert.equal(first.boss.count,2);
+    assert.notEqual(first.boss.index,second.boss.index);
+    const back = bossActivityAt({...raid,return_started_at:200,returns_at:270},220000);
+    const [returning] = mapCharacters([fairy],[],[back]);
+    assert.deepEqual(returning.trip,{path:raid.route.back,start:200000,end:270000});
+    assert.equal(bossStatus(back).label,'帰還中');
+    assert.equal(mapCharacters([fairy],[],[])[0].hexId,home);
+});
+
+test('到着前に討伐が終わると往路の途中から帰還し、同一マスへの派遣にも歩行区間がある', () => {
+    const early = bossActivityAt({...raid,return_started_at:115,returns_at:130},120000);
+    const [turning] = mapCharacters([fairy],[],[early]);
+    assert.deepEqual(turning.trip,{path:raid.route.out,start:115000,end:130000,reverseFrom:0.25});
+    const nearby = bossActivityAt({...raid,target:home,route:{out:[home],back:[home]}},110000);
+    assert.deepEqual(mapCharacters([fairy],[],[nearby])[0].trip.path,[home,home]);
+});
+
+async function loadMapCharacter(fileName) {
     // Nodeには画像デコーダがない。モデル・骨格・動作は実ファイルを読み、テクスチャだけ代用する。
     const loader = new GLTFLoader().register(() => ({
         name: 'headlessTextures', loadTexture: async () => new Texture(),
     }));
+    const file = readFileSync(new URL('../public/assets/images/characters/' + fileName, import.meta.url));
+    return loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
+}
+
+test('所属村の村人は待機中に呼吸とまばたきを繰り返す', async () => {
+    // 待機だけの村人でも、実際にミキサーを進めて胸とまぶたが動くことを確認する。
+    const {scene, animations} = await loadMapCharacter('map-villager-girl.glb');
+    assert.deepEqual(animations.map(clip => clip.name), ['idle']);
+    const [idle] = animations;
+    assert.ok(idle.validate());
+    const chest = scene.getObjectByName('Chest');
+    const face = scene.getObjectByName('Face');
+    const blink = face.morphTargetDictionary.Blink;
+    const mixer = new AnimationMixer(scene);
+    mixer.clipAction(idle).play();
+    mixer.setTime(0);
+    const initial = chest.quaternion.clone();
+    let maxAngle = 0, closed = 0;
+    // 短いまばたきも見落とさないよう、実際のキーフレーム時刻でサンプリングする。
+    const times = new Set(idle.tracks.flatMap(track => [...track.times]));
+    for (const time of times) {
+        mixer.setTime(time);
+        maxAngle = Math.max(maxAngle, chest.quaternion.angleTo(initial));
+        closed = Math.max(closed, face.morphTargetInfluences[blink]);
+    }
+    assert.ok(maxAngle > 0.001);
+    assert.ok(closed > 0.9);
+    mixer.setTime(idle.duration);
+    assert.equal(face.morphTargetInfluences[blink], 0);
+});
+
+test('GLBの出発待ちは両足で跳んで着地し、収穫は直立からしゃがんで立ち上がる', async () => {
     for (const [species, hand, grip] of [['hunter','LArm','BowGrip'],['gatherer','RArm','StaffGrip']]) {
-        const file = readFileSync(new URL('../public/assets/images/characters/map-' + species + '-elf.glb', import.meta.url));
-        const {scene, animations} = await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
+        const {scene, animations} = await loadMapCharacter('map-' + species + '-elf.glb');
+        // 地図は頭の位置を投影して妖精のタップ範囲を決める。
+        assert.ok(scene.getObjectByName('Head'));
         assert.deepEqual(animations.map(a => a.name), ['idle', 'walk', 'pick-up', 'hand-up']);
         assert.equal(scene.getObjectByName(grip).parent.name, hand);
         const mixer = new AnimationMixer(scene);

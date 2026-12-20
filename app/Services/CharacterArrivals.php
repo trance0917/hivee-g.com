@@ -45,6 +45,8 @@ class CharacterArrivals
             $destination = $villages->get($fairy->destination_village_id);
             // 確定処理が遅れても、駐屯開始日時は予定どおりの到着時刻にする。
             $fairy->stationed_at = $fairy->arrives_at;
+            // 遅れて処理しても、実際の到着予定から自然回復する。
+            Bosses\FairyHealth::resume($fairy, $fairy->arrives_at->timestamp);
             if ($destination?->hasSpiritTree()) {
                 $fairy->village_id = $destination->id;
                 if ($destination->id === $owner->village_id) {
