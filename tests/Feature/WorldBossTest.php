@@ -400,8 +400,11 @@ final class WorldBossTest extends TestCase
         $this->withBasicAuth('staff', 'test-only');
         $this->get('/settings/bosses')->assertOk()->assertSeeText('開催一覧')->assertSeeText('追加')
             ->assertDontSee('name="hex"', false);
+        // 管理画面もゲームと同じ対応表で、旧コードから新しいボスの立ち絵を選ぶ。
+        $assets = json_decode(file_get_contents(resource_path('boss-assets.json')), true, flags: JSON_THROW_ON_ERROR);
         foreach (Catalog::templates() as $code => $template) {
             $this->get('/settings/bosses/form?code='.$code)->assertOk()->assertSee($template['name'])
+                ->assertSee($assets[$code].'.webp')
                 ->assertSee('<select name="code"', false)->assertDontSee('name="name"', false)
                 ->assertSeeText(array_column($template['loot'], 'name'))
                 ->assertDontSee('name="names[', false);

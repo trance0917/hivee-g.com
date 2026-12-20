@@ -75,7 +75,7 @@
                         <td class="boss-cell">
                             <div class="portrait">
                                 {{-- 旧開催と同じコードで妖怪の立ち絵を更新する。 --}}
-                                <img alt="" loading="lazy" src="/assets/images/yokai/{{ $rules['code'] }}.webp">
+                                <img alt="" loading="lazy" src="{{ $assetPaths[$rules['code']] }}.webp">
                                 <div><strong>{{ $rules['name'] }}</strong><small>#{{ $event->id }}</small></div>
                             </div>
                         </td>

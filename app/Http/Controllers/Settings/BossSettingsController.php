@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -19,6 +20,12 @@ final class BossSettingsController
         'scheduled' => '予約済み', 'preview' => '予告中', 'active' => '開催中',
         'settling' => '集計中', 'won' => '討伐成功', 'timeout' => '時間切れ',
     ];
+
+    // 地図と同じ対応表を画面ごとに一度だけ取得し、開催コードや保存済みの設定は変えない。
+    private function assetPaths(): array
+    {
+        return File::json(resource_path('boss-assets.json'), JSON_THROW_ON_ERROR);
+    }
 
     private function events()
     {
@@ -59,6 +66,7 @@ final class BossSettingsController
         }
 
         return view('settings.bosses', [
+            'assetPaths' => $this->assetPaths(),
             'events' => $query->latest('starts_at')->latest('boss_events.id')->paginate(25)->withQueryString(),
             'all' => Catalog::BOSSES, 'states' => self::STATES, 'filters' => $filters,
         ]);
@@ -95,6 +103,7 @@ final class BossSettingsController
         $center = $cell ?? $this->villages()->where('t.name', $boss['area'])->first();
 
         return response()->view('settings.bosses.form', [
+            'assetPaths' => $this->assetPaths(),
             'items' => Catalog::rewardItems()->orderBy('i.id')->get()->keyBy('id'),
             'boss' => $boss, 'values' => $settings + $boss + ['scale' => 100, 'period' => 30, 'lead' => 0],
             'all' => Catalog::BOSSES, 'cell' => $cell, 'center' => $center, 'templates' => $templates->orderBy('name')->get(['id', 'name']),

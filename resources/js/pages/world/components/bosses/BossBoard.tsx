@@ -8,6 +8,8 @@ import {useBossBoard,path,when,message,type Detail,type Target,type Rules,type F
 import {BossChat} from './BossChat';
 import {Deploy,Waiting,Heals} from './DispatchForm';
 import {contributionPercent, nextBossPoll} from './bossProgress';
+// 旧開催の履歴も新しい立ち絵を表示し、地図のモデルと同じ名前で解決する。
+import {bossAssetUrl} from '../../bossAssets';
 import './boss.css';
 
 // 独自名の開催には読みを付けず、標準名だけにふりがなを表示する。
@@ -81,7 +83,7 @@ function History({act}:{act:Act}){
         <h3>討伐履歴</h3>
         {!rows.length && <p>地図でボスを見つけて妖精を派遣すると、ここに記録されます。</p>}
         {rows.map(row=><button key={row.id} className="raid-card mb-2 w-full" onClick={()=>open({id:row.id})}>
-            <img alt="" className="rounded object-cover object-right" style={{width:80,height:50}} src={'/assets/images/yokai/'+row.code+'.webp'}/>
+            <img alt="" className="rounded object-cover object-right" style={{width:80,height:50}} src={bossAssetUrl(row.code,'webp')}/>
             <span className="grow">{row.name}<small>{when(row.start)}〜　HP {row.hp} / {row.max}</small></span>
             <b>{row.end?row.hp?'時間切れ':'討伐成功':'出現中'} ›</b></button>)}
         {more && <button className="underline" onClick={()=>load(rows.at(-1)?.id).catch(e=>fail(message(e)))}>さらに表示</button>}
@@ -123,7 +125,7 @@ function DetailView({target,data,act}:{target:Target;data:Detail;act:Act}){
     const bonus=won?Array.from(new Set(party.map(s=>s.character_id))).reduce((sum,id)=>sum+Math.floor(party.filter(s=>s.character_id===id).reduce((n,s)=>n+s.xp,0)/5),0):0;
     const pct=contributionPercent(damage,r.hp);
     return <>
-        <div className="raid-hero" style={{backgroundImage:'linear-gradient(90deg,#092540f7,rgba(14,36,60,.64) 44%,transparent 76%),url(/assets/images/yokai/'+r.code+'.webp)'}}>
+        <div className="raid-hero" style={{backgroundImage:'linear-gradient(90deg,#092540f7,rgba(14,36,60,.64) 44%,transparent 76%),url('+bossAssetUrl(r.code,'webp')+')'}}>
             <div>⌖ {r.area}　·　{preview?'出現予告':e.ended_at?won?'討伐成功':'時間切れ':'出現中'}</div>
             <h2>{Object.hasOwn(readings,r.name)?<ruby>{r.name}<rt>{readings[r.name]}</rt></ruby>:r.name}</h2>
             <div className="raid-meter"><b>HP</b><span>{e.hp.toLocaleString()} / {r.hp.toLocaleString()}</span></div>

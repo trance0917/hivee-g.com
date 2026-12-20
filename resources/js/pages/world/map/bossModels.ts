@@ -1,6 +1,7 @@
 import { MercatorCoordinate, type Map as WorldMap } from 'maplibre-gl';
 import { AnimationMixer, Group, LoopOnce, Matrix4, Vector3 } from 'three';
 import { BG_GRID_MIN_ZOOM, MAP_ZOOM } from './config';
+import { bossAssetUrl } from '../bossAssets';
 import { bossGroundOffset, prepareBossModel } from './modelView';
 import type { BossMarker } from './bossPins';
 
@@ -127,7 +128,7 @@ export function createBossModels(map: WorldMap, markers: Map<number, BossMarker>
                 if (!template) {
                     // 共通ローダーで4種を各1回だけ取得。取得中に消えた開催を復活させない。
                     // コードは既存の開催と共通。旧モデルのブラウザキャッシュと区別する。
-                    loadModel('/assets/images/yokai/' + encodeURIComponent(code) + '.glb', source => {
+                    loadModel(bossAssetUrl(code, 'glb'), source => {
                         templates.set(code, prepareBossModel(source));
                         map.triggerRepaint();
                     });

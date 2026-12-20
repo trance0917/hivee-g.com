@@ -3,7 +3,7 @@
     @csrf
     <div class="setup">
         {{-- 旧開催と同じコードで妖怪の立ち絵を更新する。 --}}
-        <img alt="" src="/assets/images/yokai/{{ $boss['code'] }}.webp">
+        <img alt="" src="{{ $assetPaths[$boss['code']] }}.webp">
         <label>ボス
             <select name="code" required>
                 @foreach($all as $code => $row)

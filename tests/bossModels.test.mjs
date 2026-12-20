@@ -4,14 +4,21 @@ import {readFileSync} from 'node:fs';
 import {AnimationMixer, Matrix4, Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {bossGroundOffset, prepareBossModel} from '../resources/js/pages/world/map/modelView.ts';
+import {bossAssetUrl} from '../resources/js/pages/world/bossAssets.ts';
 
 // 本番と同じGLTFLoaderで各ファイルを単独で開く。差し替えによる立ち位置のずれや翼・斧の不自然な飛び出しも検出する。
-for (const code of ['tomori', 'shio', 'gonta', 'yuki']) {
-    test(code + ' のGLBは1MB以内で装飾によらずマス中央で待機・威嚇できる', async () => {
+// 永続コードのまま取得したときに、対応する妖怪の名前で両方の素材を選ぶ。
+for (const [code, name] of Object.entries({tomori:'koromodako', shio:'sazae-oni', gonta:'yamawaro', yuki:'karasu-tengu'})) {
+    test(name + ' のGLBは1MB以内で装飾によらずマス中央で待機・威嚇できる', async () => {
         // 討伐詳細と地図にそれぞれ同じコードの妖怪素材がそろっていることも確認する。
-        const art = readFileSync(new URL(`../public/assets/images/yokai/${code}.webp`, import.meta.url));
+        const asset = extension => {
+            const path = bossAssetUrl(code, extension);
+            assert.equal(path, `/assets/images/boss/${name}.${extension}`);
+            return readFileSync(new URL('../public' + path, import.meta.url));
+        };
+        const art = asset('webp');
         assert.equal(art.toString("ascii", 8, 12), "WEBP");
-        const bytes = readFileSync(new URL(`../public/assets/images/yokai/${code}.glb`, import.meta.url));
+        const bytes = asset('glb');
         assert.ok(bytes.length <= 1_000_000);
         const {scene, animations} = await new GLTFLoader().parseAsync(
             bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ''
