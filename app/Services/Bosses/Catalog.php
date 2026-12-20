@@ -2,6 +2,7 @@
 
 namespace App\Services\Bosses;
 
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 final class Catalog
@@ -50,9 +51,16 @@ final class Catalog
         return $goods;
     }
 
+    // 標準素材と追加品は同じマスタを参照し、画像に必要なカテゴリも開催に記録する。
+    public static function rewardItems(): Builder
+    {
+        return DB::table('items as i')->join('item_categories as c', 'c.id', '=', 'i.category_id')
+            ->select('i.id', 'i.code', 'i.name', 'i.rarity', 'c.code as category');
+    }
+
     public static function templates(): array
     {
-        $items = DB::table('items')->whereIn('code', array_keys(self::goods()))->get(['id', 'code', 'name', 'rarity'])->keyBy('code');
+        $items = self::rewardItems()->whereIn('i.code', array_keys(self::goods()))->get()->keyBy('code');
         $result = [];
         foreach (self::BOSSES as $code => [$name,$area,$hp,$counter,$exp,$hunt,$gather,,$rates]) {
             $loot = array_map(fn ($i) => (array) $items["boss_{$code}_{$i}"], range(0, 7));

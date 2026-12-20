@@ -95,7 +95,8 @@ final class BossController
         $bonus = Dispatch::terrainBonus($u, $event, $mine->last());
         $detail['rules']['terrain_bonus_percent'] = $bonus;
         if ($bonus > 0) {
-            $weights = RewardRates::forParticipant($event->rules['rates'], $bonus);
+            // 精算と同じ開催時点の等級を使い、任意の品目順でも表示と抽選を合わせる。
+            $weights = RewardRates::forParticipant($event->rules, $bonus);
             $detail['rules']['rates'] = array_map(TerrainDropBonus::percentages(...), $weights);
         }
 

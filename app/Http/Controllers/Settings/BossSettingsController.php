@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Models\BossEvent;
 use App\Services\Bosses\BossSetup;
 use App\Services\Bosses\Catalog;
+use App\Services\Bosses\RewardRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -87,11 +88,14 @@ final class BossSettingsController
             $settings = json_decode($row->settings, true, flags: JSON_THROW_ON_ERROR);
         }
         $boss = Catalog::templates()[$code] ?? abort(404);
+        // 品目を記録していない旧テンプレートは従来の標準品目で開く。
+        $settings['drop_ids'] ??= RewardRates::dropIds($boss);
         // 複製時は元のマス、新規時は推奨地形の近くに地図を開く。候補を勝手に確定しない。
         $cell = isset($settings['hex']) ? $this->villages()->where('v.hex_id', $settings['hex'])->first() : null;
         $center = $cell ?? $this->villages()->where('t.name', $boss['area'])->first();
 
         return response()->view('settings.bosses.form', [
+            'items' => Catalog::rewardItems()->orderBy('i.id')->get()->keyBy('id'),
             'boss' => $boss, 'values' => $settings + $boss + ['scale' => 100, 'period' => 30, 'lead' => 0],
             'all' => Catalog::BOSSES, 'cell' => $cell, 'center' => $center, 'templates' => $templates->orderBy('name')->get(['id', 'name']),
             'selected' => $selected, 'copy' => $copy, 'leads' => BossSetup::LEADS,

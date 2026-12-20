@@ -5,10 +5,28 @@ namespace App\Services;
 /** 所属村の周辺地形による補正。抽選は整数の口数、表示だけを百分率にする。 */
 final class TerrainDropBonus
 {
-    /** 通常収穫は等級名、ボスはノーマルが先頭の4枠。元の設定値を変更しない。 */
-    public static function apply(array $weights, int $percent, string|int $normal = 'normal'): array
+    /** 通常収穫は等級名、ボスはノーマル全品の添字。元の設定値を変更しない。 */
+    public static function apply(array $weights, int $percent, string|int|array $normal = 'normal'): array
     {
         if ($percent <= 0) {
+            return $weights;
+        }
+        if (is_array($normal)) {
+            // ボスの0.1%単位の口数だけを按分する。通常収穫の大きな重みには分母を掛けない。
+            $normals = array_intersect_key($weights, array_flip($normal));
+            $base = array_sum($normals);
+            $higher = array_sum($weights) - $base;
+            if (! $base || ! $higher) {
+                return $weights;
+            }
+            $adjusted = self::apply(['normal' => $base, 'higher' => $higher], $percent);
+            // 等級群ごとの比率を維持するため、分母をそろえ、丸めずに整数で配分する。
+            foreach ($weights as $index => $weight) {
+                $weights[$index] = $weight * (isset($normals[$index])
+                    ? $adjusted['normal'] * $higher
+                    : $adjusted['higher'] * $base);
+            }
+
             return $weights;
         }
         $increase = (array_sum($weights) - $weights[$normal]) * $percent;

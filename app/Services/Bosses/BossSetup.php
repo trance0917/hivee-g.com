@@ -30,6 +30,7 @@ final class BossSetup
             'lead' => intdiv($event->starts_at - $event->visible_at, 3600),
             'period' => intdiv($event->period, 60),
             'counter' => $event->rules['base_counter'] ?? $event->rules['counter'],
+            'drop_ids' => RewardRates::dropIds($event->rules),
         ] + $event->rules;
     }
 
@@ -48,7 +49,9 @@ final class BossSetup
             'hp' => 'required|integer|between:1,100000000', 'counter' => 'required|integer|between:1,100000',
             'scale' => 'required|integer|between:1,1000', 'exp' => 'required|integer|between:1,10000',
             'hunt' => 'required|integer|between:1,1000', 'gather' => 'required|integer|between:1,1000',
-            'rates' => 'required|array|list|size:3', 'rates.*' => 'required|array|list|size:4',
+            'drop_ids' => 'sometimes|array|list|size:2', 'drop_ids.*' => 'required|array|list|min:1',
+            'drop_ids.*.*' => 'bail|required|integer|min:1',
+            'rates' => 'required|array|list|size:3', 'rates.*' => 'required|array|list|min:1',
             'rates.*.*' => 'bail|required|numeric|decimal:0,1|between:0,100',
             'names' => 'missing',
         ], [
@@ -60,17 +63,42 @@ final class BossSetup
             'hunt.between' => '狩猟から受ける倍率は1〜1,000%で入力してください。',
             'gather.between' => '採集から受ける倍率は1〜1,000%で入力してください。',
             'exp.between' => '1撃のEXPは1〜10,000で入力してください。',
+            'drop_ids' => '参加貢献ドロップと討伐ドロップを設定してください。',
+            'drop_ids.*' => '各ドロップに少なくとも1品を選んでください。',
+            'drop_ids.*.*' => '品目を選び直してください。',
+            'rates.*' => '各列に提供割合を設定してください。',
             'rates.*.*' => '提供割合は0〜100%の範囲で0.1%単位で入力してください。',
             'names.missing' => '素材名は固定です。画面を再読み込みしてください。',
         ]);
+        // 旧フォームは品目IDを送らない。従来の標準品目の並びにだけ対応させる。
+        $input['drop_ids'] ??= RewardRates::dropIds(Catalog::templates()[$input['code']]);
+        foreach ($input['drop_ids'] as $group => $ids) {
+            $ids = array_map('intval', $ids);
+            if (count(array_unique($ids)) !== count($ids)) {
+                throw ValidationException::withMessages(['drop_ids' => '同じ表に同じ品目を複数回登録できません。']);
+            }
+            $input['drop_ids'][$group] = $ids;
+        }
         // 列ごとに抽選と同じ精度で確認し、小数の加算誤差による登録拒否を防ぐ。
         foreach ($input['rates'] as $pool => $rates) {
+            $label = ['参加', '貢献', '討伐'][$pool];
+            if (count($rates) !== count($input['drop_ids'][$pool === 2 ? 1 : 0])) {
+                throw ValidationException::withMessages(['rates' => $label.'の品目数と提供割合の数が一致しません。']);
+            }
             $total = array_sum(RewardRates::weights($rates));
             if ($total !== RewardRates::TOTAL) {
-                $label = ['参加', '貢献', '確定'][$pool];
                 throw ValidationException::withMessages(['rates' => $label.'の提供割合は合計'.($total / 10).'%です。100%にしてください。']);
             }
             $input['rates'][$pool] = array_map('floatval', $rates);
+        }
+        // 両表で同じ品目は使える。マスタを一括照合し、クライアントの名前・等級は受け取らない。
+        $ids = array_merge(...$input['drop_ids']);
+        $items = Catalog::rewardItems()->whereIn('i.id', array_unique($ids))->get()->keyBy('id');
+        if (array_diff($ids, $items->keys()->all())) {
+            throw ValidationException::withMessages(['drop_ids' => '登録されていない品目があります。選び直してください。']);
+        }
+        if (! $template) {
+            $input['loot'] = array_map(static fn ($id) => (array) $items[$id], $ids);
         }
         if (isset($input['start'], $input['day'], $input['hour'])) {
             [$start, $end, $period] = self::times($input);
@@ -116,6 +144,7 @@ final class BossSetup
             $rules['base_counter'] = (int) $input['counter'];
             $rules['counter'] = max(1, intdiv($rules['base_counter'] * $rules['scale'], 100));
             $rules['area'] = $v->terrain->name;
+            $rules['loot'] = $input['loot'];
             $rules['rates'] = $input['rates'];
 
             return BossEvent::create(['rules' => $rules, 'village_id' => $v->id, 'hp' => $rules['hp'], 'starts_at' => $start, 'ends_at' => $end,

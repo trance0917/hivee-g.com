@@ -64,10 +64,12 @@ final class Settlement
             $rewards = [];
             // 同じ人の複数回抽選でも、各列の百分率から口数への変換は一度だけ。
             // 各派遣に同じ個人補正が保存されているため、与ダメージのある最初の派遣から取得できる。
-            $weights = RewardRates::forParticipant($rules['rates'], $party->first()?->stats['terrain_bonus_percent'] ?? 0);
-            $roll = function (int $pool, ?int $character = null) use (&$rewards, $rules, $weights) {
+            $weights = RewardRates::forParticipant($rules, $party->first()?->stats['terrain_bonus_percent'] ?? 0);
+            $groups = RewardRates::groups($rules);
+            $roll = function (int $pool, ?int $character = null) use (&$rewards, $groups, $weights) {
                 $i = RewardRates::indexForRoll($weights[$pool], random_int(1, array_sum($weights[$pool])));
-                $rewards[] = $rules['loot'][$i + ($pool === 2 ? 4 : 0)] + compact('pool', 'character');
+                // 参加と貢献は同じ表を使い、討伐時の1個は独立した表から選ぶ。
+                $rewards[] = $groups[$pool === 2 ? 1 : 0][$i] + compact('pool', 'character');
             };
             foreach ($party->groupBy('character_id') as $cid => $trips) {
                 $roll(0, $cid);
