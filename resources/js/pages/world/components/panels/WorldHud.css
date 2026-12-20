@@ -1,0 +1,105 @@
+/* 端末の切り欠きと、上下の地図操作の余白を四隅で共有する。 */
+.world-hud {
+    --hud-left: max(12px, env(safe-area-inset-left));
+    --hud-right: max(12px, env(safe-area-inset-right));
+    --hud-top: max(12px, env(safe-area-inset-top));
+    --hud-bottom: max(14px, env(safe-area-inset-bottom));
+}
+.world-hud-top {
+    inset: var(--hud-top) var(--hud-right) auto var(--hud-left);
+}
+
+/* 村を選んだら上部メニューの下へ。従来の右寄せをやめ、重なる場合はチャットを手前にする。 */
+.world-village-sheet {
+    --sheet-space: calc(100dvh - var(--hud-top) - var(--hud-bottom) - 172px);
+    position: absolute;
+    z-index: 0;
+    left: var(--hud-left);
+    top: calc(var(--hud-top) + 64px);
+    width: min(24rem, 45vw - var(--hud-left));
+}
+.world-village-sheet > section {
+    border: 1px solid #c6a260;
+    border-radius: 4px;
+    background: linear-gradient(120deg, #fffdf6fa, #fbf6e8f7);
+    color: #3c3123;
+    box-shadow: 0 4px 14px #47320f26;
+}
+.world-village-sheet > section::before { border-radius: 2px; }
+.world-village-sheet > section > div[aria-busy] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    max-height: var(--sheet-space);
+    scrollbar-width: thin;
+}
+.world-village-sheet header { margin-bottom: 4px; padding-bottom: 4px; }
+.world-tree-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #365849;
+    margin: 6px 0 10px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+.world-tree-progress progress {
+    min-width: 0;
+    flex: 1;
+    height: 8px;
+    appearance: none;
+    border: 1px solid #bca579;
+    background: #f4ebd9;
+    --tree-fill: linear-gradient(90deg, #235c50, #7ca66c);
+}
+.world-tree-progress progress::-webkit-progress-bar { background: #f4ebd9; }
+.world-tree-progress progress::-webkit-progress-value { background: var(--tree-fill); }
+.world-tree-progress progress::-moz-progress-bar { background: var(--tree-fill); }
+
+/* PCは村詳細と左下のチャットを縦に並べる。履歴を広げても村の末尾までスクロールできる。 */
+@media (width >= 768px) and (height > 500px) {
+    .world-hud {
+        --chat-height: 242px;
+        --chat-history-height: min(65dvh, 600px);
+        --left-panel-space: calc(100dvh - var(--hud-top) - var(--hud-bottom) - 64px - 12px - 16px);
+    }
+    .world-hud:has(.world-village-sheet) {
+        --chat-history-height: min(65dvh, 600px, var(--left-panel-space) - 112px);
+    }
+    .world-hud:has(.chat-open) .world-village-sheet {
+        --sheet-space: calc(var(--left-panel-space) - var(--chat-height));
+    }
+    .world-hud:has(.chat-open[data-expanded="true"]) .world-village-sheet {
+        --sheet-space: calc(var(--left-panel-space) - var(--chat-history-height));
+    }
+}
+
+/* スマホは中央のマスと操作ボタンが見える範囲を残し、詳細だけスクロールする。 */
+@media (max-width: 767px), (max-height: 500px) {
+    .world-village-sheet {
+        /* チャットの状態に関係なく縮小欄の高さを確保し、村詳細の末尾まで読めるようにする。 */
+        --sheet-bottom: calc(var(--hud-bottom) + 68px);
+        --sheet-space: max(112px, min(40dvh, calc(50dvh - var(--sheet-bottom) - 42px)));
+        inset: auto var(--hud-right) var(--sheet-bottom) var(--hud-left);
+        margin-inline: auto;
+        width: auto;
+        max-width: 28rem;
+    }
+    /* 所属村ではマスの真下にも設定ボタンが出る。最大半径100pxとタップ領域を確保する。 */
+    .world-screen:has(.village-action-menu) .world-village-sheet {
+        --sheet-space: clamp(112px, calc(50dvh - var(--sheet-bottom) - 142px), 40dvh);
+    }
+    .world-village-sheet > section > div[aria-busy] > button[aria-label] {
+        top: 0;
+        right: 0;
+        min-width: 36px;
+        min-height: 36px;
+    }
+}
+@media (max-height: 500px) and (min-width: 620px) {
+    /* 縦が短い横持ちは村の詳細を左に寄せ、地図中央の円弧を空ける。 */
+    .world-screen .world-village-sheet, .world-screen:has(.village-action-menu) .world-village-sheet {
+        --sheet-space: calc(100dvh - var(--hud-top) - var(--sheet-bottom) - 88px);
+        right: auto;
+        width: min(22rem, 43vw);
+    }
+}

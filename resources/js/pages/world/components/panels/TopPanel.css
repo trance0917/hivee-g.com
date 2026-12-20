@@ -1,0 +1,183 @@
+/* 中央の地図まで透明なメニューで塞がない。指で触れる幅は装飾より広く取る。 */
+.world-top {
+    --top-gold: #c6a260;
+    --top-ivory: #fff9ec;
+    --top-glass: linear-gradient(115deg, #24423ef7, #102f2cf7 60%, #172e2cfa);
+    --top-shadow: 0 2px 6px #47320f36, inset 0 0 0 2px #fff2c326;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    pointer-events: none;
+    font-size: 14px;
+}
+
+.world-top > * { pointer-events: auto; }
+.world-top :is(button, a):focus-visible { outline: 2px solid #26867f; outline-offset: 2px; }
+.world-top :is(button, a):disabled { cursor: default; opacity: .45; }
+.world-top :where(button, a) > svg { width: 19px; height: 19px; flex-shrink: 0; }
+.world-top-village, .world-top-actions {
+    display: flex;
+    align-items: center;
+    position: relative;
+    border: 1px solid var(--top-gold);
+    border-radius: 4px;
+    box-shadow: var(--top-shadow);
+}
+
+/* 装飾は枠の四隅と、所属村の横に光る小さな結晶だけに絞る。 */
+.world-top-village {
+    min-width: 0;
+    color: #244536;
+    background: linear-gradient(110deg, #fffdf5fa, #fff9ecf7 70%, #f8efd8fa);
+}
+.world-top-village::before, .world-top-actions::before {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    border: 1px solid #c6a26066;
+    border-radius: 2px;
+    pointer-events: none;
+    --corner: radial-gradient(closest-side, #ffe9ab, var(--top-gold) 58%, transparent 68%);
+    background-image: var(--corner), var(--corner), var(--corner), var(--corner);
+    background-size: 7px 7px;
+    background-repeat: no-repeat;
+    background-position: left -2px top -2px, right -2px top -2px, right -2px bottom -2px, left -2px bottom -2px;
+}
+.world-top-village::after {
+    content: '';
+    position: absolute;
+    top: -4px;
+    right: -10px;
+    width: 8px;
+    height: 8px;
+    transform: scaleY(1.6) rotate(45deg);
+    border: 1px solid #be944f;
+    background: conic-gradient(#dcffff, #78bad3, #cdecfa, #95cee0, #fff);
+    box-shadow: 0 0 5px #fffbd0;
+    pointer-events: none;
+    z-index: 1;
+}
+.world-top-village > button, .world-top-actions > li > button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 13px;
+    white-space: nowrap;
+}
+.world-top-village > button:first-child { min-width: 0; padding: 0 3px 0 10px; }
+.world-top-village > button:last-child { width: 44px; flex-shrink: 0; color: #916829; }
+.world-top-village img { width: 34px; height: 34px; object-fit: contain; flex-shrink: 0; }
+.world-top-village strong { overflow: hidden; text-overflow: ellipsis; max-width: 9em; font-size: 16px; }
+.world-top-village span { font-family: Georgia, serif; color: #926625; }
+.world-top-village > button:enabled:hover { background: #b286331a; }
+.world-top-actions {
+    flex-shrink: 0;
+    color: var(--top-ivory);
+    background: var(--top-glass);
+}
+.world-top-actions > li { position: relative; }
+.world-top-actions > li + li::before {
+    content: '';
+    position: absolute;
+    inset: 9px auto 9px 0;
+    width: 1px;
+    background: linear-gradient(transparent, var(--top-gold) 40%, var(--top-gold) 60%, transparent);
+}
+.world-top-actions > li > button:hover { background: #ffffff14; }
+.world-top-actions > li > button > svg { color: #f7dfa6; }
+.world-top-tools { display: flex; flex-shrink: 0; margin-left: auto; gap: 8px; pointer-events: none; }
+.world-top-tools > * { pointer-events: auto; }
+.world-top-tools > button, .world-top-tools > .world-top-guide > button {
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: #f7dfa6;
+    background: var(--top-glass);
+    border: 1px solid var(--top-gold);
+    box-shadow: var(--top-shadow);
+}
+.world-top-tools > button:hover, .world-top-tools > .world-top-guide > button:hover { color: white; background: #31534d; }
+.world-top-tools > button > svg { width: 21px; height: 21px; }
+.world-top-guide > button > span { background: none; border: none; box-shadow: none; width: auto; height: auto; }
+.world-top-guide > button > span > svg { color: inherit; width: 21px; height: 21px; }
+.world-top-tools > .world-top-guide > button > span > svg circle:first-child { display: none; }
+
+.world-top-signals { position: absolute; top: 1px; right: 1px; display: flex; gap: 3px; }
+.world-top-signals > i {
+    width: 9px;
+    height: 9px;
+    background: #8ccdea;
+    border: 1px solid #fff5d4a8;
+    box-shadow: 0 0 2px #294138;
+    border-radius: 50%;
+}
+.world-top-signals > .world-top-alert { background: #d84038; }
+
+/* 狭い横画面も端末の安全領域に収め、背面へのスクロールを防ぐ。 */
+.world-top .world-top-menu[open] {
+    display: block;
+    position: fixed;
+    inset: calc(var(--hud-top) + 52px) var(--hud-right) auto auto;
+    margin: 0;
+    padding: 3px;
+    width: min(15rem, 94vw);
+    max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - 52px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 4px;
+    border: 1px solid var(--top-gold);
+    color: #3f321d;
+    background: var(--top-ivory);
+    box-shadow: 0 4px 18px #47320f40, inset 0 0 0 2px var(--top-ivory), inset 0 0 0 3px #c6a26077;
+}
+.world-top-menu::backdrop { background: #1b2e2614; }
+.world-top-menu > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 14px;
+    color: var(--top-ivory);
+    background: var(--top-glass);
+}
+.world-top-menu > header > button { width: 44px; height: 44px; display: grid; place-items: center; }
+.world-top-menu > ul > li + li { border-top: 1px solid #c6a26040; }
+.world-top-menu > ul > li > :is(button, a), .world-top-menu .world-top-guide > button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    width: 100%;
+    border-radius: 2px;
+    padding: 0 14px;
+}
+.world-top-menu > ul > li > :is(button, a):hover, .world-top-menu .world-top-guide > button:hover { background: #f9eccf; }
+.world-top-menu > ul > li > :is(button, a) > svg, .world-top-menu .world-top-guide > button > span { color: #8a6022; }
+.world-top-menu .world-top-guide > button::after { content: 'ガイド'; }
+.world-top-menu .world-top-signals { top: 17px; right: 14px; }
+
+/* 小型端末でも所属村・測位・通知・メニューはスクロールなしで操作できる。 */
+@media (width < 48rem) {
+    .world-top { gap: 6px; font-size: 13px; }
+    .world-top-village::after { right: -8px; }
+    .world-top-village > button:first-child { gap: 4px; padding-left: 6px; }
+    .world-top-village img { width: 26px; height: 26px; }
+    .world-top-village strong { font-size: 14px; }
+    .world-top-actions > li > button { gap: 4px; padding: 0 8px; }
+    .world-top-tools { gap: 3px; }
+    .world-top-menu[open] { font-size: 15px; }
+}
+@media (width < 23rem) {
+    .world-top-village img { display: none; }
+    .world-top-village > button:first-child { padding-left: 8px; }
+}
+@media (width < 21rem) {
+    .world-top-village span { display: none; }
+    .world-top-actions > li > button { padding: 0 5px; }
+}

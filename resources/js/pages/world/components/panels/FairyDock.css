@@ -1,0 +1,228 @@
+/* 下辺中央は地図に譲る。最大10体でも一度に並べるのは3体分まで。 */
+.fairy-dock {
+    --gold: #c6a260;
+    --ink: #102f2c;
+    --ivory: #fff9ec;
+    --glass: linear-gradient(115deg, #24423ef7, #102f2cf7 60%, #172e2cfa);
+    --slot: clamp(80px, 6.5vw, 96px);
+    position: absolute;
+    z-index: 2;
+    right: var(--hud-right);
+    bottom: var(--hud-bottom);
+    pointer-events: none;
+    color: #533c23;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.fairy-dock button:focus-visible { outline: 2px solid #26867f; outline-offset: 1px; }
+.fairy-strip, .fairy-faces { display: flex; align-items: center; }
+.fairy-faces {
+    max-width: calc(3 * var(--slot));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    pointer-events: auto;
+}
+.fairy-faces > button {
+    flex: 0 0 var(--slot);
+    display: grid;
+    justify-items: center;
+    padding: 12px 0 5px;
+    scroll-snap-align: start;
+}
+.fairy-faces > button:focus-visible { outline-offset: -2px; }
+.fairy-page {
+    width: 28px;
+    min-height: 44px;
+    pointer-events: auto;
+    color: var(--ivory);
+    background: var(--glass);
+    border: 1px solid var(--gold);
+    border-radius: 3px;
+    font: 24px/1 Georgia, serif;
+}
+
+/* 極細の金の二重枠、頂点には小さな結晶。顔画像そのものに装飾は焼き込まない。 */
+.fairy-portrait {
+    width: calc(var(--slot) * .81);
+    aspect-ratio: 1;
+    position: relative;
+    padding: 2px;
+    border-radius: 50%;
+    border: 1px solid #ac8037;
+    background: linear-gradient(145deg, #efc274, #fffadf, #b9813e 65%, #ffe7a8);
+    box-shadow: 0 2px 5px #48260055, 0 0 0 1px #fff1c5;
+}
+.fairy-portrait img { border: 1px solid #b08445; }
+.fairy-portrait::before,
+.fairy-card::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    left: 50%;
+    width: 9px;
+    height: 9px;
+    transform: translateX(-50%) scaleY(1.55) rotate(45deg);
+    background: conic-gradient(#effffd, #72b4cd, #e5fffb, #65b3d7, #effffd);
+    border: 1px solid #b4863b;
+    box-shadow: 0 0 0 1px #ffe7b3;
+}
+.fairy-faces > button:is(:hover, [aria-expanded="true"]) .fairy-portrait {
+    box-shadow: 0 0 0 2px #fffbde, 0 0 0 3px var(--gold), 0 0 10px 3px #ffcf6ca3;
+}
+.fairy-full, .fairy-slot {
+    position: absolute;
+    right: -3px;
+    bottom: 3px;
+    width: 22px;
+    height: 22px;
+    padding: 2px;
+    color: var(--ivory);
+    border: 1px solid #f5daa3;
+    background: #90332a;
+    border-radius: 50%;
+}
+.fairy-slot {
+    left: -3px;
+    right: auto;
+    background: var(--ink);
+    font: 12px/16px Georgia, serif;
+}
+
+/* 色が分かりづらい時も読めるよう、銘板には常に状態を文字で載せる。 */
+.fairy-plaque {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    min-width: 90%;
+    min-height: 24px;
+    margin-top: -4px;
+    padding: 2px;
+    border: 1px solid var(--gold);
+    border-radius: 2px;
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--ivory);
+    background: var(--glass);
+    box-shadow: inset 0 0 0 2px #fff0c220, 0 2px 4px #44341955;
+}
+.fairy-plaque[data-gem="green"] { --gem: #9de57c; }
+.fairy-plaque[data-gem="blue"] { --gem: #5fc9ff; }
+.fairy-plaque[data-gem="amber"] { --gem: #ffbd49; }
+.fairy-plaque[data-gem="ruby"] { --gem: #ff8275; }
+.fairy-plaque::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    transform: scaleY(1.2) rotate(45deg);
+    background: linear-gradient(125deg, #fff, var(--gem) 50%, #563f2344), var(--gem);
+    box-shadow: 0 0 4px var(--gem);
+}
+
+/* 画面が低い時や長い妖精名でも、カードの中だけをスクロールできる。 */
+.fairy-popover {
+    pointer-events: auto;
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    width: min(350px, 100vw - 408px);
+    max-height: calc(100dvh - 204px - var(--hud-top) - var(--hud-bottom));
+    padding: 10px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    outline: none;
+}
+.fairy-card, .fairy-popover > section {
+    position: relative;
+    border-radius: 4px;
+    border: 1px solid var(--gold);
+    background: linear-gradient(110deg, #fffdf5fa, #fff9ecfa 65%, #fbf3e2fa);
+    box-shadow: 0 3px 8px #47320f38, inset 0 0 0 2px var(--ivory), inset 0 0 0 3px #c6a26080;
+}
+.fairy-card { padding: 8px 16px 12px; }
+.fairy-card header, .fairy-xp, .fairy-load, .fairy-journey, .fairy-relocation {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+.fairy-card header { color: var(--ink); }
+.fairy-card h2 { font-size: 17px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.fairy-card header span { color: #926625; font-family: Georgia, serif; }
+.fairy-card header button {
+    flex: none;
+    margin: 0 -8px 0 auto;
+    width: 38px;
+    height: 38px;
+    font-size: 21px;
+    color: #77521f;
+}
+.fairy-xp { font-family: Georgia, serif; }
+.fairy-xp progress {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 9px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: #efe3ca;
+    border: 1px solid #c4a771;
+    --fill: linear-gradient(#fcdf93, #d39f43 75%, #b38031);
+}
+.fairy-xp progress::-webkit-progress-bar { background: transparent; }
+.fairy-xp progress::-webkit-progress-value { background: var(--fill); }
+.fairy-xp progress::-moz-progress-bar { background: var(--fill); }
+.fairy-load { margin: 9px 0; flex-wrap: wrap; }
+.fairy-load[data-full="true"] { color: #922f1d; }
+.fairy-journey { justify-content: space-between; flex-wrap: wrap; font-size: 13px; overflow-wrap: anywhere; }
+.fairy-controls { display: flex; gap: 7px; margin-top: 12px; }
+.fairy-controls button {
+    flex: 1;
+    padding: 3px;
+    min-height: 36px;
+    border: 1px solid var(--gold);
+    border-radius: 3px;
+    background: linear-gradient(white, #fff5de);
+    box-shadow: 0 1px 2px #743f0c22, inset 0 0 0 2px #ffedbc45;
+}
+.fairy-controls .fairy-primary { background: var(--glass); color: var(--ivory); }
+.fairy-controls button:disabled { cursor: not-allowed; opacity: .52; filter: grayscale(1); }
+.fairy-controls button:enabled:hover { border-color: #8d6625; box-shadow: inset 0 0 0 2px #dcc28591; }
+.fairy-relocation { justify-content: space-between; color: #425a47; font-size: 13px; }
+.fairy-relocation button { min-height: 34px; }
+.fairy-relocation button:hover { text-decoration: underline; }
+
+/* 左下のチャットボタンを避け、タッチ端末では顔の列を指で横に送れる。 */
+@media (max-width: 767px) {
+    .fairy-dock {
+        --slot: clamp(64px, (100vw - 74px - var(--hud-left) - var(--hud-right)) / 3, 76px);
+    }
+    .fairy-faces { max-width: min(3 * var(--slot), 100vw - 74px - var(--hud-left) - var(--hud-right)); }
+    .fairy-page { width: 34px; }
+    .fairy-page + .fairy-faces { max-width: calc(2 * var(--slot)); }
+    .fairy-plaque { font-size: 11px; gap: 4px; }
+    .fairy-controls button, .fairy-relocation button, .fairy-card header button { min-height: 44px; }
+}
+@media (max-width: 767px), (max-height: 500px) {
+    /* 小さな画面は顔の列の位置をそのまま使い、下から一枚だけ開く。 */
+    .fairy-strip:has(+ .fairy-popover) { visibility: hidden; }
+    .fairy-popover {
+        bottom: 0;
+        right: 0;
+        width: min(420px, 100vw - var(--hud-left) - var(--hud-right));
+        max-height: calc(100dvh - 64px - var(--hud-top) - var(--hud-bottom));
+        padding: 9px;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .fairy-faces { scroll-behavior: smooth; }
+    .fairy-portrait { transition: box-shadow .18s ease-out; }
+    .fairy-popover { animation: fairy-lift .16s ease-out; }
+}
+@keyframes fairy-lift {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}

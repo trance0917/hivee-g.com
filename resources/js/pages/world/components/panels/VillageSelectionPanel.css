@@ -1,0 +1,86 @@
+/* キャラ選択後の案内と確定画面は共通の金縁を使い、青・薄緑は地図の行き先と対応させる。 */
+.village-choice {
+    max-height: 96dvh;
+    padding: 32px 12px 16px;
+    background: transparent;
+    border: 0;
+}
+.village-choice > .world-dialog-frame {
+    background: linear-gradient(125deg, #fffef8fa, #fbf6e8f7);
+    border-color: #c6a260;
+    border-radius: 4px;
+    color: #3c3123;
+}
+.village-choice > .world-dialog-frame::before { border-radius: 2px; }
+.village-choice header { margin: 8px 22px 10px 14px; padding-left: 0; }
+.village-choice h2 { font-size: 18px; overflow-wrap: anywhere; }
+.village-choice button:focus-visible, .village-map-key button:focus-visible { outline: 2px solid #26867f; outline-offset: 1px; }
+.village-intro { width: min(96vw, 650px); }
+.village-key-join { --key-color: #91caf3; --key-ink: #174b72; }
+.village-key-found { --key-color: #a2e4b5; --key-ink: #1a5b44; }
+.village-key-disabled { --key-color: #c2c8c9; --key-ink: #565e62; }
+.village-intro-paths {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-block: 18px;
+}
+.village-intro-paths section {
+    padding: 16px;
+    border: 1px solid color-mix(in srgb, var(--key-color) 76%, var(--key-ink));
+    border-radius: 4px;
+    background: linear-gradient(to bottom, #ffffff6e, color-mix(in srgb, var(--key-color) 20%, transparent));
+}
+.village-intro-paths img { width: 110px; height: 110px; margin: 0 auto 10px; object-fit: contain; }
+.village-intro-paths h3 { color: var(--key-ink); font-weight: 600; }
+.village-intro-paths p { margin-top: 6px; font-size: 14px; text-align: start; line-height: 1.75; }
+.village-intro-paths strong { color: var(--key-ink); }
+.village-map-key {
+    position: absolute;
+    z-index: 20;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    inset-inline: 8px;
+    margin-inline: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0 clamp(6px, 2vw, 16px);
+    width: fit-content;
+    max-width: calc(100vw - 16px);
+    padding: 2px 10px;
+    font-size: clamp(12px, 3.3vw, 14px);
+    background: #fffbf0f5;
+    border: 1px solid #c6a260;
+    border-radius: 4px;
+    box-shadow: 0 2px 6px #49300d30;
+}
+.village-map-key span { display: inline-flex; align-items: center; gap: 4px; color: var(--key-ink); }
+.village-map-key span::before {
+    content: '';
+    width: 14px;
+    height: 16px;
+    background: var(--key-color);
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+.village-map-key button { min-height: 40px; padding-inline: 4px; color: #694119; text-decoration: underline; text-underline-offset: 4px; }
+
+/* 7マスの光を隠さないように、地図の視点補正と同じ幅・高さで右端または下端に寄せる。 */
+.village-confirm {
+    width: min(43vw, 400px);
+    margin: auto max(8px, env(safe-area-inset-right)) auto auto;
+}
+@media (width < 768px) {
+    .village-confirm {
+        width: min(98vw, 470px);
+        max-height: 52dvh;
+        padding-bottom: max(15px, env(safe-area-inset-bottom));
+        margin: auto auto 0;
+    }
+}
+@media (width < 580px) {
+    .village-intro-paths { grid-template-columns: 1fr; gap: 8px; margin-block: 12px; }
+    .village-intro-paths section { display: flex; align-items: center; gap: 10px; padding: 10px; text-align: start; }
+    .village-intro-paths img { width: 20%; margin: 0; height: auto; aspect-ratio: 1; }
+    .village-intro-paths p { margin-top: 3px; line-height: 1.55; }
+}

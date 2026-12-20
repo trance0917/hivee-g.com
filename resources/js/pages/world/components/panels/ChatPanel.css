@@ -1,0 +1,309 @@
+/* 送信・受信と地図操作を独立させ、窓の外はマップにタッチを渡す。 */
+.world-chat {
+    --ink: #402c1d;
+    --pine: #123f34;
+    --gold: #c6a260;
+    --rule: #b58c564d;
+    /* 細い角飾りだけを足し、縮小時も画面上部の金具と揃える。 */
+    --corner: radial-gradient(closest-side, #fff9db 26%, var(--gold) 42% 59%, transparent 70%);
+    --paper: var(--corner) left -1px top -1px / 9px 9px no-repeat,
+        var(--corner) right -1px top -1px / 9px 9px no-repeat,
+        var(--corner) right -1px bottom -1px / 9px 9px no-repeat,
+        var(--corner) left -1px bottom -1px / 9px 9px no-repeat,
+        linear-gradient(115deg, #fffdf5f7, #fdf6e6ee);
+    --shade: inset 0 0 0 2px #fffbed, inset 0 0 0 3px #c9ac7759, 0 3px 10px #5030102b;
+    --left: var(--hud-left, 12px);
+    --bottom: var(--hud-bottom, 14px);
+    position: absolute;
+    /* 村詳細の枠とその内側の操作に重なったときは、チャットを先に操作できるようにする。 */
+    z-index: 3;
+    pointer-events: auto;
+    left: var(--left);
+    bottom: var(--bottom);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.5;
+}
+.world-chat :is(button, select, input):focus-visible { outline: 2px solid #987435; outline-offset: -2px; }
+.world-chat :disabled { cursor: default; }
+.world-chat :is(button, select) { touch-action: manipulation; }
+.chat-open, .chat-mini[data-mode="mini"] {
+    display: flex;
+    width: min(380px, calc(100vw - var(--left) - var(--hud-right, 12px) - 368px));
+    border: 1px solid var(--gold);
+    border-radius: 4px;
+    background: var(--paper);
+    box-shadow: var(--shade);
+}
+/* 水色の結晶は枠の中央に一粒だけ。余白の広い地図でも輪郭を残す。 */
+.chat-open::before {
+    content: "";
+    position: absolute;
+    top: -7px;
+    left: calc(50% - 7px);
+    width: 14px;
+    height: 14px;
+    border: 1px solid #bc9658;
+    transform: scaleX(.76) rotate(45deg);
+    background: conic-gradient(#92d7eb, #edfbff, #6fafd1, #c5ebfb, #92d7eb);
+    box-shadow: inset 0 0 0 1px #fffa, 0 0 5px #aed7de;
+    pointer-events: none;
+}
+.chat-mini { align-items: center; }
+.chat-mini[data-mode="mini"] { min-height: 60px; padding: 5px; }
+.chat-bubble {
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #13372f;
+    color: #fce2a6;
+    border: 1px solid var(--gold);
+    box-shadow: 0 2px 6px #3e2d1740;
+}
+.chat-bubble svg { width: 29px; height: 29px; }
+.chat-count {
+    background: #a23134;
+    color: white;
+    font: 600 11px/17px system-ui, sans-serif;
+    display: inline-block;
+    min-width: 17px;
+    text-align: center;
+    padding-inline: 3px;
+    border-radius: 3px;
+    margin-left: 4px;
+}
+.chat-bubble .chat-count { position: absolute; top: 0; right: 2px; }
+.chat-snippet {
+    min-width: 0;
+    flex: 1;
+    text-align: left;
+    padding: 1px 0 1px 12px;
+    line-height: 1.45;
+    border-left: 1px solid var(--rule);
+}
+/* 時刻を省き、種類は色で示して相手の下に本文を1行。長い名前も本文も右端の縮小ボタンを押し出さない。 */
+.chat-snippet-heading { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+.chat-snippet-heading strong { font-size: 12px; font-weight: 600; }
+.chat-snippet-text { display: block; }
+.chat-snippet-heading strong, .chat-snippet-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-fold { align-self: stretch; width: 38px; flex: none; color: #7a5129; font-size: 19px; }
+.chat-mini[data-mode="mini"] .chat-bubble {
+    width: 48px;
+    color: #815a28;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+.chat-open {
+    flex-direction: column;
+    height: min(408px, 55dvh);
+    max-height: calc(var(--chat-view-height, 100dvh) - var(--bottom) - 76px - env(safe-area-inset-top));
+    bottom: calc(var(--bottom) + var(--chat-keyboard, 0px));
+    padding: 4px 10px;
+}
+.chat-open > header {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--rule);
+    color: #704616;
+    min-height: 40px;
+}
+.chat-open > header h2 { flex: 1; font-size: 16px; font-weight: 600; color: var(--ink); letter-spacing: .09em; }
+.chat-open > header svg { width: 18px; height: 18px; }
+.chat-open > header > svg { margin: 0 8px 0 4px; }
+.chat-open > header > button, .chat-reply {
+    display: grid;
+    place-items: center;
+    border-radius: 3px;
+    width: 34px;
+    height: 34px;
+    font-size: 21px;
+}
+.chat-open > header .chat-resize {
+    display: flex;
+    justify-content: center;
+    gap: 3px;
+    font-size: 13px;
+    width: 66px;
+    color: var(--pine);
+}
+.chat-resize[aria-expanded="true"] svg { transform: rotate(180deg); }
+.chat-filters {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1.4fr 1fr 1fr;
+    line-height: 34px;
+    text-align: center;
+    border-bottom: 1px solid var(--rule);
+}
+.chat-filters > * { position: relative; }
+.chat-filters [aria-pressed="true"] {
+    color: var(--pine);
+    font-weight: bold;
+    box-shadow: inset 0 -2px #c59550;
+}
+.chat-filters [aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -2px;
+    width: 6px;
+    height: 6px;
+    background: #fff5d1;
+    border: 1px solid var(--gold);
+    transform: rotate(45deg);
+    pointer-events: none;
+}
+/* GPSの利用中と停止方法は本文と分け、古い発言を読んでいても見える位置に置く。 */
+.chat-location { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #694087; }
+.chat-location span { flex: 1; }
+.chat-location button { flex: none; min-height: 28px; text-decoration: underline; text-underline-offset: 3px; }
+.chat-timeline {
+    min-height: 0;
+    flex: 1;
+    overscroll-behavior: contain;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    padding: 3px 4px;
+    scrollbar-width: thin;
+    scrollbar-color: #a081466e transparent;
+}
+.chat-line { display: flex; align-items: flex-start; gap: 9px; padding: 7px 0; }
+.chat-line + .chat-line { border-top: 1px solid #c59c572b; }
+/* 会話・縮小プレビュー・表示タブで同じ色を使い、個人の送信控えだけは受信と区別する。 */
+.world-chat [data-kind="village"] { color: #146044; }
+.world-chat [data-kind="global"] { color: #145d87; }
+.world-chat [data-kind="direct"] { color: #a02e51; }
+.world-chat [data-kind="direct"][data-sent="true"] { color: #a34d0b; }
+.world-chat [data-kind="normal"] { color: #74429b; }
+.chat-timeline, .chat-snippet { font-size: 12px; }
+.chat-portrait {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 35px;
+    height: 35px;
+    color: #865019;
+    background: #fff2cf;
+    border: 1px solid #c49b5a;
+    border-radius: 50%;
+    overflow: hidden;
+    margin-top: 3px;
+}
+.chat-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.chat-byline { display: flex; align-items: baseline; }
+.chat-byline :is(button, strong) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.chat-reply { flex-shrink: 0; margin-left: auto; color: #806040; }
+.chat-compose {
+    position: relative;
+    display: flex;
+    gap: 5px;
+    border-top: 1px solid var(--rule);
+    padding: 9px 0 6px;
+}
+.chat-compose > :is(button, select, input) {
+    height: 35px;
+    border-radius: 3px;
+    border: 1px solid #cbaa73;
+    padding-inline: 6px;
+    background: #fffdf6;
+}
+.chat-compose .chat-target { width: 60px; }
+.chat-compose .chat-input { flex: 1; min-width: 0; background: #fff9; }
+.chat-compose .chat-send { color: #fffcf1; padding-inline: 10px; background: #143b32; }
+.chat-send:disabled { opacity: .62; }
+.chat-length {
+    position: absolute;
+    right: 0;
+    top: -18px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    padding-inline: 4px;
+    background: #fcf7eb;
+    pointer-events: none;
+}
+.chat-compose:has(.chat-input:placeholder-shown) .chat-length { display: none; }
+.chat-compose:has(.chat-input:not(:placeholder-shown)) { margin-top: 18px; }
+@media (hover:hover) {
+    .chat-open > header button:hover, .chat-reply:hover, .chat-filters > *:hover, .chat-fold:hover { background: #b3864020; }
+    .chat-byline button:hover { text-decoration: underline; }
+    .chat-send:enabled:hover { background: #205849; }
+}
+
+/* PCはタブと操作を一段に収め、短い会話なら5行と送信欄が同時に見える高さにする。 */
+@media (width >= 768px) and (height > 500px) {
+    .chat-open {
+        /* 会話幅を約1.4倍にしても右下の妖精操作用に空間を残す。 */
+        width: min(clamp(616px, 53.2vw, 784px), 100vw - var(--left) - var(--hud-right, 12px) - 368px);
+        height: var(--chat-height, 242px);
+    }
+    .chat-open[data-expanded="true"] { height: var(--chat-history-height, min(65dvh, 600px)); }
+    .chat-open > header { min-height: 36px; }
+    .chat-open > header h2 { display: none; }
+    /* PCはタブとウィンドウ操作の境目を「？」の左に置く。 */
+    .chat-open > header .chat-help-button { border-left: 1px solid var(--rule); }
+    .chat-filters {
+        flex: 1;
+        border-bottom: 0;
+        margin-right: 6px;
+        color: #71512d;
+        white-space: nowrap;
+    }
+    .chat-timeline { padding-inline: 2px; }
+    /* 名前と短文を一行にし、長文は切らずに折り返す。返信は常に右端に残す。 */
+    .chat-line {
+        align-items: start;
+        min-height: 29px;
+        padding: 2px 0;
+        line-height: 24px;
+        gap: 7px;
+    }
+    .chat-portrait { width: 23px; height: 23px; margin: 0; font-size: 12px; }
+    .chat-line .chat-byline { display: inline-flex; vertical-align: top; margin-right: 9px; max-width: 100%; }
+    .chat-byline :is(button, strong) { max-width: 10em; }
+    .chat-line p { display: inline; }
+    .chat-reply { width: 28px; height: 24px; }
+    .chat-reply svg { width: 14px; height: 14px; }
+    .chat-compose { padding: 6px 0 3px; }
+    .chat-compose .chat-target { width: 72px; }
+    .chat-compose .chat-send { min-width: 66px; }
+}
+@media (min-width: 768px) and (max-width: 840px) and (height > 500px) {
+    /* 縦向きタブレットでも未読件数と「？」「開く」の幅を確保する。 */
+    .chat-open > header > svg { display: none; }
+    .chat-open > header .chat-resize { width: 44px; }
+    .chat-resize svg { display: none; }
+    .chat-filters { font-size: 13px; }
+}
+@media (max-width: 767px), (max-height: 500px) {
+    /* 村の新着だけの一時表示をやめ、縮小中は最新1件を残す。顔の列があるときだけその上に置く。 */
+    .chat-mini[data-mode="mini"] {
+        width: min(380px, calc(100vw - var(--left) - var(--hud-right, 12px)));
+        padding: 3px;
+    }
+    .world-hud:has(.fairy-dock) .chat-mini[data-mode="mini"] { bottom: calc(var(--bottom) + 104px); }
+    .chat-snippet { padding-left: 8px; }
+    .chat-snippet-heading { gap: 5px; }
+    .chat-fold { width: 42px; }
+    .chat-open {
+        width: min(488px, calc(100vw - var(--left) - var(--hud-right, 12px)));
+        height: min(520px, 65dvh);
+        max-height: calc(var(--chat-view-height, 100dvh) - var(--bottom) - 28px - env(safe-area-inset-top));
+        padding-inline: 8px;
+    }
+    .chat-open input { font-size: 16px; }
+    .chat-open > header { flex-wrap: wrap; }
+    .chat-open > header > button, .chat-reply { width: 40px; height: 40px; }
+    .chat-open > header .chat-resize { display: none; }
+    .chat-filters { order: 1; flex-basis: 100%; line-height: 40px; border: 0; border-top: 1px solid var(--rule); }
+    .chat-compose > :is(button, select, input) { height: 40px; }
+}
+@media (max-height: 440px) {
+    .chat-open { height: 85dvh; max-height: calc(var(--chat-view-height, 100dvh) - var(--bottom) - 18px); }
+    .chat-filters, .chat-open > header { line-height: 30px; min-height: 30px; }
+    .chat-open > header > button { height: 30px; }
+}
