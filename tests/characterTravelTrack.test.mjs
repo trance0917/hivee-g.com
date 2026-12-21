@@ -7,6 +7,18 @@ const sampleTravelTrack = (track, time) => sampleWithHeight(track, time, new Map
 const point = (x, y) => ({ x, y, meter: 1 });
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9);
 
+test('マスごとの短縮で20秒と80秒に分かれた道を進み、途中帰還でも位置が飛ばない', () => {
+    // 60秒時点で2区間目の半分。帰還開始時も同じ地点から折り返す。
+    const points = [point(0.2, 0.2), point(0.4, 0.2), point(0.6, 0.2)];
+    const out = makeTravelTrack(points, 0, 100000, undefined, [0.2, 1]);
+    const back = makeTravelTrack(points, 60000, 120000, 0.6, [0.2, 1]);
+    close(sampleTravelTrack(out, 20000).x, 0.4);
+    close(sampleTravelTrack(out, 60000).x, 0.5);
+    close(sampleTravelTrack(back, 60000).x, 0.5);
+    close(sampleTravelTrack(back, 120000).x, 0.2);
+    close(sampleTravelTrack(out, 100000).x, 0.6);
+});
+
 test('長さの違う2区間を等時間で進み、曲がり角で向きが変わる', () => {
     const track = makeTravelTrack([point(0.2, 0.2), point(0.4, 0.2), point(0.4, 0.3)], 1000, 5000);
     const east = sampleTravelTrack(track, 2000);

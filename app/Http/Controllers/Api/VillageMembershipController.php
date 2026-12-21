@@ -11,6 +11,7 @@ use App\Services\CharacterArrivals;
 use App\Services\HuntingMastery;
 use App\Services\HarvestCollection;
 use App\Services\VillageFounding;
+use App\Services\TravelBonuses;
 use App\Services\VillageTerritory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -53,9 +54,14 @@ class VillageMembershipController extends Controller
 
         if ($request->boolean('with_hunting_mastery')) {
             $viewer = $request->user();
-            $details['hunting_mastery'] = $viewer->village_id !== null && $viewer->village_id !== $village->id
-                ? HuntingMastery::forTarget($viewer->id, $viewer->village_id, $village->id)
-                : null;
+            // 所属村に戻るときも進入先の短縮は有効。狩場の表示条件は従来どおりに保つ。
+            $mastery = HuntingMastery::forTarget($viewer->id, $viewer->village_id, $village->id);
+            $details['hunting_mastery'] = $viewer->village_id !== null && $viewer->village_id !== $village->id ? $mastery : null;
+            $terrain = VillageTerritory::bonusPercent($viewer->village_id, $village->terrain_code);
+            $details['travel_bonus'] = [
+                'terrain_percent' => $terrain,
+                'reduction_bps' => TravelBonuses::reduction($terrain, $mastery['personal_bps'] + $mastery['village_bps']),
+            ];
         }
 
         return response()->json($details)->header('Cache-Control', 'private, no-store');

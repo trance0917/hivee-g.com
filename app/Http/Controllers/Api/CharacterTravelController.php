@@ -8,6 +8,7 @@ use App\Services\CharacterArrivals;
 use App\Services\ExpeditionRules;
 use App\Services\WeaponEffects;
 use App\Services\VillageTravelRoutes;
+use App\Services\TravelBonuses;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,9 @@ class CharacterTravelController extends Controller
         CharacterArrivals::settle($request->user()->id);
         $characters = $request->user()->characters()->whereNotNull('specialty')->orderBy('slot')
             ->get();
-        $distances = $routes->toDestination($village->id, $characters->pluck('village_id')->unique()->all());
+        // 別の村に駐屯中でも、行き先や駐屯地ではなく本人の所属村の周囲を使う。
+        $distances = $routes->toDestination($village->id, $characters->pluck('village_id')->unique()->all(),
+            bonuses: TravelBonuses::forOwner($request->user()->id, $request->user()->village_id));
         $candidates = $characters->map(function ($character) use ($village, $distances) {
             $route = $distances[$character->village_id] ?? null;
             return [
@@ -32,7 +35,7 @@ class CharacterTravelController extends Controller
                 'specialty' => $character->specialty->value,
                 'origin_id' => $character->village_id,
                 'steps' => $route['steps'] ?? null,
-                'seconds' => $route ? ExpeditionRules::seconds($route['seconds'], $character->level, ExpeditionRules::speed(WeaponEffects::active($character))) : null,
+                'seconds' => $route ? ExpeditionRules::timeLeg($route, $character->level, ExpeditionRules::speed(WeaponEffects::active($character)))['seconds'] : null,
                 'path' => $route['path'] ?? null,
                 'unavailable' => match (true) {
                     $character->harvest_expedition_id !== null => '収穫遠征中',
@@ -78,9 +81,10 @@ class CharacterTravelController extends Controller
             abort_unless($village->hasSpiritTree(), 422, self::NO_VILLAGE);
 
             // クライアントの秒数は見積もりの照合にのみ使う。期限は最新の地形で再計算する。
-            $route = $routes->toDestination($village->id, [$traveler->village_id])[$traveler->village_id] ?? null;
+            $route = $routes->toDestination($village->id, [$traveler->village_id],
+                bonuses: TravelBonuses::forOwner($request->user()->id, $homeId))[$traveler->village_id] ?? null;
             abort_unless($route, 422, '通行できる経路がありません。');
-            $route['seconds'] = ExpeditionRules::seconds($route['seconds'], $traveler->level, ExpeditionRules::speed(WeaponEffects::active($traveler)));
+            $route = ExpeditionRules::timeLeg($route, $traveler->level, ExpeditionRules::speed(WeaponEffects::active($traveler)));
             abort_if($route['seconds'] !== (int) $quote['seconds'], 409, '移動時間が変わりました。選び直してください。');
             // 同じ秒数でも道筋が変わった場合は、新しい経路を見てから出発してもらう。
             abort_if(isset($quote['path']) && $quote['path'] !== $route['path'], 409, '移動経路が変わりました。選び直してください。');
@@ -89,7 +93,9 @@ class CharacterTravelController extends Controller
             \App\Services\Bosses\FairyHealth::pause($traveler, $homeId, $departure->timestamp);
             $traveler->destination_village_id = $village->id;
             $traveler->stationed_at = null;
-            $traveler->travel_path = $route['path'];
+            // 経路と通過時刻を一緒に固定する。補正なしなら従来のマス列のまま保存できる。
+            $traveler->travel_path = isset($route['offsets'])
+                ? ['path' => $route['path'], 'offsets' => $route['offsets']] : $route['path'];
             $traveler->departed_at = $departure;
             $traveler->arrives_at = $departure->copy()->addSeconds($route['seconds']);
             $traveler->save();

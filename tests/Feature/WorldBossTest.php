@@ -274,6 +274,26 @@ final class WorldBossTest extends TestCase
         $this->assertSame(5600, FairyHealth::units(Character::findOrFail(1), 2, $at + 60, 100));
     }
 
+    public function test_boss_sortie_uses_separate_terrain_and_mastery_discounts_both_ways(): void
+    {
+        // 派遣先で個人＋地形、戻りの駐屯地で所属村＋地形が効く。
+        DB::table('terrains')->where('code', 'plain')->update(['movement_cost' => 10]);
+        DB::table('villages')->insert(['id' => 3, 'center_village_id' => 1, 'hex_id' => 'outer', 'name' => '南', 'terrain_code' => 'plain']);
+        DB::table('user_hunting_masteries')->insert(['user_id' => 1, 'target_id' => 2, 'mastery_bps' => 1500]);
+        DB::table('village_hunting_masteries')->insert(['home_id' => 1, 'target_id' => 1, 'mastery_bps' => 2800]);
+        $e = $this->spawn(village: 2);
+        $this->withHeader('X-Boss-Ticket', $this->discover()[0]['ticket']);
+        $url = self::URL.$e->id.'/sorties';
+        $this->postJson($url, ['character' => 1, 'reference' => Str::uuid()->toString()])->assertOk();
+        $s = BossSortie::sole();
+        $this->assertSame($this->start + 80, $s->arrives_at);
+        $this->getJson('/api/expeditions')->assertOk()->assertJsonPath('bosses.0.route.out_offsets', [1])
+            ->assertJsonPath('bosses.0.route.back_offsets', [1]);
+        $this->step(82);
+        $this->patchJson($url.'/1', ['action' => 'return', 'revision' => 0, 'next' => $e->next_at])->assertOk();
+        $this->assertSame($this->start + 82 + 67, $s->refresh()->returns_at);
+    }
+
     public function test_map_journey_and_combat_start_only_after_arrival(): void
     {
         $e = $this->spawn(20, village: 2);
@@ -304,6 +324,33 @@ final class WorldBossTest extends TestCase
             ->assertJsonPath('bosses.0.returns_at', $s->returns_at);
         $this->step(2000);
         $this->getJson('/api/expeditions')->assertOk()->assertJsonCount(0, 'bosses');
+    }
+
+    public function test_turning_halfway_through_a_second_cell_charges_only_the_retraced_steps(): void
+    {
+        // 駐屯地 → 中間 → 討伐先は20＋100秒。70秒で引き返せば中間への半歩10秒と駐屯地への60秒。
+        DB::table('terrains')->where('code', 'plain')->update(['movement_cost' => 10]);
+        DB::table('villages')->insert(['id' => 3, 'hex_id' => 'middle', 'name' => '中間', 'terrain_code' => 'plain']);
+        DB::table('village_neighbors')->where('hex_id', 'home')->update(['neighbor_hex_id' => 'middle']);
+        DB::table('village_neighbors')->where('hex_id', 'away')->update(['neighbor_hex_id' => 'middle']);
+        DB::table('village_neighbors')->insert([
+            ['hex_id' => 'middle', 'neighbor_hex_id' => 'home'],
+            ['hex_id' => 'middle', 'neighbor_hex_id' => 'away'],
+        ]);
+        DB::table('user_hunting_masteries')->insert([
+            ['user_id' => 1, 'target_id' => 3, 'mastery_bps' => 8000],
+            ['user_id' => 1, 'target_id' => 1, 'mastery_bps' => 4000],
+        ]);
+        $e = $this->spawn(village: 2);
+        $this->withHeader('X-Boss-Ticket', $this->discover()[0]['ticket']);
+        $url = self::URL.$e->id.'/sorties';
+        $this->postJson($url, ['character' => 1, 'reference' => Str::uuid()->toString()])->assertOk();
+        $this->getJson(self::URL.$e->id)->assertOk()->assertJsonMissingPath('party.0.stats.retrace');
+        $this->step(70);
+        $this->patchJson($url.'/1', ['action' => 'return', 'revision' => 0, 'next' => $e->next_at])->assertOk();
+        $this->getJson('/api/expeditions')->assertOk()->assertJsonPath('bosses.0.arrives_at', $this->start + 120)
+            ->assertJsonPath('bosses.0.returns_at', $this->start + 140)
+            ->assertJsonPath('bosses.0.route.turn_offsets', [0.75, 1])->assertJsonPath('bosses.0.route.turn_from', 0.875);
     }
 
     public function test_early_turn_preserves_the_walked_distance_also_for_existing_sorties(): void

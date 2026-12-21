@@ -4,7 +4,7 @@ import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
 import { VILLAGE_STOCK_CHANGED } from '../villageStockEvents';
 import { BG_GRID_MIN_ZOOM, MAP_MIN_ZOOM, MAP_ZOOM, VILLAGE_FLAG_MIN_ZOOM } from './config';
-import { villageChoice } from './villageSelection';
+import { attachVillageChoices, villageChoice } from './villageSelection';
 
 /** MapSample3 と同じAPIレスポンス。 */
 export type RegisteredHex = {
@@ -85,9 +85,9 @@ function createPolygon(item: RegisteredHex, height: number, selectingVillage: bo
             hex_id: item.hex_id,
             height,
             label: item.name || item.terrain_name || item.terrain_code,
-            // 地形色は通常時と管理画面で使う。村選択中は選択可否を優先し、下地の色を抑える。
-            color: selectingVillage ? villageChoice(item).color : item.terrain_color || '#3b82f6',
-            opacity: selectingVillage ? 0.68 : 0.4,
+            // 通常時・管理画面と同じ地形色を残し、村選択中だけ別レイヤーで候補を示す。
+            color: item.terrain_color || '#3b82f6',
+            ...(selectingVillage && { choice: villageChoice(item).kind }),
         },
         geometry: { type: 'Polygon', coordinates: [ring] },
     };
@@ -121,7 +121,7 @@ export function addRegisteredHexLayers(map: MapLibreMap) {
             filter: ['==', ['get', 'height'], 0],
             paint: {
                 'fill-color': ['get', 'color'],
-                'fill-opacity': ['get', 'opacity'],
+                'fill-opacity': 0.4,
             },
         }, beforeId);
     }
@@ -175,6 +175,8 @@ export function attachRegisteredHexLayer(
     let pending: { bounds: Bounds; controller: AbortController } | null = null;
     // 管理画面から直接使う場合にも、同じ登録マスのレイヤーを作る。
     if (!map.getSource(SOURCE_ID)) addRegisteredHexLayers(map);
+    // 確認画面では範囲取得と一緒に候補の光を止め、選んだ村の外周だけを強調する。
+    const clearChoices = selectingVillage ? attachVillageChoices(map, SOURCE_ID) : undefined;
 
     async function refreshViewport(): Promise<void> {
         // 長距離の経路確認でのみ使う広域ズームでは、全域の村一覧を取得しない。
@@ -253,5 +255,6 @@ export function attachRegisteredHexLayer(
         window.removeEventListener(VILLAGE_FLAG_CHANGED, refreshVillages);
         map.off('moveend', refreshViewport);
         pending?.controller.abort();
+        clearChoices?.();
     };
 }

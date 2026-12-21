@@ -5,7 +5,8 @@ export type Stock = Omit<Supply, 'item_id' | 'quantity'> & { id: number; availab
 // 発見済みの箱名だけを受け取る。現在地と候補は公開しない。
 export type Reward = { treasure?: string; first_harvest?: boolean; mastery_bonus?: "personal"|"tree"|null; code: string; name: string; category: string; rarity: ItemRarity; quantity: number; village_bonus: boolean };
 export type Member = { unloaded_at_return?: boolean|null; awaiting_host?: boolean; departed_at?: string|null; arrives_at?: string|null; returns_at?: string|null; settled_at?: string|null; route?: Trip["route"]; id: number; mine: boolean; host: boolean; owner: string; name: string; specialty: 1 | 2; level: number; supplies: Supply[]; rewards?: Reward[]; exp?: number };
-type Leg = { path: string[]; steps: number; seconds: number };
+// 所属村による短縮がある場合のみ、各マスに到着する時点を片道の時間に対する割合で受け取る。
+type Leg = { path: string[]; steps: number; seconds: number; offsets?: number[] };
 export type Trip = { id: number; title: string | null; destination: string; origin: string; target: string; recruiting: boolean; can_cancel?: boolean; unread: boolean;
     mode: 'solo'|'group'; state: 'waiting'|'outbound'|'harvesting'|'returning'|'done'; next_at: string|null; departed_at: string|null; harvest_at: string|null;
     harvest_seconds: number; return_departure_at: string|null;

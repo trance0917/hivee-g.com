@@ -15,7 +15,8 @@ function ExpeditionBonuses({ fairy, options, group }: { fairy: Fairy; options: O
         <dl className="exp-bonus-effects">
             {fairy.hunting_bonus_percent > 0 && <div><dt>狩猟・移動速度</dt><dd>＋{fairy.hunting_bonus_percent}%</dd></div>}
             {fairy.gathering_bonus_percent > 0 && <div><dt>採集・レア以上</dt><dd>＋{fairy.gathering_bonus_percent}%</dd></div>}
-            <div><dt>所属村の地形{options.terrain_name && '（'+options.terrain_name+'）'}</dt><dd>{terrain ? 'レア以上 ×'+(1 + terrain / 100).toFixed(2) : '補正なし'}</dd></div>
+            {/* 収穫先のレア補正と、経路全体の移動短縮を区別する。 */}
+            <div><dt>収穫先の地形{options.terrain_name && '（'+options.terrain_name+'）'}</dt><dd>{terrain ? 'レア以上 ×'+(1 + terrain / 100).toFixed(2) : 'レア補正なし'}</dd></div>
         </dl>
         <p>{fairy.name}の出現率 <small>通常抽選1回あたり</small></p>
         <dl className="exp-bonus-rates">

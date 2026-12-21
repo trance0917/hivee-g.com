@@ -62,6 +62,46 @@ final class CharacterHarvestTest extends TestCase
         app(\App\Services\ExpeditionClock::class)->settle();
     }
 
+    public function test_outbound_and_return_use_the_mastery_of_the_entered_cell_at_booking(): void
+    {
+        // 往路は地形5＋個人10＋所属村5、復路は理解度だけで上限に達する。
+        DB::table('terrains')->where('code', 'plain')->update(['movement_cost' => 10, 'harvest_seconds' => 45]);
+        DB::table('characters')->where('id', 1)->update(['specialty' => 2]);
+        DB::table('villages')->insert(['id' => 3, 'center_village_id' => 1, 'hex_id' => 'outer', 'name' => '南', 'terrain_code' => 'plain']);
+        DB::table('user_hunting_masteries')->insert([
+            ['user_id' => 1, 'target_id' => 2, 'mastery_bps' => 1000],
+            ['user_id' => 1, 'target_id' => 1, 'mastery_bps' => 9000],
+        ]);
+        DB::table('village_hunting_masteries')->insert([
+            ['home_id' => 1, 'target_id' => 2, 'mastery_bps' => 500],
+            ['home_id' => 1, 'target_id' => 1, 'mastery_bps' => 9000],
+        ]);
+        $this->getJson('/api/villages/away?with_hunting_mastery=1')->assertOk()
+            ->assertJsonPath('travel_bonus', ['terrain_percent' => 5, 'reduction_bps' => 2000]);
+        $this->getJson('/api/villages/home?with_hunting_mastery=1')->assertOk()->assertJsonPath('travel_bonus.reduction_bps', 8000);
+        $url = '/api/villages/away/expeditions';
+        $this->getJson($url)->assertOk()->assertJsonPath('fairies.0.out', 80)->assertJsonPath('fairies.0.back', 20);
+        $id = $this->postJson($url, $this->booking())->assertOk()->json('id');
+        $trip = HarvestExpedition::findOrFail($id);
+        $this->assertSame(80, $trip->harvest_at->timestamp - $trip->next_at->timestamp);
+        DB::table('user_hunting_masteries')->update(['mastery_bps' => 0]);
+        DB::table('village_hunting_masteries')->update(['mastery_bps' => 0]);
+        $this->travelTo($trip->next_at);
+        $this->getJson('/api/expeditions')->assertOk()->assertJsonMissingPath('trips.0.members.0.route.back.segments')
+            ->assertJsonPath('trips.0.members.0.route.out.offsets', [1]);
+        $this->travelTo($trip->harvest_at);
+        $this->clock();
+        $this->assertSame(45 + 20, $trip->members()->sole()->returns_at->timestamp - $trip->harvest_at->timestamp);
+    }
+
+    public function test_speed_cannot_reduce_a_mastered_cell_below_twenty_percent(): void
+    {
+        // 装備の速度＋25%で、最初の100秒は20秒を維持し、次の100秒だけ80秒になる。
+        $timed = \App\Services\ExpeditionRules::timeLeg(['segments' => [[1000, 2000], [1000, 10000]]], 1, 25);
+        $this->assertSame(100, $timed['seconds']);
+        $this->assertEquals([0.2, 1], $timed['offsets']);
+    }
+
     public function test_hunter_grade_changes_the_estimate_and_booked_journey_but_not_the_gathering_rate(): void
     {
         // 片道120秒。Lv11の速度補正5%と狩猟10%で105秒。申告値を予約に使わせない。
@@ -83,6 +123,8 @@ final class CharacterHarvestTest extends TestCase
 
     public function test_join_preview_applies_three_gatherer_grades_and_the_candidates_own_terrain(): void
     {
+        // 共通のLv50で速度＋24.5%。地形短縮は主催0%、参加者10%を区別する。
+        DB::table('terrains')->where('code', 'plain')->update(['movement_cost' => 10]);
         // 主催の所属村には地形補正なし。参加者の所属村だけ、行き先と同じ地形が2マス。
         DB::table('users')->where('id', 1)->update(['village_id' => 2]);
         // DBを直接更新したので、認証済みのモデルも移籍後の状態にする。
@@ -97,11 +139,13 @@ final class CharacterHarvestTest extends TestCase
         }
         $url = '/api/villages/away/expeditions';
         $this->getJson($url)->assertOk()->assertJsonPath('terrain_bonus_percent', 0)
+            ->assertJsonPath('fairies.0.out', 81)->assertJsonPath('fairies.0.back', 81)
             ->assertJsonPath('fairies.0.drop_rates.epic', 1.3625);
         $trip = $this->postJson($url, $this->booking(mode: 'group'))->assertOk()->json('id');
         $this->actingAs(User::findOrFail(2))->postJson("/api/expeditions/$trip/members", $this->booking(2))->assertOk();
         $this->getJson($url.'?join='.$trip)->assertOk()
             ->assertJsonPath('terrain_name', '平地')->assertJsonPath('terrain_bonus_percent', 10)
+            ->assertJsonPath('fairies.0.out', 73)->assertJsonPath('fairies.0.back', 73)
             ->assertJsonPath('fairies.0.id', 3)->assertJsonPath('fairies.0.specialty_bonus_percent', 25)
             ->assertJsonPath('fairies.0.hunting_bonus_percent', 0)
             ->assertJsonPath('fairies.0.gathering_bonus_percent', 75)

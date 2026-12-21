@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Village;
 use App\Services\ExpeditionBooking;
 use App\Services\ExpeditionRules;
+use App\Services\TravelBonuses;
 use App\Services\VillageTerritory;
 use App\Services\WarehouseStock;
 use App\Services\WeaponEffects;
@@ -29,7 +30,10 @@ final class Dispatch
         $fairies = $u->characters()->when($only !== null, fn ($q) => $q->whereKey($only))
             // 戦闘予測にも装備セットの効果を含める。
             ->with(['equippedItems.equipmentDefinition.effects', 'equippedItems.equipmentDefinition.weaponType.effects', 'equippedItems.equipmentDefinition.equipmentSet.effects'])->get()->filter(self::available(...));
-        $paths = $event && $fairies->count() ? $this->booking->journeys(Village::findOrFail($event->village_id), $fairies->pluck('village_id')->unique()->values()->all()) : [];
+        // 攻撃・報酬の初回派遣補正とは別に、移動は派遣ごとに所属村と往復の各マスで決める。
+        $paths = $event && $fairies->count() ? $this->booking->journeys(Village::findOrFail($event->village_id),
+            $fairies->pluck('village_id')->unique()->values()->all(), TravelBonuses::forOwner($u->id, $u->village_id),
+            withRetrace: $only !== null) : [];
 
         // 表示HPと次の回復予定を同じ時刻で計算し、詳細画面での再取得を必要な時だけ行う。
         $now = now()->timestamp;
@@ -50,14 +54,27 @@ final class Dispatch
                 return $base;
             }
             $speed = ExpeditionRules::speed($effects);
+            foreach (['out', 'back'] as $side) {
+                $leg[$side] = ExpeditionRules::timeLeg($leg[$side], $f->level, $speed);
+            }
 
             // 候補一覧に全員分の経路は載せない。派遣確定時だけ移動時間と同じ探索結果を保存する。
             if ($only !== null) {
                 $base['route'] = ['out' => $leg['out']['path'], 'back' => $leg['back']['path']];
+                $base['home'] = $u->village_id;
+                // 途中撤退に備え、派遣時だけ往路の各区間を逆に歩く所要時間も固定する。
+                if (isset($leg['out']['retrace'])) {
+                    $base['retrace'] = ExpeditionRules::timeLeg(['segments' => $leg['out']['retrace']], $f->level, $speed);
+                }
+                foreach (['out', 'back'] as $side) {
+                    if (isset($leg[$side]['offsets'])) {
+                        $base['route'][$side.'_offsets'] = $leg[$side]['offsets'];
+                    }
+                }
             }
 
-            return $base + ['speed' => $speed, 'seconds' => ExpeditionRules::seconds($leg['out']['seconds'], $f->level, $speed),
-                'back' => ExpeditionRules::seconds($leg['back']['seconds'], $f->level, $speed), 'origin' => $f->village_id];
+            return $base + ['speed' => $speed, 'seconds' => $leg['out']['seconds'],
+                'back' => $leg['back']['seconds'], 'origin' => $f->village_id];
         })->values()->all();
     }
 
@@ -105,6 +122,7 @@ final class Dispatch
             $f = $u->characters()->lockForUpdate()->findOrFail($input['character']);
             $at = now()->timestamp;
             self::open($e, $at);
+            abort_unless($quote['home'] === $u->village_id && $event->village_id === $e->village_id, 409, '村が変わりました。派遣先を確認してください。');
             abort_unless(self::available($f) && $quote['origin'] === $f->village_id && $quote['level'] === $f->level && $u->village_id, 409, '妖精の状態が変わりました。');
             $effects = WeaponEffects::active($f);
             $max = FairyHealth::max($f, $effects);
@@ -143,6 +161,9 @@ final class Dispatch
             $stats = compact('cap', 'hit', 'taken', 'buffs') + ['level' => $f->level, 'name' => $f->name, 'items' => $ids, 'origin' => $f->village_id,
                 'back' => $quote['back'], 'route' => $quote['route'], 'max' => FairyHealth::max($f, $effects, $buffs['dew'] ?? 0)];
             $stats['terrain_bonus_percent'] = $terrain;
+            if (isset($quote['retrace'])) {
+                $stats['retrace'] = $quote['retrace'];
+            }
             $s = BossSortie::create(['event_id' => $e->id, 'user_id' => $u->id, 'character_id' => $f->id, 'home_id' => $u->village_id, 'reference' => $ref,
                 'stats' => $stats, 'sent_at' => $at, 'arrives_at' => $arrival, 'hp' => $hp, 'hit_limit' => $limit]);
             $f->boss_sortie_id = $s->id;

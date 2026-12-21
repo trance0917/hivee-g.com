@@ -11,16 +11,16 @@ export const activityLabels = {
 export type MapCharacter = {
     id: number; name: string; hexId: string; specialty: number;
     activity: { phase: keyof typeof activityLabels; until: number } | null;
-    trip: { path: string[]; start: number; end: number; reverseFrom?: number } | null;
+    trip: { path: string[]; start: number; end: number; reverseFrom?: number; offsets?: number[] } | null;
     boss?: {target: string; name: string; index: number; count: number};
 };
 type Fairy = { id: number; name: string; specialty: number; stay_village?: { hex_id: string } | null;
     destination_village?: { hex_id: string } | null; travel_path?: string[] | null;
-    departed_at?: string | null; arrives_at?: string | null };
+    departed_at?: string | null; arrives_at?: string | null; travel_offsets?: number[] };
 
-function track(path?: string[] | null, from?: string | null, to?: string | null): MapCharacter['trip'] {
+function track(path?: string[] | null, from?: string | null, to?: string | null, offsets?: number[]): MapCharacter['trip'] {
     const start = Date.parse(from ?? ''), end = Date.parse(to ?? '');
-    return path && path.length > 1 && path.every(isValidCell) && end > start ? { path, start, end } : null;
+    return path && path.length > 1 && path.every(isValidCell) && end > start ? { path, start, end, ...(offsets && {offsets}) } : null;
 }
 
 function applyBossJourney(model: MapCharacter, raid: Activity, deployments: Activity[]) {
@@ -42,7 +42,11 @@ function applyBossJourney(model: MapCharacter, raid: Activity, deployments: Acti
     if (path.length && path.every(isValidCell) && end > start) {
         // 同一マス内の派遣でも駐屯位置からボスの前まで歩く。
         model.trip = {path:path.length === 1 ? [path[0], path[0]] : path, start, end};
-        if (interrupted) model.trip.reverseFrom = (turn - raid.sent_at) / (raid.arrives_at - raid.sent_at);
+        // 討伐の途中帰還では折り返した位置までの往路の時間配分を逆に使う。
+        const offsets = interrupted ? raid.route.turn_offsets ?? raid.route.out_offsets
+            : returning ? raid.route.back_offsets : raid.route.out_offsets;
+        if (offsets) model.trip.offsets = offsets;
+        if (interrupted) model.trip.reverseFrom = raid.route.turn_from ?? (turn - raid.sent_at) / (raid.arrives_at - raid.sent_at);
     } else if (returning) {
         model.hexId = home;
     }
@@ -74,14 +78,14 @@ export function mapCharacters(fairies: Fairy[], expeditions: Trip[], deployments
                 model.hexId = trip.target;
             }
             if (phase === 'outbound') {
-                model.trip = track(route?.out.path, member.departed_at ?? trip.departed_at, deadline);
+                model.trip = track(route?.out.path, member.departed_at ?? trip.departed_at, deadline, route?.out.offsets);
             } else if (phase === 'returning') {
-                model.trip = track(route?.back.path, trip.return_departure_at, deadline);
+                model.trip = track(route?.back.path, trip.return_departure_at, deadline, route?.back.offsets);
             }
             const until = Date.parse(deadline ?? '');
             if (Number.isFinite(until) && phase !== 'done') model.activity = {phase, until};
         } else if (fairy.destination_village && fairy.travel_path?.[0] === home && fairy.travel_path.at(-1) === fairy.destination_village.hex_id) {
-            model.trip = track(fairy.travel_path, fairy.departed_at, fairy.arrives_at);
+            model.trip = track(fairy.travel_path, fairy.departed_at, fairy.arrives_at, fairy.travel_offsets);
             if (model.trip) model.activity = { phase: 'relocating', until: model.trip.end };
         }
         result.push(model);

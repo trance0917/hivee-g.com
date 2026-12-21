@@ -11,6 +11,18 @@ final class VillageTerritory
 {
     private const PERCENT_PER_CELL = 5;
 
+    /** 往復・複数の出発地で共用する。所属村の中心を除き、一度の照会で地形ごとの倍率を決める。 */
+    public static function movementBonuses(?int $centerId): array
+    {
+        if ($centerId === null) {
+            return [];
+        }
+
+        return DB::table('villages')->where('center_village_id', $centerId)->where('id', '<>', $centerId)
+            ->pluck('terrain_code')->countBy()
+            ->map(static fn (int $count) => min(6, $count) * self::PERCENT_PER_CELL)->all();
+    }
+
     /** 収穫先が自村の領域外でも、地形が一致すれば同じ倍率を使う。 */
     public static function bonusPercent(?int $centerId, string $terrainCode): int
     {

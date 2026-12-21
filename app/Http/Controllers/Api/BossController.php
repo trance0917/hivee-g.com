@@ -83,7 +83,8 @@ final class BossController
         $mine = $this->mine($r, $event->id)->orderByDesc('id')->get();
         // 移動経路は未帰着分だけを遠征APIから返し、定期更新や過去の討伐履歴には載せない。
         $mine->each(function (BossSortie $sortie) {
-            $sortie->stats = array_diff_key($sortie->stats, ['route' => true, 'return_started_at' => true]);
+            // 途中撤退用の区間情報も本人の遠征手帳だけで扱う。
+            $sortie->stats = array_diff_key($sortie->stats, ['route' => true, 'retrace' => true, 'return_started_at' => true]);
         });
         $paid = DB::table('boss_payouts')->where(['event_id' => $event->id, 'user_id' => $u->id])->value('rewards');
         $damage = $mine->sum('damage');

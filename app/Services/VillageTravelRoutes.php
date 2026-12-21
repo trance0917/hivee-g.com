@@ -10,6 +10,9 @@ class VillageTravelRoutes
     // 参照元のRouteControllerと同じく、地形係数1.00につき10秒。
     private const SECONDS_PER_COST = 10;
 
+    // 熟練度と同じ0.01ポイント単位。マス単位で秒に丸めずに経路を比較する。
+    private const COST_SCALE = 10_000;
+
     /** 妖精を先に選ぶ場合は経路列を作らず、到達可能な候補だけを一括で返す。 */
     public function destinations(string $origin, bool $harvest, bool $allowLocal): array
     {
@@ -69,9 +72,9 @@ class VillageTravelRoutes
      * マス数・所要時間・描画用のセル列は、すべて同じ最小コスト経路から返す。
      *
      * @param array<int, int> $origins
-     * @return array<int, array{steps: int, seconds: int, path: list<string>}>
+     * @return array<int, array{steps: int, seconds: int, path: list<string>, segments?: list<array{int,int}>, retrace?: list<array{int,int}>}>
      */
-    public function toDestination(int $destination, array $origins, ?int $harvestEndpoint = null, bool $returnFromDestination = false): array
+    public function toDestination(int $destination, array $origins, ?int $harvestEndpoint = null, bool $returnFromDestination = false, ?TravelBonuses $bonuses = null, bool $withRetrace = false): array
     {
         if ($origins === []) {
             return [];
@@ -80,13 +83,19 @@ class VillageTravelRoutes
             ->where(fn ($q) => $q->whereRaw('COALESCE(v.can_pass, t.can_pass) = 1')
                 ->when($harvestEndpoint !== null, fn ($q) => $q->orWhere('v.id', $harvestEndpoint)))
             ->where('t.movement_cost', '>=', 0)
-            ->get(['v.id', 'v.hex_id', 't.movement_cost']);
+            ->get(['v.id', 'v.hex_id', 'v.terrain_code', 't.movement_cost']);
         $ids = [];
         $costs = [];
+        $discounts = [];
         foreach ($villages as $village) {
             $ids[$village->hex_id] = $village->id;
             // decimal(4,2)を整数にして経路比較・秒の切り上げで浮動小数誤差を出さない。
-            $costs[$village->id] = (int) round($village->movement_cost * 100);
+            $base = (int) round($village->movement_cost * 100);
+            $reduction = $bonuses?->at($village->id, $village->terrain_code) ?? 0;
+            if ($reduction && $base) {
+                $discounts[$village->id] = $reduction;
+            }
+            $costs[$village->id] = $base * (self::COST_SCALE - $reduction);
         }
         if (!isset($costs[$destination])) {
             return [];
@@ -134,15 +143,35 @@ class VillageTravelRoutes
         foreach ($origins as $origin) {
             if (isset($best[$origin])) {
                 // 先頭は出発マス。移動距離には次のマスから目的地までを数える。
-                $path = [(string) $hexes[$origin]];
+                $cells = [$origin];
                 for ($v = $origin; $v !== $destination; $v = $nextHop[$v]) {
-                    $path[] = (string) $hexes[$nextHop[$v]];
+                    $cells[] = $nextHop[$v];
                 }
-                $routes[$origin] = [
-                    'steps' => count($path) - 1,
-                    'seconds' => intdiv($best[$origin][0] * self::SECONDS_PER_COST + 99, 100),
-                    'path' => $returnFromDestination ? array_reverse($path) : $path,
-                ];
+                // 復路も実際に入る順に区間を積算。往路の出発地は復路では最後の進入先になる。
+                if ($returnFromDestination) {
+                    $cells = array_reverse($cells);
+                }
+                $total = $best[$origin][0];
+                $seconds = $total * self::SECONDS_PER_COST / (100 * self::COST_SCALE);
+                $route = ['steps' => count($cells) - 1, 'seconds' => (int) ceil($seconds),
+                    'path' => array_map(static fn ($id) => (string) $hexes[$id], $cells)];
+                $timed = $discounts && array_intersect_key(array_flip(array_slice($cells, 1)), $discounts);
+                $retrace = $withRetrace && $route['steps'] > 1 && ($timed || isset($discounts[$origin]));
+                if ($timed || $retrace) {
+                    // 復路の編成が後から変わっても、各区間を元の時間の20%未満にしないための記録。
+                    foreach ($cells as $index => $id) {
+                        $remaining = self::COST_SCALE - ($discounts[$id] ?? 0);
+                        $segment = [intdiv($costs[$id], $remaining), $remaining];
+                        if ($timed && $index > 0) {
+                            $route['segments'][] = $segment;
+                        }
+                        // 討伐の途中撤退は通常の復路と道が異なる場合がある。往路順で戻り先の時間も控える。
+                        if ($retrace && $index < $route['steps']) {
+                            $route['retrace'][] = $segment;
+                        }
+                    }
+                }
+                $routes[$origin] = $route;
             }
         }
         return $routes;

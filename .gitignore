@@ -28,3 +28,6 @@ Thumbs.db
 
 # ローカルDBの一括削除ツールは本番への配布に含めない。
 /database/clear-village-drops.mjs
+
+# ボス素材の移動時に退避した旧フォルダはローカルだけに残す。
+/public/assets/images/bosses-legacy/

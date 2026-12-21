@@ -16,7 +16,7 @@ use App\Services\CharacterBag;
 use App\Services\ExpeditionRules;
 use App\Services\ExpeditionSupplies;
 use App\Services\HarvestDropCalculator;
-use App\Services\VillageTerritory;
+use App\Services\TravelBonuses;
 use App\Services\WeaponEffects;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -109,6 +109,14 @@ final class ExpeditionController extends Controller
         return $trips->map(fn ($trip) => $this->describe($trip, $owner, $grades))->values();
     }
 
+    /** 帰路の計算用に保存した各マスの補正値は公開しない。 */
+    private function visibleRoute(?array $route): ?array
+    {
+        unset($route['out']['segments'], $route['back']['segments']);
+
+        return $route;
+    }
+
     private function describe(HarvestExpedition $t, int $ownerId, Collection $grades): array
     {
         return [
@@ -119,11 +127,11 @@ final class ExpeditionController extends Controller
             'next_at' => $t->next_at, 'departed_at' => $t->departed_at, 'harvest_at' => $t->harvest_at, 'return_at' => $t->return_at,
             'harvest_seconds' => $t->harvest_seconds, 'return_departure_at' => $t->returnDepartureAt(),
             'unread' => $t->members->contains(fn ($m) => $m->user_id === $ownerId && ($m->settled_at || $t->state === 'done') && $m->result_read_at === null),
-            'route' => in_array($t->state, ['outbound', 'returning']) && $t->members->contains('user_id', $ownerId) ? $t->route : null,
+            'route' => in_array($t->state, ['outbound', 'returning']) && $t->members->contains('user_id', $ownerId) ? $this->visibleRoute($t->route) : null,
             'members' => $t->members->map(fn ($m) => ['id' => $m->character_id, 'name' => $m->fairy->name, 'owner' => $m->owner->name,
                 'awaiting_host' => $m->departed_at !== null && $m->arrives_at?->lte(now()) && in_array($t->state, ['waiting', 'outbound'], true),
                 'departed_at' => $m->departed_at, 'arrives_at' => $m->arrives_at, 'returns_at' => $m->returns_at, 'settled_at' => $m->settled_at,
-                'route' => $m->user_id === $ownerId && ! $m->settled_at && $t->state !== 'done' ? $m->route : null,
+                'route' => $m->user_id === $ownerId && ! $m->settled_at && $t->state !== 'done' ? $this->visibleRoute($m->route) : null,
                 'mine' => $m->user_id === $ownerId, 'host' => $m->host, 'level' => $m->level, 'specialty' => $m->specialty,
                 'supplies' => array_map(fn ($s) => array_merge($s, ['rarity' => $grades->get($s['item_id'], 'normal')]), $m->supplies ?? [])] + ($m->user_id === $ownerId && ($t->state === 'done' || $m->settled_at)
                     ? ['rewards' => $m->rewards, 'exp' => $m->exp, 'unloaded_at_return' => $m->unloaded_at_return] : [])),
@@ -149,8 +157,10 @@ final class ExpeditionController extends Controller
         [$busy, $fairies] = $fairies->partition(fn ($fairy) => $fairy->boss_sortie_id !== null || $fairy->harvest_expedition_id !== null);
         $otherMembers = $group ? ExpeditionRules::party($group->members) : collect();
         // 出発前の見込みは選択者の現在の所属村で一度だけ照合。実抽選は出発時の所属村を使う。
-        $terrainBonus = VillageTerritory::bonusPercent($owner->village_id, $village->terrain_code);
-        $routes = $village->terrain?->harvestSlots()->count() === 7 ? $booking->journeys($village, $fairies->pluck('village_id')->unique()->all()) : [];
+        // 移動は進入先ごと、収穫は目的地だけ。同じ周辺6マスの照会を使い回す。
+        $bonuses = TravelBonuses::forOwner($owner->id, $owner->village_id);
+        $terrainBonus = $bonuses->terrainPercents[$village->terrain_code] ?? 0;
+        $routes = $village->terrain?->harvestSlots()->count() === 7 ? $booking->journeys($village, $fairies->pluck('village_id')->unique()->all(), $bonuses) : [];
         $options = [];
         $fullFairies = [];
         foreach ($fairies as $fairy) {
@@ -168,7 +178,7 @@ final class ExpeditionController extends Controller
                 continue;
             }
             $party = $otherMembers->concat([['level' => $fairy->level, 'specialty' => $fairy->specialty->value, 'speed' => ExpeditionRules::speed($effects)]]);
-            $seconds = fn ($leg) => ExpeditionRules::partySeconds($legs[$leg]['seconds'], $party);
+            $seconds = fn ($leg) => ExpeditionRules::partySeconds($legs[$leg], $party);
             $out = $seconds('out');
             if ($group && now()->startOfSecond()->addSeconds($out)->gt($group->harvest_at)) {
                 continue;

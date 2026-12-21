@@ -90,7 +90,7 @@ final class ExpeditionClock
         }
         $gatherAt = $members->max('arrives_at');
         $trip->update(['state' => 'outbound', 'departed_at' => $when, 'harvest_at' => $gatherAt, 'next_at' => $gatherAt,
-            'return_at' => $gatherAt->addSeconds($trip->harvest_seconds + ExpeditionRules::partySeconds($trip->route['back']['seconds'], $party))]);
+            'return_at' => $gatherAt->addSeconds($trip->harvest_seconds + ExpeditionRules::partySeconds($trip->route['back'], $party))]);
     }
 
     private function scheduleReturns(HarvestExpedition $trip): void
@@ -99,7 +99,13 @@ final class ExpeditionClock
         $party = ExpeditionRules::party($trip->members);
         foreach ($trip->members as $member) {
             $route = $member->route ?? $trip->route;
-            $member->update(['returns_at' => $trip->returnDepartureAt()->addSeconds(ExpeditionRules::partySeconds($route['back']['seconds'], $party))]);
+            // 編成の速度は共有するが、復路の進入先と短縮率は各自の予約時点のものを使う。
+            $route['back'] = ExpeditionRules::partyLeg($route['back'], $party);
+            $member->update(['route' => $route, 'returns_at' => $trip->returnDepartureAt()->addSeconds($route['back']['seconds'])]);
+            // 共通経路を参照する表示にも、主催者の確定した帰路と通過時刻を渡す。
+            if ($member->host) {
+                $trip->route = $route;
+            }
         }
         $trip->return_at = $trip->members->max('returns_at');
         $trip->save();

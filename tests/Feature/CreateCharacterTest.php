@@ -109,6 +109,15 @@ class CreateCharacterTest extends TestCase
         (require database_path('migrations/2026_12_10_040000_add_flag_to_villages.php'))->up();
         // 初回入村と移籍の従来ケースは、どちらも開村済みの中心を指す。
         DB::table('villages')->update(['center_village_id' => DB::raw('id')]);
+        // 駐屯移動は本人と所属村それぞれの狩場熟練度を参照する。
+        foreach (['user_hunting_masteries' => 'user_id', 'village_hunting_masteries' => 'home_id'] as $table => $owner) {
+            Schema::create($table, function (Blueprint $t) use ($owner) {
+                $t->unsignedBigInteger($owner);
+                $t->unsignedBigInteger('target_id');
+                $t->unsignedSmallInteger('mastery_bps')->default(0);
+                $t->primary([$owner, 'target_id']);
+            });
+        }
         // 村長の自動継承は村民手帳と同じ貢献度を参照する。
         Schema::create('village_mastery_contributions', function (Blueprint $table) {
             $table->unsignedBigInteger('home_id');
@@ -1434,6 +1443,65 @@ class CreateCharacterTest extends TestCase
         $this->travel(11)->seconds();
         $this->assertSame(1, \App\Services\CharacterArrivals::settle());
         $this->assertDatabaseHas('characters', ['id' => $id, 'village_id' => 8, 'destination_village_id' => null, 'arrives_at' => null]);
+    }
+
+    public function test_each_entered_farm_uses_its_own_mastery_and_the_same_territory_bonus(): void
+    {
+        // 農場3マスのうち2つが所属村の周辺。最後の平地には農場の10%を適用しない。
+        DB::table('terrains')->insert(['code' => 'farm', 'name' => '農場', 'movement_cost' => 10]);
+        DB::table('terrains')->where('code', 'plain')->update(['movement_cost' => 10]);
+        $path = ['882e60eaa1fffff', 'test10', 'test11', 'test12', '882e60eaa3fffff'];
+        foreach ([10, 11, 12] as $id) {
+            DB::table('villages')->insert(['id' => $id, 'terrain_code' => 'farm', 'hex_id' => 'test'.$id,
+                'latitude' => 34.7, 'longitude' => 135.5, 'center_village_id' => $id === 12 ? null : 8]);
+        }
+        foreach (array_slice($path, 1) as $i => $hex) {
+            DB::table('village_neighbors')->insert(['hex_id' => $path[$i], 'neighbor_hex_id' => $hex]);
+        }
+        $owner = User::create(['name' => '旅人']);
+        $owner->forceFill(['village_id' => 8])->save();
+        DB::table('characters')->insert(['user_id' => $owner->id, 'slot' => 1, 'name' => '妖精',
+            'level' => 1, 'specialty' => 2, 'village_id' => 8]);
+        $url = '/api/villages/'.$path[4].'/travel';
+        $old = $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonPath('characters.0.seconds', 370)->json('characters.0');
+        foreach ([10 => 1000, 11 => 1000, 12 => 9000] as $id => $bps) {
+            DB::table('user_hunting_masteries')->insert(['user_id' => $owner->id, 'target_id' => $id, 'mastery_bps' => $bps]);
+        }
+        foreach ([11 => 1300, 12 => 9000] as $id => $bps) {
+            DB::table('village_hunting_masteries')->insert(['home_id' => 8, 'target_id' => $id, 'mastery_bps' => $bps]);
+        }
+        // 80 + 67 + 20 + 100。再見積もりで変わった時刻と同じ区間を再読み込みでも使う。
+        $this->postJson($url.'/'.$old['id'], $old)->assertConflict();
+        $new = $this->getJson($url)->assertOk()->assertJsonPath('characters.0.seconds', 267)->json('characters.0');
+        $this->postJson($url.'/'.$new['id'], $new)->assertOk()->assertJsonPath('characters.0.travel_path', $path);
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('characters.0.travel_path', $path)
+            ->assertJsonPath('characters.0.travel_offsets', [80 / 267, 147 / 267, 167 / 267, 1]);
+    }
+
+    public function test_mastery_can_make_a_longer_path_faster_without_rounding_each_step(): void
+    {
+        // 直行側の中間は10秒。迂回側の中間2マスは4.5秒ずつで、片道の合計にして初めて丸める。
+        $home = '882e60eaa1fffff';
+        $target = '882e60eaa3fffff';
+        foreach ([10, 11, 12] as $id) {
+            DB::table('villages')->insert(['id' => $id, 'terrain_code' => 'plain', 'hex_id' => 'test'.$id,
+                'latitude' => 34.7, 'longitude' => 135.5]);
+        }
+        foreach ([[$home, 'test10'], ['test10', $target], [$home, 'test11'], ['test11', 'test12'], ['test12', $target]] as [$a, $b]) {
+            DB::table('village_neighbors')->insert(['hex_id' => $a, 'neighbor_hex_id' => $b]);
+        }
+        $owner = User::create(['name' => '旅人']);
+        $owner->forceFill(['village_id' => 8])->save();
+        DB::table('characters')->insert(['user_id' => $owner->id, 'slot' => 1, 'name' => '妖精',
+            'level' => 1, 'specialty' => 2, 'village_id' => 8]);
+        $url = '/api/villages/'.$target.'/travel';
+        $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonPath('characters.0.seconds', 20)
+            ->assertJsonPath('characters.0.path', [$home, 'test10', $target]);
+        foreach ([11, 12] as $id) {
+            DB::table('user_hunting_masteries')->insert(['user_id' => $owner->id, 'target_id' => $id, 'mastery_bps' => 5500]);
+        }
+        $this->getJson($url)->assertOk()->assertJsonPath('characters.0.seconds', 19)
+            ->assertJsonPath('characters.0.path', [$home, 'test11', 'test12', $target]);
     }
 
     public function test_candidates_show_and_sort_by_the_steps_on_the_actual_travel_path(): void

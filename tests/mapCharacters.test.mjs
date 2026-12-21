@@ -20,6 +20,19 @@ const trip = { members: [{ id: 7, mine: true }], origin: home, target,
 const raid = {character_id:7,event_id:12,name:'栄螺鬼',target,sent_at:100,arrives_at:160,next_at:200,
     return_started_at:null,returns_at:null,route:{out:[home,target],back:[target,gridRing(home,1)[1],home]}};
 
+test('駐屯・遠征・討伐で確定した通過時刻を地図の歩行に渡す', () => {
+    // 復路だけ異なる時刻を渡し、往路の時間配分を流用していないことも確認する。
+    const path = raid.route.back.toReversed();
+    const offsets = [0.2, 1];
+    const moving = {...fairy, destination_village: {hex_id:target}, travel_path:path, travel_offsets:offsets, departed_at:start, arrives_at:arrive};
+    assert.deepEqual(mapCharacters([moving], [])[0].trip.offsets, offsets);
+    const harvest = {...trip, state:'outbound', route:{...trip.route, out:{path, offsets}}};
+    assert.deepEqual(mapCharacters([fairy], [harvest])[0].trip.offsets, offsets);
+    const returning = bossActivityAt({...raid, return_started_at:200, returns_at:270,
+        route:{...raid.route, out:path, out_offsets:offsets, back_offsets:[0.7, 1]}}, 220000);
+    assert.deepEqual(mapCharacters([fairy], [], [returning])[0].trip.offsets, [0.7, 1]);
+});
+
 test('討伐も往路・現地待機・帰還で地図から消えず、右下と同じタイミングで切り替わる', () => {
     const out = bossActivityAt(raid,159999);
     const [walking] = mapCharacters([fairy],[],[out]);
@@ -42,6 +55,12 @@ test('討伐も往路・現地待機・帰還で地図から消えず、右下�
 });
 
 test('到着前に討伐が終わると往路の途中から帰還し、同一マスへの派遣にも歩行区間がある', () => {
+    // 地形・理解度のある経路は往路の進捗を逆向きの通過時間に換算済み。
+    const path = raid.route.back.toReversed();
+    const recalled = bossActivityAt({...raid, arrives_at:220, return_started_at:170, returns_at:240,
+        route:{...raid.route, out:path, out_offsets:[1/6, 1], turn_offsets:[0.75, 1], turn_from:0.875}}, 180000);
+    assert.deepEqual(mapCharacters([fairy], [], [recalled])[0].trip,
+        {path, start:170000, end:240000, reverseFrom:0.875, offsets:[0.75, 1]});
     const early = bossActivityAt({...raid,return_started_at:115,returns_at:130},120000);
     const [turning] = mapCharacters([fairy],[],[early]);
     assert.deepEqual(turning.trip,{path:raid.route.out,start:115000,end:130000,reverseFrom:0.25});

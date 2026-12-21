@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import test from 'node:test';
 import { gridDisk, gridRing, latLngToCell, polygonToCells } from 'h3-js';
-import { highlightVillage, villageArea, villageChoice } from '../resources/js/pages/world/map/villageSelection.ts';
+import { attachVillageChoices, highlightVillage, villageArea, villageChoice } from '../resources/js/pages/world/map/villageSelection.ts';
 
 const center = latLngToCell(34.699549, 135.486715, 8);
 const ring = gridRing(center, 1);
@@ -9,19 +9,65 @@ const founding = { hex_id: center, center_hex_id: null, can_found: true };
 const village = gridDisk(center, 1).map(hex_id => ({ hex_id, center_hex_id: center, can_found: false }));
 
 // 表示色と選択先が食い違わないことを確認する。中心候補の判定は必ずサーバーの値を使う。
-test('青の周辺からも村の中心へ進み、開村できる中心は薄緑、禁止地と判定前は選択できない', () => {
+test('既存村は周辺からも入村でき、開村候補だけを光らせ、禁止地と判定前は選択できない', () => {
     for (const cell of village) {
-        assert.deepEqual(villageChoice(cell), { center, color: '#468dde' });
+        assert.deepEqual(villageChoice(cell), { center, kind: 'join' });
     }
-    assert.deepEqual(villageChoice(founding), { center, color: '#8ee4a1' });
+    assert.deepEqual(villageChoice(founding), { center, kind: 'found' });
     for (const forbidden of [
         { ...founding, can_found: false, is_developable: true },
         { hex_id: center, is_developable: true },
         { ...founding, center_hex_id: 'invalid' },
     ]) {
-        // 淡いグレーのマスは判定前も含めて選択先を持たない。
-        assert.deepEqual(villageChoice(forbidden), { center: null, color: '#c5c9cc' });
+        // 判定前も含め、選択先のない土地には地形色以外の印をつけない。
+        assert.deepEqual(villageChoice(forbidden), { center: null, kind: null });
         assert.equal(villageArea([forbidden], center), undefined);
+    }
+});
+
+test('緑のもやと光は開村候補だけに重ね、確認中や離脱後は描画とタイマーを残さない', t => {
+    // 実際の時間を進めずに静止設定とタブの切り替えを再現する。
+    const motion = Object.assign(new EventTarget(), { matches: false });
+    const timers = new Set(), layers = new Map(), images = new Set();
+    globalThis.window = {
+        matchMedia: () => motion,
+        setInterval: fn => { timers.add(fn); return fn; },
+        clearInterval: fn => timers.delete(fn),
+    };
+    globalThis.document = new EventTarget();
+    t.after(() => { delete globalThis.window; delete globalThis.document; });
+    const map = {
+        addImage(id) { assert.ok(!images.has(id)); images.add(id); },
+        removeImage(id) { images.delete(id); },
+        addLayer(layer, before) {
+            assert.equal(layer.source, 'registered-hex');
+            assert.equal(before, 'hex-fill');
+            assert.ok(!layers.has(layer.id));
+            layers.set(layer.id, layer);
+        },
+        getLayer: id => layers.get(id),
+        removeLayer: id => layers.delete(id),
+        setPaintProperty(id, key, value) { layers.get(id).paint[key] = value; },
+    };
+    for (let i = 0; i < 2; i++) {
+        const clear = attachVillageChoices(map, 'registered-hex');
+        const effects = [...layers.values()].filter(layer => layer.paint['fill-pattern'] || layer.paint['line-blur']);
+        assert.equal(effects.length, 2);
+        for (const layer of effects) assert.deepEqual(layer.filter, ['==', ['get', 'choice'], 'found']);
+        assert.equal(images.size, 1);
+        assert.equal(timers.size, 1);
+        motion.matches = true;
+        motion.dispatchEvent(new Event('change'));
+        assert.equal(timers.size, 0);
+        document.hidden = true;
+        motion.matches = false;
+        motion.dispatchEvent(new Event('change'));
+        assert.equal(timers.size, 0);
+        document.hidden = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+        assert.equal(timers.size, 1);
+        clear();
+        assert.equal(timers.size + layers.size + images.size, 0);
     }
 });
 

@@ -49,9 +49,9 @@ export default function VillageSelectionPanel({ owner, needsFairy, candidate, pi
     if (candidate) return <VillageConfirmation key={candidate.hex} owner={owner} {...candidate} draft={needsFairy ? draft : null} onCancel={showMap} />;
     return (
         <div className="village-map-key" aria-label="村選びの凡例">
-            <span className="village-key-join">青・入村</span>
-            <span className="village-key-found">薄緑・開村</span>
-            <span className="village-key-disabled">灰・選択不可</span>
+            {/* 川や森の地形色と区別できるよう、選べるマスの縁と光を案内する。 */}
+            <span className="village-key-join">青い縁・入村</span>
+            <span className="village-key-found">緑の光・開村</span>
             <button type="button" onClick={showGuide}>案内</button>
         </div>
     );
@@ -78,14 +78,14 @@ function VillageGuide({ showMap, edit }: { showMap: () => void; edit?: () => voi
                             <img alt="" src="/assets/images/trees/stage-10.webp" />
                             <div>
                                 <h3>今ある村に入る</h3>
-                                <p><strong>青いマス</strong>から仲間のいる村へ。力を合わせて精霊樹を育てましょう。</p>
+                                <p><strong>青い縁のマス</strong>から仲間のいる村へ。力を合わせて精霊樹を育てましょう。</p>
                             </div>
                         </section>
                         <section className="village-key-found">
                             <img alt="" src="/assets/images/trees/stage-1.webp" />
                             <div>
                                 <h3>新しく村を開く</h3>
-                                <p><strong>薄緑のマス</strong>を中心に、周りの6マスと一緒に村を開きます。あなたが最初の村長です。</p>
+                                <p><strong>緑に光るマス</strong>を中心に、周りの6マスと一緒に村を開きます。あなたが最初の村長です。</p>
                             </div>
                         </section>
                     </div>

@@ -123,7 +123,8 @@ console.log(data.name, data.stationed_characters_count, data.stationed_preview);
 ```
 
 - `user` は上記に加え `avatar_url, has_custom_avatar, name_change_available_at, text_id_change_available_at` を持つ。未所属なら `village_id, village` はnull。所属村には `latitude, longitude, name_changed_at, exp, exp_progress_percent` も含む。
-- `characters[]` は選択確定済みの妖精をスロット順で返す。`specialty` は1が狩猟系、2が採集系。累計 `exp`、画像の `avatar_url`（未設定はnull）、移動用の `departed_at, travel_path`、滞在村の緯度経度、移動先の `id, hex_id, display_name` も参照できる。重量上限は装備補正込み。品目明細は[妖精詳細](#fairies)で取得する。
+- `characters[]` は選択確定済みの妖精をスロット順で返す。`specialty` は1が狩猟系、2が採集系。累計 `exp`、画像の `avatar_url`（未設定はnull）、移動用の `departed_at, travel_path, travel_offsets?`、滞在村の緯度経度、移動先の `id, hex_id, display_name` も参照できる。重量上限は装備補正込み。品目明細は[妖精詳細](#fairies)で取得する。
+- `travel_path` は両端を含むH3配列。`travel_offsets` は短縮がある移動で、各区間の終端までの累積時間を片道の所要時間に対する割合で返す。例は2区間の `[0.2, 1]` で、全体の20%で中間点、100%で到着する。省略時は均等に進む。
 - `profile_setup_required` が真なら初回設定。ユーザーの所属村と妖精の駐屯地は別々に扱う。
 
 ### 初回の村選択と妖精作成
@@ -198,9 +199,9 @@ Content-Type: application/json
 
 | [村選択用の判定](../app/Services/VillageFounding.php) | 地図と操作 |
 | --- | --- |
-| `center_hex_id` がある | 青。中心・周囲のどこからでも既存村を選べる。`is_developable` が真になるのは入村できる中心だけ。 |
-| `center_hex_id` がnull、`can_found` が真 | 薄緑。未占有で中心の条件を満たし、画面外も含めて周囲6マスすべてを編入できる。 |
-| それ以外 | グレー。選択不可。 |
+| `center_hex_id` がある | 青い縁。中心・周囲のどこからでも既存村を選べる。`is_developable` が真になるのは入村できる中心だけ。 |
+| `center_hex_id` がnull、`can_found` が真 | 緑の光ともや。未占有で中心の条件を満たし、画面外も含めて周囲6マスすべてを編入できる。 |
+| それ以外 | 通常の地形色のみ。選択不可。 |
 
 村人・妖精の一覧は各50件。入村・駐屯日時の昇順、同時ならID順、日時不明は末尾。`next_cursor` をそのまま次の `cursor` に渡す。nullなら終了。不正なカーソルは422。
 
@@ -214,7 +215,8 @@ Content-Type: application/json
   "naming_action": null, "name_version": 0, "flag_url": null, "flag_version": null,
   "residents_count": 0, "stationed_characters_count": 1,
   "stationed_preview": [{ "id": 12, "name": "こはる", "specialty": 2, "level": 10 }],
-  "hunting_mastery": { "personal_bps": 1000, "village_bps": 500 }
+  "hunting_mastery": { "personal_bps": 1000, "village_bps": 500 },
+  "travel_bonus": { "terrain_percent": 10, "reduction_bps": 2500 }
 }
 ```
 
@@ -226,6 +228,7 @@ Content-Type: application/json
 
 - `stationed_preview` は自分の妖精を優先して最大10体。各妖精の `specialty, level` から系統と紋章の段階を決める。全件は `/fairies` で取得。
 - `hunting_mastery` は100で1%。例は個人10%、所属村5%。未所属または自分の所属村の中心ならnull。自村の周囲6マスでは各マスの理解度を返す。
+- `with_hunting_mastery=1` で `travel_bonus` も返す。閲覧者の所属村の周囲から求めた地形分（%）が `terrain_percent`、個人・精霊樹の理解度を足した進入時の短縮率（100で1%、最大8000）が `reduction_bps`。例は10＋10＋5で25%短縮。妖精固有の速度は含まない。所属村の中心にも適用する。
 - `harvest_items` は[図鑑](#collection)と同じ地形枠に、現在入手できる村独自品を連結。独自品は `source:"village", specialty:null, code, name, unit_weight, category_code, rarity, harvest_method` を返す。入手方法は妖精 `fairy`、現地収穫 `gps`、両方 `both`。
 
 [地図](../app/Http/Controllers/Api/VillageController.php) · [村詳細](../app/Http/Controllers/Api/VillageMembershipController.php) · [一覧](../app/Http/Controllers/Api/VillageRosterController.php)
@@ -326,6 +329,8 @@ Content-Type: application/json
 
 `GET /api/villages/{hex}/travel` の `characters[]` は各候補の `id, name, level, specialty, origin_id, steps, seconds, path, unavailable` を歩数順に返す。経路がない場合などは距離・時間・経路がnullになり得る。`unavailable` がnullの候補から選び、提示値をPOSTする。所属村への帰還では `return_home:true` を付けると、確認中の移籍も検出できる。
 
+`seconds` は[進入先ごとの短縮](GAME_RULES.md#travel-discount)と妖精の速度を反映した片道秒数。収穫・討伐の往復も同じ短縮をそれぞれの進行方向に適用する。短縮率の送信は不要。駐屯移動の確認後に理解度が上がり、秒数や経路が変わった場合は409で再選択を求める。
+
 ```http
 POST /api/villages/882e60eaa1fffff/travel/12
 Content-Type: application/json
@@ -413,7 +418,7 @@ Content-Type: application/json
 | `POST /api/expeditions/{id}/members` | 設定済 40 | `reference, character_id, supplies?` | `{id}` 参加した遠征ID |
 | `PUT /api/expeditions/{id}/members/{fairy}` | 設定済 40 | `supplies` 必須。取り置きを全解除するときは `[]` | 204 |
 | `DELETE /api/expeditions/{id}/members/{fairy}` | 設定済 40 | なし | 204。主催者は解散、他の参加者は離脱。 |
-| `GET /api/expeditions` | 設定済 | なし | `{now,unread_count,has_older_results,trips,bosses}`。進行中の自分の遠征、募集中の合同、直近の自分の結果20件を合わせてID降順。`bosses` は自分の未帰着の討伐派遣ごとに `{character_id,event_id,name,target,route:{out,back},sent_at,arrives_at,next_at,return_started_at,returns_at}` を返す配列。`name` はボス名、`target` は出現マスのH3 ID、往復の各経路は両端を含むH3 ID配列。派遣内の時刻はUNIX秒。次戦がなければ `next_at`、帰還開始前は帰還開始・帰着予定の両方が null。到着前に引き返す場合は `return_started_at` まで進んだ往路を逆にたどる。 |
+| `GET /api/expeditions` | 設定済 | なし | `{now,unread_count,has_older_results,trips,bosses}`。進行中の自分の遠征、募集中の合同、直近の自分の結果20件を合わせてID降順。`bosses` は自分の未帰着の討伐派遣ごとに `{character_id,event_id,name,target,route:{out,back,out_offsets?,back_offsets?,turn_offsets?,turn_from?},sent_at,arrives_at,next_at,return_started_at,returns_at}` を返す配列。`name` はボス名、`target` は出現マスのH3 ID、往復の各経路は両端を含むH3 ID配列。`out_offsets, back_offsets` は `travel_offsets` と同じ形式。`turn_offsets, turn_from` があれば、往路のマス列に対して帰りの所要時間を駐屯地側から累積した配列と、その時間配分での折り返し位置を使う。派遣内の時刻はUNIX秒。次戦がなければ `next_at`、帰還開始前は帰還開始・帰着予定の両方が null。到着前に引き返す場合は `return_started_at` まで進んだ往路を逆にたどる。 |
 | `GET /api/expeditions/{id}/state` | 設定済 | なし | `{state}` 自分の遠征または合同の状態。中止済みも対象。 |
 | `GET /api/expeditions/results` | 設定済 | `before` 取得済みの自分の結果のうち、帰着順で最も古い遠征のID | `{has_more,trips}` 自分の最終帰着日時、同時ならIDの降順で続き20件。 |
 | `GET /api/expeditions/{id}/result` | 設定済 | なし | 遠征1件を直接返す。自分の帰着済み結果がなければ404。 |
@@ -449,7 +454,7 @@ Content-Type: application/json
 | `origin, target, destination` | 主催者の駐屯地H3、収穫先H3、収穫先の表示名。 |
 | `recruiting, can_cancel, unread` | 募集中、出発前で中止可能、自分に未読の結果あり。参加・中止の可否は送信時にも判定する。 |
 | `next_at, departed_at, harvest_at, return_departure_at, return_at, harvest_seconds` | 次の処理、出発、収穫開始、帰路出発、帰着の各時刻と滞在秒数。個々の時刻は `members` で確認する。 |
-| `route` | 自分が参加し往路か帰路にあるときの経路。それ以外はnull。`out, back` に `path, steps, seconds` を持つ。 |
+| `route` | 自分が参加し往路か帰路にあるときの経路。それ以外はnull。`out, back` に `path, steps, seconds, offsets?` を持つ。`offsets` は所要時間確定後の `travel_offsets` と同じ形式。各自の歩行には `members[].route` と到着・帰着の予定時刻を優先する。 |
 | `members[]` | `id` は妖精ID。`name, owner`（所有者名）、`mine, host, level, specialty, awaiting_host, departed_at, arrives_at, returns_at, settled_at, route, supplies`。個別経路は自分の未精算の妖精のみ。持ち込み品は `item_id, code, name, rarity, effect, value, quantity`。 |
 | 帰着した自分の妖精に追加される項目 | `exp, rewards, unloaded_at_return`。最後の値がtrueなら帰着時に倉庫へ、falseならバッグに保管、nullなら記録なし。現在の所在を確認するには[妖精詳細](#fairies)を使う。 |
 | `members[].rewards[]` | `item_id, code, name, category, rarity, quantity, village_bonus`。初収穫には `first_harvest:true`、理解度による追加分には `mastery_bonus`（`personal` または `tree`）が付く。 |

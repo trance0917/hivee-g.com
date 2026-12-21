@@ -28,6 +28,8 @@ export default function HuntingMasteryInfo({mastery}: {mastery: HuntingMastery})
         <div id={id} hidden={!open} className="relative mt-1 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-stone-800">
             <span aria-hidden="true" className="absolute -top-1 left-[calc(6*0.875rem+1rem)] size-2 rotate-45 border-l border-t border-amber-300 bg-amber-50"/>
             <p>理解度が高いほど、この狩場で追加の収穫を得やすくなります。個人と所属村でそれぞれ抽選します。</p>
+            {/* 追加収穫の抽選と移動の上限は異なる。 */}
+            <p className="mt-1">このマスに入るときは、個人と所属村の理解度に地形ボーナスを足した分だけ移動時間が短くなります。短縮は最大80%です。</p>
             {/* 2つの収穫方法で育つ同じ値を、対象となる所属村の判定時点とともに案内する。 */}
             <p className="mt-1">妖精1体の収穫で、個人は＋0.8ポイント、出発時の所属村は＋0.1ポイント。</p>
             <p>現地収穫1回で、個人は＋1.2ポイント、収穫時の所属村は＋0.3ポイント。</p>

@@ -1,4 +1,4 @@
-/* キャラ選択後の案内と確定画面は共通の金縁を使い、青・薄緑は地図の行き先と対応させる。 */
+/* キャラ選択後の案内と確定画面は共通の金縁を使い、青い縁と緑の光は地図の行き先と対応させる。 */
 .village-choice {
     max-height: 96dvh;
     padding: 32px 12px 16px;
@@ -18,8 +18,9 @@
 .village-intro { width: min(96vw, 650px); }
 .village-key-join { --key-color: #91caf3; --key-ink: #174b72; }
 .village-key-found { --key-color: #a2e4b5; --key-ink: #1a5b44; }
-/* 地図上の半透明のグレーに凡例の色見本を合わせ、文字の濃さは保つ。 */
-.village-key-disabled { --key-color: #d5d8d8; --key-ink: #565e62; }
+/* 地図に合わせて選べる2種類だけに色見本を付け、文字の濃さは保つ。 */
+.village-map-key .village-key-join::before { background: radial-gradient(closest-side, #bfe6ff, #79b6ee 76%, #2471bf 85%); }
+.village-map-key .village-key-found::before { background: radial-gradient(closest-side, #e3ffd5, #69eca1 66%, #16a669 86%); }
 .village-intro-paths {
     display: grid;
     grid-template-columns: 1fr 1fr;

@@ -30,6 +30,7 @@ type VillageDetails = {
     bonus_terrains: TerrainBonus[];
     harvest_items: HarvestItem[];
     hunting_mastery: HuntingMastery | null;
+    travel_bonus?: {terrain_percent: number; reduction_bps: number};
 };
 
 type Result = { key: string; village: VillageDetails } | { key: string; error: string };
@@ -143,6 +144,14 @@ export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
                             ownStationed={ownStationed} preview={village.stationed_preview} />}
                         <VillageHarvestItems key={village.id} items={village.harvest_items} />
                         {village.hunting_mastery && <HuntingMasteryInfo key={detailKey} mastery={village.hunting_mastery}/>}
+                        {/* 妖精の速度とは分けて、選択中のマスに入るときの短縮率だけを示す。 */}
+                        {village.travel_bonus && <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-1 py-1 text-sm">
+                            <span className="font-semibold">このマスの移動時間</span>
+                            <span className="tabular-nums">
+                                <span className="mr-3 text-xs text-stone-600">地形分 {village.travel_bonus.terrain_percent}%</span>
+                                <strong>{village.travel_bonus.reduction_bps / 100}%短縮{village.travel_bonus.reduction_bps === 8000 && '（上限）'}</strong>
+                            </span>
+                        </div>}
                         {village.bonus_terrains?.length > 0 && <TerritoryBonuses bonuses={village.bonus_terrains} />}
                     </div>
                 ) : (

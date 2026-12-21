@@ -214,7 +214,8 @@ export function createWorldModelLayer(map: MapLibreMap, {
                 const party = character.boss;
                 const lane = party ? (party.index - (party.count - 1) / 2) * Math.min(290, 720 / Math.max(1, party.count - 1)) : 0;
                 const points = [origin, ...trip.path.slice(1, -1).map(hex => cellPosition(hex, lane)), goal];
-                track = makeTravelTrack(points, trip.start, trip.end, trip.reverseFrom);
+                // 速度補正済みの経路では地形ごとの時間配分で歩かせる。
+                track = makeTravelTrack(points, trip.start, trip.end, trip.reverseFrom, trip.offsets);
             }
             const model = clone(source);
             model.visible = false;

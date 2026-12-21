@@ -5,23 +5,25 @@ import LegalLinks from '@/components/LegalLinks';
 import {useLoginModalStore} from '@/stores/useLoginModalStore';
 import {useUser} from '@/stores/useInitialDataStore';
 import LoginBonus from './world/components/LoginBonus';
+import {bossAssetUrl} from './world/bossAssets';
 import Announcements from './Announcements';
 import './Home.css';
 
 const chapters = [
     {
         title: '妖精と出会う',
-        image: 'index/companions.webp',
+        image: '/assets/images/index/companions.webp',
         text: '弓を携えた狩猟系と、草花を集める採集系。最初の相棒を選び、名前をつけましょう。同じ場所を訪れても、妖精によって持ち帰るものが変わります。',
     },
     {
         title: '地図を旅して、村を育てる',
-        image: 'index/village.webp',
+        image: '/assets/images/index/village.webp',
         text: '現実の地図に広がる六角形のマスが冒険の舞台。妖精を収穫に送り、集めた素材を村の精霊樹に捧げましょう。村のみんなの力で、木は少しずつ大きくなります。',
     },
     {
         title: '仲間とボスに挑む',
-        image: 'bosses/yuki.webp',
+        // トップの討伐紹介にも、地図と討伐詳細に対応する烏天狗の立ち絵を使う。
+        image: bossAssetUrl('yuki', 'webp'),
         text: '山や海にボスが現れたら、妖精を現地へ。戦闘の時刻になると、集まった妖精たちが力を合わせて戦います。討伐に成功すると、貢献度に応じて追加の報酬も。',
     },
 ];
@@ -88,7 +90,7 @@ export default function Index() {
                     </div>
                     <div className="home-chapters">
                         {chapters.map((chapter, i) => <article key={chapter.title}>
-                            <img loading="lazy" src={'/assets/images/' + chapter.image} alt="" width="600" height="375"/>
+                            <img loading="lazy" src={chapter.image} alt="" width="600" height="375"/>
                             <div><small aria-hidden="true">0{i+1}</small><h3>{chapter.title}</h3></div>
                             <p>{chapter.text}</p>
                         </article>)}

@@ -19,6 +19,7 @@ import { addH3Layers, updateSelectedGrid, updateVisibleGrid } from '@/pages/worl
 import { addRegisteredHexLayers, attachRegisteredHexLayer, drawVillageCells, DESTINATION_LAYER, RAISED_LAYER } from '@/pages/world/map/registeredHexLayer';
 import { highlightVillage, villageArea, villageChoice } from '../map/villageSelection';
 import { travelRouteCamera } from '../map/travelRouteCamera';
+import { routePosition } from '../map/characterTravelTrack';
 import { villageHeight } from '../map/spiritTreeGrowth';
 import { villageProjector } from '../map/villageSurface';
 import type {DestinationMode} from './useFairyDestinations';
@@ -193,7 +194,8 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
     const returning = raid ? raid.activity?.phase === 'bossReturning' : expedition?.state === 'returning';
     const leg = raid?.trip;
     const bossPath = leg?.reverseFrom !== undefined
-        ? leg.path.slice(0, Math.ceil(leg.reverseFrom * (leg.path.length - 1)) + 1).reverse()
+        // 地形によって速さが変わるので、実際に歩いた地点までを帰路として表示する。
+        ? leg.path.slice(0, Math.ceil(routePosition(leg.reverseFrom, leg.path.length - 1, leg.offsets)) + 1).reverse()
         : leg?.path ?? (raid ? [raid.hexId] : []);
     const path = raid ? bossPath.join(',') : (returning ? route?.back : route?.out)?.path.join(',');
     const visibleFairy = !selecting && !cellSelectionLocked && (expedition || raid) ? mapFairy : null;
@@ -272,15 +274,16 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
         const clickLongitude = event.lngLat.lng;
         const clicked = clickedHex();
         const cell = registered.find(village => village.hex_id === clicked);
-        // 既存村の周囲からも中心へ案内する。グレーの土地と範囲外のタップでは音も鳴らさない。
-        const hex = onVillagePick ? (cell && villageChoice(cell).center) : clicked;
+        // 既存村の周囲からも中心へ案内する。地形色だけの土地と範囲外のタップでは音も鳴らさない。
+        const choice = onVillagePick && cell ? villageChoice(cell) : null;
+        const hex = onVillagePick ? choice?.center : clicked;
         if (!hex) return;
         void playSoundEffect('click-2');
         // 入村候補の選択と通常の村選択で共通。クリック・タップしたセルの精霊樹を成長段階に応じて動かす。
         modelLayer.current?.pulseTree(hex);
         if (onVillagePick) {
-            // 候補取得後に開村されたとき、薄緑を選んだ人に別の入村先を提示しない。
-            onVillagePick(hex, cell?.center_hex_id ? 'join' : 'found');
+            // 候補取得後に開村されたとき、緑の光を選んだ人に別の入村先を提示しない。
+            if (choice?.kind) onVillagePick(hex, choice.kind);
             return;
         }
         if (!cell) onMenu(null);

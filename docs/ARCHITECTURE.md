@@ -202,7 +202,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - [村民手帳](../resources/js/pages/world/components/social/ResidentBook.tsx)の「探索実績」から[狩場の地図](../resources/js/pages/world/components/social/ResidentGroundMap.tsx)を開いたときにだけ、手帳の対象者の `hunting-grounds` を取得する。[実績の集計](../app/Services/ResidentRecord.php)と訪問・達成の条件を共有し、[H3セルと中心点](../resources/js/pages/world/map/residentGrounds.ts)を2色で描画する。ワールドの選択・視点は維持し、閉じると地図を破棄する。現地収穫だけで訪れた狩場は本人以外の地図・探索集計から除く。
 - 村の詳細は最初に件数・収穫品を取得する。村人か妖精を開いた時だけ `GET /api/villages/{hex}/residents` または `GET /api/villages/{hex}/fairies` を呼ぶ。応答は `data` と `next_cursor`。「もっと見る」は `next_cursor` を次のリクエストの `cursor` に渡す。1回50件で、末尾では `next_cursor` がNULLになる。[一覧API](../app/Http/Controllers/Api/VillageRosterController.php)・[一覧の画面部品](../resources/js/pages/world/components/panels/VillageRoster.tsx)
 - 入村・駐屯できないマス（`can_join: false`）では「村人」「駐屯中の妖精」の件数・一覧と妖精の名前プレビューをまとめて非表示にする。収穫品は引き続き表示する。入村できる村は0人・0体でも両方の欄を表示する。
-- 村人は入村日順に名前・サムネイル・入村日を表示する。妖精は駐屯開始順に系統アイコン・名前・Lv・所有者の所属村を表示する。所属村から駐屯地までの距離は、移動候補と同じ通行可能な最小コスト経路の歩数。同じ村か経路不明なら村名だけを表示する。どちらの一覧も同じ日時はID順、日時不明は末尾とする。
+- 村人は入村日順に名前・サムネイル・入村日を表示する。妖精は駐屯開始順に系統アイコン・名前・Lv・所有者の所属村を表示する。所属村から駐屯地までの距離は、個人・所属村の補正を入れずに求める通行可能な最小コスト経路の歩数。同じ村か経路不明なら村名だけを表示する。どちらの一覧も同じ日時はID順、日時不明は末尾とする。
 - 妖精は初回作成、購入後の選択確定、移動の到着時に `characters.stationed_at` を記録する。出発と同時に駐屯を解除し、移動中と購入後の未選択枠はどちらの村にも数えない。村詳細・妖精一覧の取得でもその村への期限済み移動を確定し、予定到着時刻を記録する。移行前の駐屯日時は推定しない。
 - 村詳細の回帰テストは、移動中の両村の件数、遅れて到着処理した場合の駐屯日時、迂回経路の歩数、同日時・日時不明を含む52件のページ境界を検証する。[機能テスト](../tests/Feature/CreateCharacterTest.php)・[駐屯開始日時のマイグレーション](../database/migrations/2026_12_05_040000_add_stationed_at_to_characters.php)
 - 表示範囲の村一覧には `has_village_items` を含める。[村独自アイテムの目印](../resources/js/pages/world/map/villageCrystals.ts) は精霊樹と地図座標を共有し、該当セルの左下に赤いGLBを配置する。品目の一覧と地図の判定は `Village::availableSpecialDropItems()` の条件を共用し、妖精・GPSのいずれかに当選可能な在庫があれば表示する。[画像・テスト村](INVENTORY.md#村独自アイテム)
@@ -212,23 +212,25 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 村を選ぶとマスを中央に寄せ、到着後にその村へ向かう駐屯・収穫の操作を表示する。妖精を直接選ぶとその妖精の周囲に行き先を選ぶ操作を表示する。遠征中・移動中は活動の吹き出しを表示する。
 - 移動の小窓は `GET /api/villages/{hex}/travel` で所有妖精の候補と経路を読み、確定時の `POST /api/villages/{hex}/travel/{character}` で出発する。扇形メニューの旗は常に12時の位置に表示し、精霊樹のないマスではグレーアウトして操作を無効にする。両APIも精霊樹と同じ基準で目的地を検証し、村のないマスならHTTP 422を返す。出発時は妖精を行ロックし、村・地形の設定を再読込して見積もりを照合する。確認した経路が変わった場合は、所要時間が同じでもHTTP 409を返す。成功時の応答は初期データと同じ形式。
 - 妖精の候補一覧から出発確認まで、小窓の外ではドラッグ・スワイプで地図を移動し、ホイール・ピンチで拡縮できる。この間は目的村を固定し、別のマスをタップしても村の選択・詳細・操作メニューは切り替わらない。小窓を閉じるとマスを再び選べる。
-- 候補取得と出発はどちらも `VillageTravelRoutes::toDestination()` を使う。`village_neighbors` の通行可能な辺を目的村から逆向きに探索し、出発村ごとに経路を復元する。経路上のH3セル列を `path`、その区間数（`count($path) - 1`）を `steps`、地形係数から求めた所要秒数を `seconds` として返す。候補APIは `steps` の昇順で「○マス先・所要時間」を表示できるように値を渡す。[経路選択と迂回時の表示例](GAME_RULES.md#2-マップ開拓移動)
+- 候補取得と出発はどちらも `VillageTravelRoutes::toDestination()` を使う。`village_neighbors` の通行可能な辺を目的村から逆向きに探索し、出発村ごとに経路を復元する。経路上のH3セル列を `path`、その区間数（`count($path) - 1`）を `steps`、地形係数にマスごとの短縮を反映した所要秒数を `seconds` として返す。候補APIは `steps` の昇順で「○マス先・所要時間」を表示できるように値を渡す。[経路選択と迂回時の表示例](GAME_RULES.md#2-マップ開拓移動)
+- [TravelBonuses](../app/Services/TravelBonuses.php) は本人・所属村の理解度を `target_id` ごとにまとめ、周辺地形別の割合と合わせて候補間・往復で共有する。各進入先の時間に残る割合を1万分率で求め、経路を比較する。補正がある片道は `segments` に各マスの基準時間（0.1秒単位）と残る割合を記録する。`ExpeditionRules::timeLeg` が妖精の速度と[マス単位の下限](GAME_RULES.md#travel-discount)を反映し、確定秒数と `offsets` に変換する。
+- 収穫では `ExpeditionBooking` が予約・参加時点の各自の往路と復路を記録し、`ExpeditionClock` が集合した編成の速度で復路を確定する。未確定時の `segments` はAPIで除外する。収穫結果の抽選用に保存する理解度とは判定時点が異なる。
 - 妖精を選ぶと、`travelRoutePreview.ts` が候補の `path` に沿って、出発地・通過マス・目的地の中心に淡いピンクの光点を描く。光点の基準直径はマス幅の約17.6%で、各中心をズームに応じて幅3〜5pxの同色の線で結ぶ。点と線にはぼかしをかける。
 - 出発確認では背景のぼかしを4pxから0.5pxに弱める。小窓は幅36rem以上の横画面で右側、それ以外では下部に配置する。`travelRouteCamera.ts` は小窓の実寸から地図の空き領域を求め、選択時の傾きと方角を保って経路を収める。その倍率で収まらないときだけ引き、選び直し・終了時に元の視点へ戻す。
 - 経路の光点は芯と線を静止させ、外側の光だけが約3.2秒周期でゆっくり膨らんで淡くなる。端末で「動きを減らす」を選んでいる間は静止表示にし、タブが非表示の間はアニメーションを休止する。
 - 移動中は出発村を `characters.village_id` に保ち、目的村・出発時刻・到着予定を保存する。`CharacterArrivals::settle()` は期限到来分の駐屯地を更新して移動情報をクリアする。運用環境ではLaravelスケジューラを起動する（cronで毎分 `php artisan schedule:run`、または `php artisan schedule:work`）。到着タスクは毎秒実行される。初期データ取得・候補取得・出発時にも本人の期限済み移動を確定する。
-- 出発時の最小コスト経路をH3 IDの配列として `characters.travel_path` に保存し、初期データにも含める。GLBは出発・到着の駐屯位置と途中のセル中心を順に結ぶ。表示上の各区間には総所要時間を均等配分し、進行方向に合わせてモデルを回転する。再表示時は出発時刻と到着予定から位置を復元し、到着処理で経路もNULLに戻す。
+- `characters.travel_path` は通常のH3配列または短縮時の `{path, offsets}` を保存する。初期データは従来の配列と任意の `travel_offsets` に分ける。GLBは駐屯位置と途中のセル中心を結び、`characterTravelTrack.ts` が累積時間の割合から現在区間を求める。配分のない旧経路は等間隔で再生する。再表示時は出発時刻と到着予定から位置を復元し、到着処理で経路もNULLに戻す。
 - 地図の妖精モデルは4つのアニメーションを内蔵する。駐屯中は `idle`、移動中は `walk` を再生する。遠征の出発待ちの `hand-up` は、弓・杖を掲げたまま膝を曲げ、両足で跳んで着地する1.65秒のループ。収穫中の `pick-up` は、立った姿勢からしゃがんで手を伸ばし、採ったものを引き寄せて立ち上がる2.6秒のループ。GLBビューアでも各動作を個別に選べる。[狩猟系モデル](../public/assets/images/characters/map-hunter-elf.glb)・[採集系モデル](../public/assets/images/characters/map-gatherer-elf.glb)
 - 歩行中は足元を経路上に保って、その妖精を駐屯時の1.8倍で表示する。到着予定時刻に達した時点で通常サイズに戻り、待機動作に切り替わる。倍率を調整する箇所は `WALKING_SCALE`。[地図の妖精モデル描画](../resources/js/pages/world/map/worldModelLayer.ts)
 - 村詳細は `with_stationed_preview` を指定し、駐屯数と同じ条件で系統・名前を最大10体まで表示する。所有妖精を優先し、同じ優先度では駐屯日時順。駐屯数を押すと全員の一覧を開ける。
-- 村詳細は同じリクエストに `with_hunting_mastery=1` を付け、選択した狩場に対する本人と現在の所属村の理解度を取得する。遠征出発時と同じ `HuntingMastery::forTarget` で読み、100 bps を1%として表示する。所属村や初回入村前は応答の `hunting_mastery` がNULLになる。[理解度の表示・蓄積・抽選](VILLAGE_PROGRESSION.md)
+- 村詳細は同じリクエストに `with_hunting_mastery=1` を付け、選択した狩場に対する本人と現在の所属村の理解度を取得する。遠征出発時と同じ `HuntingMastery::forTarget` で読み、100 bps を1%として表示する。所属村や初回入村前は応答の `hunting_mastery` がNULLになる。[理解度の表示・蓄積・抽選](VILLAGE_PROGRESSION.md) 同時に `travel_bonus` で地形分と理解度込みの短縮率を返す。ここでは閲覧者の所属村で判定し、表示中の村の `bonus_terrains` とは区別する。
 - 右下の妖精の操作カードから行き先を選ぶと、`GET /api/characters/{character}/destinations?mode=harvest|station` が本人の妖精の状態と経路を確認し、候補のH3セルを返す。地図は表示範囲の候補に色を重ねる。タップ後は既存の遠征設定または駐屯移動の確認画面に妖精IDを渡し、出発時にサーバーが経路と出発条件を再確認する。[行き先選択の操作](HARVEST_EXPEDITIONS.md)
 - 地図の妖精はモデルの頭部と足元を画面に投影してタップ範囲を決める。収穫遠征では選んだ妖精の名前と残り時間を吹き出しに表示し、その妖精の保存済み経路を重ねる。往路は赤、各自の駐屯地への復路は青。詳細や中止操作は遠征手帳から開ける。
 - 村と駐屯中の妖精のメニューは [MapActionMenu](../resources/js/pages/world/components/MapActionMenu.tsx) を共用する。ボタンの直径は対象セルの画面上の幅の32%（24〜44 CSS px）。タッチ端末では44 CSS pxのタップ範囲を確保する。地図右上のガイドは直径28 CSS pxの丸に18 CSS pxの「？」を表示し、44 CSS pxの範囲で開ける。
 
 - 現在のH3解像度設定は `8`（`config.ts`）。
 - 所属村がなければ梅田（緯度 `34.699549`、経度 `135.486715`）を中心に開く。所属村があるときは画面中央に表示する。入村直後・視点リセットも同じ配置。チャットや妖精のカードの開閉では地図の視点を維持する。
-- **初回の村選択**　既存村は中心・周囲とも青。開村できる中心は薄緑、残りはグレーで選択を受け付けない。候補を選択すると中心と周囲をまとめて強調する。
+- **初回の村選択**　通常の地形色を残し、[村選択の描画と判定](../resources/js/pages/world/map/villageSelection.ts)で既存村の中心・周囲に青い縁、開村できる中心に緑の光ともやを重ねる。選べないマスには重ねない。もやの画像は全候補で共有し、動きを抑える設定では静止させる。確認中は候補の表示を外し、選んだ村の中心と周囲をまとめて強調する。
 - **通常の地図**　初回は未選択。所属村は明るい緑、妖精の滞在セルは明るい青で、`villageHighlightLayer.ts` が縁の内外にグラデーションを重ねる。外側の光は表示専用で、隣接セルの選択範囲やH3判定は変えない。同じセルが両方に該当する場合は緑の縁から内側の青へつなげて表示する。クリック座標からH3セルIDを求め、独立した選択レイヤーで扱う。
 - 所有妖精の `characters[].stay_village` に滞在村のH3 IDと座標を含める。狩猟・採集に対応するGLBはセルの南東側から配置し、精霊樹を置く中央を空ける。同じセルの追加個体は東側で北へずらして描画する。右下の妖精の「現在地」または「出発地」で滞在村に、左上の照準で所属村に視点を移動する。
 - 自分の所属村では精霊樹の手前に[村人モデル](../public/assets/images/characters/map-villager-girl.glb)を1人、基準サイズの1.2倍で表示する。移籍時にはユーザーの所属村に追従する。妖精の駐屯数・操作対象には含めない。`idle` で呼吸とまばたきを再生し、村人が画面外なら村人のための再描画は要求しない。
@@ -378,10 +380,11 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 ### ワールドボスの進行
 
 - `Dispatch` は派遣確定時の往復経路を `boss_sorties.stats.route` に保存し、`BossSortie::retreat` は帰還開始秒を同じJSONに記録する。`BossTravel` は `GET /api/expeditions` で本人の未帰着分を一括取得する。経路未保存の旧派遣に限り現行の通行条件で補完し、開催・出発地・目的地ごとにキャッシュする。
+- 複数マスの短縮経路では、通常の復路と異なる道を引き返す場合に備え、派遣時の `stats.retrace` に往路を逆走する時間配分を保存する。途中撤退時は往路で進んだ区間数と端数から逆向きの位置を計算し、`turn_offsets, turn_from` を本人の地図に渡す。戦闘参加者には経路・撤退用の計算データを公開しない。
 - `useExpeditions` はサーバー時刻と到着予定から現地待機に切り替える。到着だけでは追加通信を行わない。`mapCharacters` と `worldModelLayer` が歩行と現地の配置、`bossPins` が本人の到着数、`FairyDock` が各妖精の状態と残り時間を表示する。戦闘参加の判定は引き続き `Battle` が行う。
 
 - [地図と討伐API](API.md#bosses) は `BossController` が返す。[bossPins.ts](../resources/js/pages/world/map/bossPins.ts) は `preview` が真なら[魔獣マーク](../public/assets/images/map-markers/boss-preview.png)を濃いグレーで表示する。開催中はズーム11未満で同じマークを赤くし、11以上で本体とHPゲージを描く。広域では3Dモデルの新規読み込みと待機描画を止める。ズーム変更で開催状態や詳細の参照先は変えない。WebGL描画を利用できない場合は近距離でボス名を表示する。
-- [bossModels.ts](../resources/js/pages/world/map/bossModels.ts) は表示範囲で出現中の種類に限り、[ボス画像と同じフォルダ](../public/assets/images/yokai)から `{code}.glb` を読み込む。[worldModelLayer.ts](../resources/js/pages/world/map/worldModelLayer.ts) で精霊樹とボスを同じ3Dシーンに描き、奥行きで重なりを決める。HP・到着数・タップ範囲は待機姿勢の輪郭を画面に投影して配置し、威嚇中も固定する。同種の個体は形状と材質を共有し、威嚇は選択した個体だけで再生する。
+- [bossModels.ts](../resources/js/pages/world/map/bossModels.ts) は表示範囲で出現中の種類に限り、[ボス素材](../public/assets/images/bosses)から妖怪名のGLBを読み込む。[対応表](../resources/boss-assets.json)を [bossAssets.ts](../resources/js/pages/world/bossAssets.ts) と [BossSettingsController](../app/Http/Controllers/Settings/BossSettingsController.php) で共有し、同じ開催コードから地図用のGLBと討伐詳細・履歴・管理画面用のWebPを選ぶ。[worldModelLayer.ts](../resources/js/pages/world/map/worldModelLayer.ts) で精霊樹とボスを同じ3Dシーンに描き、奥行きで重なりを決める。HP・到着数・タップ範囲は待機姿勢の輪郭を画面に投影して配置し、威嚇中も固定する。同種の個体は形状と材質を共有し、威嚇は選択した個体だけで再生する。
 - [modelView.ts](../resources/js/pages/world/map/modelView.ts) は妖精・村人・ボスの立ち姿の傾きを共有する。待機中の妖精、所属村のユーザー、ボスの正面は精霊樹と同じ地図上の方角（初期表示で左下）に固定し、移動中の妖精は進行方向を向く。ボスの配置はH3中心を基準に、胴体の軸（X=0）と接地位置から求める。単体では地図の傾きに合わせて胴体を中央に寄せ、討伐隊がいるときは足元を中央に置く。
 - ボスのGLBは1,000,000バイト以下で、シーンの `extras.width`、待機の `Idle` と威嚇の `Threat` を含む。固定脚は `Root` 直下のメッシュ、可動腕のみの個体は全体の底面を接地の基準にする。差し替え時は `node --test tests/bossModels.test.mjs` で4体の位置・向き・動きを確認する。
 - [BossBoard.tsx](../resources/js/pages/world/components/bosses/BossBoard.tsx) の `Guide` は予告中から[ドロップ表](WORLD_BOSSES.md#drop-guide)を表示する。等級は `rules.loot` の `rarity` から取り、当選率は `rules.rates` から別に読む。[boss.css](../resources/js/pages/world/components/bosses/boss.css) は表の親要素の幅が490px以下で宝石を素材名の下に移す。

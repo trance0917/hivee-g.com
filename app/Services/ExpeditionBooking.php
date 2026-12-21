@@ -14,10 +14,11 @@ final class ExpeditionBooking
     public function __construct(private VillageTravelRoutes $routes, private CharacterBag $bags, private ExpeditionClock $clock) {}
 
     /** 収穫地だけ通行不可でも端点に使える。逆向きの道が無ければ遠征できない。 */
-    public function journeys(Village $target, array $origins): array
+    public function journeys(Village $target, array $origins, ?TravelBonuses $bonuses = null, bool $withRetrace = false): array
     {
-        $out = $this->routes->toDestination($target->id, $origins, $target->id);
-        $returns = $this->routes->toDestination($target->id, array_keys($out), $target->id, returnFromDestination: true);
+        // 往復とも予約者の同じ補正で探索する。駐屯地内の収穫には進入するマスがない。
+        $out = $this->routes->toDestination($target->id, $origins, $target->id, bonuses: $bonuses, withRetrace: $withRetrace);
+        $returns = $this->routes->toDestination($target->id, array_keys($out), $target->id, returnFromDestination: true, bonuses: $bonuses);
         $pairs = [];
         foreach ($out as $origin => $leg) {
             if ($origin === $target->id) {
@@ -63,14 +64,17 @@ final class ExpeditionBooking
                 'speed' => ExpeditionRules::speed($effects)];
             $now = now()->startOfSecond();
             $localDay = null;
+            // 合同でも地形の効果は各自のもの。参加時に復路分も記録して編成確定まで保持する。
+            $bonuses = TravelBonuses::forOwner($owner->id, $owner->village_id);
             if ($trip) {
                 abort_unless($trip->mode === 'group' && in_array($trip->state, ['waiting','outbound'], true)
                     && $trip->harvest_at?->gt($now) && $trip->members->count() < HarvestExpedition::MAX_MEMBERS, 409, 'この募集には参加できません。');
                 abort_if($trip->target_id === $fairy->village_id, 422, '駐屯地での収穫は単独のみです。');
-                $route = $this->journeys($trip->target, [$fairy->village_id])[$fairy->village_id] ?? null;
+                $route = $this->journeys($trip->target, [$fairy->village_id], $bonuses)[$fairy->village_id] ?? null;
                 abort_unless($route, 422, '往復できる経路がありません。');
                 $party = ExpeditionRules::party($trip->members)->push($candidate);
-                $arrival = $now->copy()->addSeconds(ExpeditionRules::partySeconds($route['out']['seconds'], $party));
+                $route['out'] = ExpeditionRules::partyLeg($route['out'], $party);
+                $arrival = $now->copy()->addSeconds($route['out']['seconds']);
                 abort_if($arrival->gt($trip->harvest_at), 409, 'この妖精は主催の到着に間に合いません。');
             } else {
                 $local = $fairy->village_id === $target->id;
@@ -81,12 +85,13 @@ final class ExpeditionBooking
                         ->where('cancelled', false)->count() >= 3, 422, '駐屯地での収穫は１日３回までです。');
                 }
                 abort_unless($target->terrain?->harvestSlots()->count() === 7, 422, 'このマスには収穫品が設定されていません。');
-                $route = $this->journeys($target, [$fairy->village_id])[$fairy->village_id] ?? null;
+                $route = $this->journeys($target, [$fairy->village_id], $bonuses)[$fairy->village_id] ?? null;
                 abort_unless($route, 422, '往復できる経路がありません。');
                 $group = $data['mode'] === 'group';
                 $departure = $group ? $now->copy()->addMinutes($data['minutes'] ?? 5)
                     : $now->copy()->addSeconds(config('harvest.solo_preparation_seconds'));
-                $arrival = $departure->copy()->addSeconds(ExpeditionRules::partySeconds($route['out']['seconds'], collect([$candidate])));
+                $route['out'] = ExpeditionRules::partyLeg($route['out'], collect([$candidate]));
+                $arrival = $departure->copy()->addSeconds($route['out']['seconds']);
                 $trip = HarvestExpedition::create(['origin_id' => $fairy->village_id, 'target_id' => $target->id,
                     'mode' => $data['mode'], 'title' => $group ? ($data['title'] ?? null) : null, 'state' => 'waiting',
                     'route' => $route, 'harvest_seconds' => $target->terrain->harvest_seconds,

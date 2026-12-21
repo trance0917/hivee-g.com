@@ -8,7 +8,9 @@ export type Pin = Target & {name:string; hex:string; lat:number; lng:number; hp:
 type Deployment = {character_id:number; event_id:number; returns_at:number|null; arrives_at:number};
 export type BossJourney = Deployment & {
     name:string; target:string; sent_at:number; return_started_at:number|null; next_at:number|null;
-    route:{out:string[];back:string[]};
+    // 派遣確定時の地形速度を往復別に保持。以前の派遣には到着割合がない。
+    // 途中撤退では通常の復路を使わず、往路上の折り返し位置から逆走する。
+    route:{out:string[];back:string[];out_offsets?:number[];back_offsets?:number[];turn_from?:number;turn_offsets?:number[]};
 };
 export type Activity = BossJourney & {phase:'bossOutbound'|'bossWaiting'|'bossReturning'};
 

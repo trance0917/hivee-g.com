@@ -65,6 +65,12 @@ class InitialDataController extends Controller
             app(CharacterBag::class)->appendMenuStatus($characters);
         }
         foreach ($characters as $character) {
+            // 旧データを含め公開する travel_path は常にマス列とし、時間配分だけ別に渡す。
+            $travel = $character->travel_path;
+            if (isset($travel['path'])) {
+                $character->travel_path = $travel['path'];
+                $character->setAttribute('travel_offsets', $travel['offsets']);
+            }
             $character->destinationVillage?->append('display_name')->makeHidden(['terrain', 'terrain_code']);
         }
 

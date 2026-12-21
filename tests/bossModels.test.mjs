@@ -13,7 +13,7 @@ for (const [code, name] of Object.entries({tomori:'koromodako', shio:'sazae-oni'
         // 討伐詳細と地図にそれぞれ同じコードの妖怪素材がそろっていることも確認する。
         const asset = extension => {
             const path = bossAssetUrl(code, extension);
-            assert.equal(path, `/assets/images/boss/${name}.${extension}`);
+            assert.equal(path, `/assets/images/bosses/${name}.${extension}`);
             return readFileSync(new URL('../public' + path, import.meta.url));
         };
         const art = asset('webp');
