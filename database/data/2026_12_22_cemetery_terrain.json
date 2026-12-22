@@ -1,0 +1,27 @@
+{
+  "cemetery": {
+    "terrain": {
+      "name": "墓地",
+      "movement_cost": 1,
+      "can_pass": true,
+      "is_developable": false,
+      "is_territory_eligible": true,
+      "color": "#9386AD",
+      "sort_order": 46,
+      "harvest_seconds": 60
+    },
+    "harvest": {
+      "hunter": {
+        "normal": {"code": "twilight_cricket", "name": "宵鳴きコオロギ", "description": "夕暮れの石垣の隙間で鳴く。低く澄んだ声が、参道の奥までよく響く。", "weight": 10},
+        "rare": {"code": "japanese_moon_moth", "name": "オオミズアオ", "description": "淡い青緑の翅に小さな目玉模様を持つ蛾。月夜には長い尾を引くように舞う。", "weight": 10},
+        "super_rare": {"code": "soul_guide_owl", "name": "魂送りの白梟", "description": "迷った魂を見つけると、首の鈴を一度だけ鳴らして道を教える。", "weight": 10}
+      },
+      "gatherer": {
+        "normal": {"code": "shikimi_sprig", "name": "シキミの小枝", "description": "艶のある深緑の葉が、枝先で薄黄色の小さな花を囲んでいる。", "weight": 10},
+        "rare": {"code": "red_spider_lily", "name": "彼岸花", "description": "石段の脇に咲く緋色の花。反り返った花びらから長いしべが伸びている。", "weight": 10},
+        "super_rare": {"code": "veined_ground_cherry", "name": "透かし鬼灯", "description": "網目だけが残った金色の袋の中に、朱い実がひとつ灯っている。", "weight": 10}
+      },
+      "epic": {"code": "requiem_censer", "name": "鎮魂の香炉", "description": "大切な人を思い浮かべると、青い煙がその人の好きだった花の形を結ぶ。", "weight": 10}
+    }
+  }
+}

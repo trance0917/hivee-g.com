@@ -1,6 +1,6 @@
 # 地形別のエピック収穫品
 
-狩猟系と採集系はエピック枠を共有し、[31地形](terrain_resources_proposal.md)ごとに1品を割り当てる。農地ならどちらの妖精も「星粒稲の黄金穂」を入手できる。Lv1の妖精による通常抽選の基本率は補正前で0.60%。[レベル別の抽選ルール](GAME_RULES.md#3-アイテムの種類)
+狩猟系と採集系はエピック枠を共有し、[32地形](terrain_resources_proposal.md)ごとに1品を割り当てる。農地ならどちらの妖精も「星粒稲の黄金穂」を入手できる。Lv1の妖精による通常抽選の基本率は補正前で0.60%。[レベル別の抽選ルール](GAME_RULES.md#3-アイテムの種類)
 
 | 地形 | エピック収穫品 | 説明 |
 |---|---|---|
@@ -35,9 +35,10 @@
 | 魔境 | 荊の魔心石 | 黒い荊に抱かれた紅い結晶。魔境に月が昇ると、鼓動に合わせて明滅する。 |
 | 大農場 | 豊穣の鈴 | 黄金の麦穂を刻んだ鈴。豊作の年には、畑を渡る風だけで鳴り出す。 |
 | 湖 | 湖月の手鏡 | どこで覗いても、故郷の湖に浮かぶ三日月が映る。指で触れると鏡の中に波紋が広がる。 |
+| 墓地 | 鎮魂の香炉 | 大切な人を思い浮かべると、青い煙がその人の好きだった花の形を結ぶ。 |
 
 ## 保存と取得
 
 品目名と説明を `items.name`、`items.description` に保存する。分類は収穫物、単体重量は `items.unit_weight` で管理する。地形ごとの収穫品は通常の6枠も共通エピックも `terrain_harvest_items` に置く。共通エピックには `specialty = NULL`、`rarity = 'epic'` を指定し、`item_id` で品目を参照する。一意索引では生成列 `specialty_key` がNULLを0として比較するので、同じ地形に共通エピックを二重登録できない。
 
-共通エピックの現在の割当は `terrain_harvest_items` を `rarity = 'epic'` で絞って確認する。[初期登録SQL](../database/data/2026_12_01_terrain_epics.sql)は移行途中の列を前提とするため、適用済みの環境で直接実行しない。追加分は[6地形の定義](../database/data/2026_12_22_fantasy_terrains.json)と[湖の定義](../database/data/2026_12_22_lake_terrain.json)を参照する。
+共通エピックの現在の割当は `terrain_harvest_items` を `rarity = 'epic'` で絞って確認する。[初期登録SQL](../database/data/2026_12_01_terrain_epics.sql)は移行途中の列を前提とするため、適用済みの環境で直接実行しない。追加分は[6地形の定義](../database/data/2026_12_22_fantasy_terrains.json)・[湖の定義](../database/data/2026_12_22_lake_terrain.json)・[墓地の定義](../database/data/2026_12_22_cemetery_terrain.json)を参照する。

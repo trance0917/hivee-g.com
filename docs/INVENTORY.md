@@ -13,7 +13,7 @@
 3. 持ち物画面のアイボリー背景に既存品と48px・64pxで並べ、形の判別しやすさと見かけの大きさを確認する。
 4. 採用画像は透過WebP、256×256pxで保存する。配置は `public/assets/images/items/{item_categories.code}/{items.code}.webp`。カテゴリは `harvest`・`equipment`・`consumable`・`other` を使う。例えばイナゴの公開URLは `/assets/images/items/harvest/rice_grasshopper.webp` になる。
 
-地形ごとの制作対象は狩猟3品・採集3品・共通エピック1品の計7点（31地形で217点）。管理画面の「アイテムマスタ管理」でカテゴリを「収穫物」にすると、品名・画像・地形・グレードを一緒に確認できる。
+地形ごとの制作対象は狩猟3品・採集3品・共通エピック1品の計7点（32地形で224点）。管理画面の「アイテムマスタ管理」でカテゴリを「収穫物」にすると、品名・画像・地形・グレードを一緒に確認できる。
 
 「蔵ひらきの鍵」の画像は `consumable/warehouse_expansion_ticket.webp`、「村渡りの羽根」は `consumable/village_transfer_reset_ticket.webp`。ショップとインベントリで同じ画像を使う。「力持ちの琥珀木の実」（`consumable/amberwood_nut.webp`）は妖精の運搬重量上限を永久に増やす品の画像案で、使用効果は未実装。
 
@@ -145,11 +145,11 @@
 | `rarity` | `normal`、`rare`、`super_rare`、`epic` |
 | `item_id` | `items.id` への外部キー。割り当て中の品目の削除は制限する |
 
-地形・系統・レアリティの組み合わせを一意にし、農地・採集・ノーマルの枠には米を1件だけ登録する。同じアイテムは他の地形でも参照できる。表示名・説明・重量は `items` で管理する。共通エピックは地形ごとに1枠。[エピック31品と説明](TERRAIN_EPICS.md)
+地形・系統・レアリティの組み合わせを一意にし、農地・採集・ノーマルの枠には米を1件だけ登録する。同じアイテムは他の地形でも参照できる。表示名・説明・重量は `items` で管理する。共通エピックは地形ごとに1枠。[エピック32品と説明](TERRAIN_EPICS.md)
 
 妖精の遠征と現地収穫はこの7枠の品目を共有する。通常品の基本確率は[妖精用](../config/harvest.php)と[現地用](../config/gps-harvest.php)で分け、どちらも全地形共通。所属村の周囲6マスと収穫先の地形に応じて[地形ボーナス](GAME_RULES.md#territory-bonus)を反映する。遠征では出発時の所属村、現地収穫では受取確定時の所属村を使う。
 
-[初期マスタ](../database/data/2026_11_30_terrain_harvest.json)には地形ごとの通常6枠と、移行対象を識別するための旧CSV値を収録する。旧設定が空か既知の値なら初期マスタを使う。すでに6枠形式の地形はその設定を引き継ぐ。対応付けられない独自設定がある場合は移行を中断し、元の値を保持する。全件登録後に `terrains.default_resources` を削除する。ロールバックはその時点の対応表を6枠JSONに戻す。旧形式の抽選率が必要な場合は適用前のバックアップを使う。[現行の地形別品目一覧](terrain_resources_proposal.md)・[旧地形と収穫品の廃止](ARCHITECTURE.md#terrain-retirement)・[追加6地形の品目](../database/data/2026_12_22_fantasy_terrains.json)・[湖と収穫品](../database/data/2026_12_22_lake_terrain.json)
+[初期マスタ](../database/data/2026_11_30_terrain_harvest.json)には地形ごとの通常6枠と、移行対象を識別するための旧CSV値を収録する。旧設定が空か既知の値なら初期マスタを使う。すでに6枠形式の地形はその設定を引き継ぐ。対応付けられない独自設定がある場合は移行を中断し、元の値を保持する。全件登録後に `terrains.default_resources` を削除する。ロールバックはその時点の対応表を6枠JSONに戻す。旧形式の抽選率が必要な場合は適用前のバックアップを使う。[現行の地形別品目一覧](terrain_resources_proposal.md)・[旧地形と収穫品の廃止](ARCHITECTURE.md#terrain-retirement)・[追加6地形の品目](../database/data/2026_12_22_fantasy_terrains.json)・[湖と収穫品](../database/data/2026_12_22_lake_terrain.json)・[墓地と収穫品](../database/data/2026_12_22_cemetery_terrain.json)
 
 ## 村独自アイテム
 

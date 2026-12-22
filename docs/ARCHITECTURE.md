@@ -304,12 +304,13 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 <a id="terrain-retirement"></a>
 ### 旧地形の整理と収穫品の移行
 
-2026年12月22日の地形整理は、旧地形の廃止2件と新地形の追加2件に分けている。`php artisan migrate:status` で確認し、未適用分を順に実行する。6地形まで適用済みの環境では、地形関連で残るのは湖の差分だけになる。
+2026年12月22日の地形整理は、旧地形の廃止2件と新地形の追加3件に分けている。`php artisan migrate:status` で確認し、未適用分を順に実行する。湖まで適用済みの環境では、地形関連で残るのは墓地の差分だけになる。
 
 1. [13地形の廃止](../database/migrations/2026_12_22_010000_retire_terrains.php)で初期品目91品を削除し、38地形から25地形に整理する。公園・緑地を緑地に改名する。
 2. [サービスエリアの廃止](../database/migrations/2026_12_22_020000_retire_service_area.php)でさらに初期品目7品とその収穫枠を削除し、24地形にする。
 3. [海溝・洞窟・霊峰・聖域・魔境・大農場の追加](#fantasy-terrains)で42品を登録し、30地形・210枠にする。
 4. [湖の追加](#lake-terrain)で7品を登録し、31地形・217枠にする。
+5. [墓地の追加](#cemetery-terrain)で7品を登録し、32地形・224枠にする。
 
 各差分と一緒に、[廃止処理](../database/migrations/support/RetireTerrainHarvests.php)・[追加処理](../database/migrations/support/AddTerrainHarvests.php)・[地形別の定義ファイル](../database/data)・収穫品画像の追加と削除を配布する。既存のマスを新地形に自動で割り当てる処理はない。
 
@@ -333,7 +334,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 <a id="fantasy-terrains"></a>
 ### 海溝・洞窟・霊峰・聖域・魔境・大農場の追加
 
-[6地形の追加マイグレーション](../database/migrations/2026_12_22_030000_add_fantasy_terrains.php)は、[地形・収穫品の定義](../database/data/2026_12_22_fantasy_terrains.json)に従い、以下の6地形と計42品を登録する。続く[湖の追加](#lake-terrain)は独立した差分で適用する。
+[6地形の追加マイグレーション](../database/migrations/2026_12_22_030000_add_fantasy_terrains.php)は、[地形・収穫品の定義](../database/data/2026_12_22_fantasy_terrains.json)に従い、以下の6地形と計42品を登録する。続く[湖の追加](#lake-terrain)と[墓地の追加](#cemetery-terrain)はそれぞれ独立した差分で適用する。
 
 | 地形 | コード | `movement_cost` | 補正前の移動時間（1マス） |
 | --- | --- | ---: | ---: |
@@ -353,7 +354,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 <a id="lake-terrain"></a>
 ### 湖の追加
 
-[湖の追加マイグレーション](../database/migrations/2026_12_22_040000_add_lake_terrain.php)は、[湖と収穫品の定義](../database/data/2026_12_22_lake_terrain.json)から `lake` と7品を登録する。既存マスは変更しない。配置は `/settings/villages` で行う。適用後の標準構成は全31地形、[通常186枠](terrain_resources_proposal.md)と[共通エピック31枠](TERRAIN_EPICS.md)の計217枠。
+[湖の追加マイグレーション](../database/migrations/2026_12_22_040000_add_lake_terrain.php)は、[湖と収穫品の定義](../database/data/2026_12_22_lake_terrain.json)から `lake` と7品を登録する。既存マスは変更しない。配置は `/settings/villages` で行う。
 
 湖の初期値は `can_pass=1`、`is_developable=0`、`is_territory_eligible=1`。川と同様、周囲6マスに編入でき、マスごとの設定を優先する。`Terrain::NO_SETTLEMENT` には含めない。移動係数は5（補正前は1マス50秒）、基本収穫時間は60秒。
 
@@ -368,6 +369,15 @@ JOIN items AS i ON i.id = h.item_id
 WHERE t.code = 'lake'
 ORDER BY COALESCE(h.specialty, 3), h.rarity;
 ```
+
+<a id="cemetery-terrain"></a>
+### 墓地の追加
+
+[墓地の追加マイグレーション](../database/migrations/2026_12_22_050000_add_cemetery_terrain.php)は、[墓地と収穫品の定義](../database/data/2026_12_22_cemetery_terrain.json)から `cemetery` と7品を登録する。既存マスは変更しない。配置は `/settings/villages` で行う。適用後の標準構成は全32地形、[通常192枠](terrain_resources_proposal.md)と[共通エピック32枠](TERRAIN_EPICS.md)の計224枠。
+
+墓地の初期値は湖と同じく `can_pass=1`、`is_developable=0`、`is_territory_eligible=1`。マスごとの設定を優先し、`Terrain::NO_SETTLEMENT` には含めない。移動係数は1（補正前は1マス10秒）、基本収穫時間は60秒。
+
+上のSQLの `'lake'` を `'cemetery'` に替え、狩猟3品・採集3品・共通エピック1品を[画像一覧](images/cemetery-harvest-20261222.png)と照合する。
 
 <a id="village-territory"></a>
 ### 7マスの開村と所属の単位

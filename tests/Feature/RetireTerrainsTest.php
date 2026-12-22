@@ -243,34 +243,54 @@ final class RetireTerrainsTest extends TestCase
     {
         // 6地形の追加を済ませたDBに、湖だけを追加する。再適用してもマスや既存の収穫枠を変更しない。
         $this->prepareFantasyTerrainMigration()->up();
+        $this->assertTerrainAddition('040000', 'lake', '湖', 31);
+    }
+
+    public function test_cemetery_adds_seven_slots_after_the_lake_without_reassigning_cells(): void
+    {
+        // 湖を実際に配置済みの状態から墓地を追加し、湖のマスや収穫枠が残ることも確認する。
+        $this->prepareFantasyTerrainMigration()->up();
+        (require database_path('migrations/2026_12_22_040000_add_lake_terrain.php'))->up();
+        DB::table('villages')->where('id', 2)->update(['terrain_code' => 'lake']);
+        $this->assertDatabaseCount('terrains', 31);
+        $this->assertDatabaseCount('terrain_harvest_items', 217);
+        $this->assertTerrainAddition('050000', 'cemetery', '墓地', 32);
+    }
+
+    private function assertTerrainAddition(string $time, string $code, string $name, int $terrainCount): void
+    {
+        // 湖と墓地は通行可・中心不可・周囲可。固定禁止の6地形とは別の差分で1地形ずつ増える。
         $cells = DB::table('villages')->orderBy('id')->get()->all();
         $slots = DB::table('terrain_harvest_items')->orderBy('item_id')->get()->all();
         $oldCount = DB::table('items')->count();
-        $migration = require database_path('migrations/2026_12_22_040000_add_lake_terrain.php');
+        $migration = require database_path("migrations/2026_12_22_{$time}_add_{$code}_terrain.php");
         $migration->up();
+        $first = DB::table('terrain_harvest_items')->where('terrain_code', $code)->orderBy('item_id')->get()->all();
+        $this->assertCount(7, $first);
         $migration->up();
 
-        $this->assertDatabaseCount('terrains', 31);
+        $this->assertDatabaseCount('terrains', $terrainCount);
         $this->assertDatabaseCount('items', $oldCount + 7);
-        $this->assertDatabaseCount('terrain_harvest_items', 217);
-        $this->assertDatabaseHas('terrains', ['code' => 'lake', 'name' => '湖', 'can_pass' => 1,
-            'is_developable' => 0, 'is_territory_eligible' => 1]);
+        $this->assertDatabaseCount('terrain_harvest_items', $terrainCount * 7);
+        $entry = json_decode(file_get_contents(database_path("data/2026_12_22_{$code}_terrain.json")), true, flags: JSON_THROW_ON_ERROR)[$code];
+        $this->assertDatabaseHas('terrains', ['code' => $code, 'name' => $name, 'can_pass' => 1,
+            'is_developable' => 0, 'is_territory_eligible' => 1] + $entry['terrain']);
         $this->assertEquals($cells, DB::table('villages')->orderBy('id')->get()->all());
-        $this->assertEquals($slots, DB::table('terrain_harvest_items')->where('terrain_code', '<>', 'lake')
+        $this->assertEquals($first, DB::table('terrain_harvest_items')->where('terrain_code', $code)->orderBy('item_id')->get()->all());
+        $this->assertEquals($slots, DB::table('terrain_harvest_items')->where('terrain_code', '<>', $code)
             ->orderBy('item_id')->get()->all());
 
         // 狩猟・採集の各3枠と共通エピックが、それぞれ別の収穫品を指すことを確認する。
-        $lake = json_decode(file_get_contents(database_path('data/2026_12_22_lake_terrain.json')), true, flags: JSON_THROW_ON_ERROR)['lake'];
         $rows = DB::table('terrain_harvest_items as h')->join('items as i', 'i.id', '=', 'h.item_id')
-            ->join('item_categories as c', 'c.id', '=', 'i.category_id')->where('h.terrain_code', 'lake')
+            ->join('item_categories as c', 'c.id', '=', 'i.category_id')->where('h.terrain_code', $code)
             ->where('c.code', 'harvest')->whereColumn('h.rarity', 'i.rarity')->get(['h.specialty', 'h.rarity', 'i.code']);
         $this->assertCount(7, $rows->pluck('code')->unique());
         foreach (['hunter' => 1, 'gatherer' => 2] as $group => $specialty) {
             foreach (['normal', 'rare', 'super_rare'] as $grade) {
-                $this->assertSame($lake['harvest'][$group][$grade]['code'], $rows->where('specialty', $specialty)->sole('rarity', $grade)->code);
+                $this->assertSame($entry['harvest'][$group][$grade]['code'], $rows->where('specialty', $specialty)->sole('rarity', $grade)->code);
             }
         }
-        $this->assertSame($lake['harvest']['epic']['code'], $rows->whereNull('specialty')->sole('rarity', 'epic')->code);
+        $this->assertSame($entry['harvest']['epic']['code'], $rows->whereNull('specialty')->sole('rarity', 'epic')->code);
         $this->assertSame([], DB::select('PRAGMA foreign_key_check'));
     }
 

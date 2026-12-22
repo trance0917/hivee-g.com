@@ -246,7 +246,7 @@ trait VillageFoundingScenarios
         $this->assertNull($center->value('center_village_id'));
     }
 
-    public function test_lakes_can_contribute_to_the_outer_ring_but_are_not_centers_by_default(): void
+    public function test_lakes_and_cemeteries_can_contribute_to_the_outer_ring_but_are_not_centers_by_default(): void
     {
         $this->prepareLand();
         $this->actingAs($founder = User::create(['name' => '湖畔の村長']));
@@ -254,26 +254,34 @@ trait VillageFoundingScenarios
         $version = $this->getJson($url.'/selection')->assertOk()->json('version');
 
         // 湖は固定禁止の6地形と異なり、川と同じく中心不可・周囲可をマスが継承する。
-        $lake = json_decode(file_get_contents(database_path('data/2026_12_22_lake_terrain.json')), true, flags: JSON_THROW_ON_ERROR)['lake'];
-        DB::table('terrains')->insert(['code' => 'lake'] + array_intersect_key($lake['terrain'],
-            array_flip(['name', 'can_pass', 'is_developable', 'is_territory_eligible'])));
+        // 墓地も同じ初期設定を継承し、中心として指定しても開村できない。
         $center = DB::table('villages')->where('hex_id', self::CENTER_A);
-        $center->update(['terrain_code' => 'lake']);
-        $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', false);
-        $this->postJson($url.'/found', compact('version'))->assertUnprocessable();
+        foreach (['lake', 'cemetery'] as $code) {
+            $catalog = json_decode(file_get_contents(database_path("data/2026_12_22_{$code}_terrain.json")), true, flags: JSON_THROW_ON_ERROR);
+            DB::table('terrains')->insert(['code' => $code] + array_intersect_key($catalog[$code]['terrain'],
+                array_flip(['name', 'can_pass', 'is_developable', 'is_territory_eligible'])));
+            $center->update(['terrain_code' => $code]);
+            $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', false);
+            $this->postJson($url.'/found', compact('version'))->assertUnprocessable();
+        }
 
         // 周囲に湖が2マスならプレビューも確定後も10%。1マスだけ編入不可に上書きすると開村できない。
+        // 残りに墓地が1マスある場合は、湖のボーナスとは独立して5%が付く。
         $center->update(['terrain_code' => 'farmland']);
         DB::table('villages')->whereIn('hex_id', array_slice(self::RING_A, 0, 2))->update(['terrain_code' => 'lake']);
+        DB::table('villages')->where('hex_id', self::RING_A[2])->update(['terrain_code' => 'cemetery']);
         $outer = DB::table('villages')->where('hex_id', self::RING_A[0]);
         $outer->update(['is_territory_eligible' => false]);
         $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', false);
         $outer->update(['is_territory_eligible' => null]);
         $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', true);
         $version = $this->getJson($url.'/selection')->assertOk()
-            ->assertJsonFragment(['code' => 'lake', 'name' => '湖', 'count' => 2, 'percent' => 10])->json('version');
+            ->assertJsonFragment(['code' => 'lake', 'name' => '湖', 'count' => 2, 'percent' => 10])
+            ->assertJsonFragment(['code' => 'cemetery', 'name' => '墓地', 'count' => 1, 'percent' => 5])->json('version');
         $this->postJson($url.'/found', compact('version'))->assertOk();
-        $this->assertSame(10, VillageTerritory::bonusPercent($founder->fresh()->village_id, 'lake'));
+        $villageId = $founder->fresh()->village_id;
+        $this->assertSame(10, VillageTerritory::bonusPercent($villageId, 'lake'));
+        $this->assertSame(5, VillageTerritory::bonusPercent($villageId, 'cemetery'));
     }
 
     public function test_fixed_terrains_block_founding_and_stationing_despite_old_cell_overrides(): void

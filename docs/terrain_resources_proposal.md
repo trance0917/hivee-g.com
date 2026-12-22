@@ -4,7 +4,11 @@
 
 各行は `terrain_harvest_items` の6枠に対応する。表示名・重量は `items` に登録し、抽選率は全地形共通のルールで扱う。
 
-31地形に通常の収穫枠が計186枠ある。さらに両系統共通のエピックを各地形に1枠ずつ設け、合計217枠とする。[エピック31品と説明](TERRAIN_EPICS.md)・[ドロップ率とレベル補正](GAME_RULES.md#3-アイテムの種類)
+32地形に通常の収穫枠が計192枠ある。さらに両系統共通のエピックを各地形に1枠ずつ設け、合計224枠とする。[エピック32品と説明](TERRAIN_EPICS.md)・[ドロップ率とレベル補正](GAME_RULES.md#3-アイテムの種類)
+
+## 墓地の収穫物
+
+![墓地で手に入る狩猟3品、採集3品、共通エピックの鎮魂の香炉](images/cemetery-harvest-20261222.png)
 
 ## 湖の収穫物
 
@@ -49,5 +53,6 @@
 | 魔境 | 宵鴉の羽 | 獄狼の牙 | 魔獣の巻き角 | 紅棘のつる | 鬼灯茸 | 紫炎の黒薔薇 |
 | 大農場 | ウズラ | 果樹園のミツバチ | 陽鶏の尾羽 | 小麦の穂束 | 蜜かぼちゃ | 星紋りんご |
 | 湖 | ワカサギ | テナガエビ | 錦鯉 | ヒシの実 | マリモ | 月白の睡蓮 |
+| 墓地 | 宵鳴きコオロギ | オオミズアオ | 魂送りの白梟 | シキミの小枝 | 彼岸花 | 透かし鬼灯 |
 
-[初期登録用のマスタ](../database/data/2026_11_30_terrain_harvest.json)・[旧地形からの移行](ARCHITECTURE.md#terrain-retirement)・[追加6地形と収穫品](../database/data/2026_12_22_fantasy_terrains.json)・[湖と収穫品](../database/data/2026_12_22_lake_terrain.json)
+[初期登録用のマスタ](../database/data/2026_11_30_terrain_harvest.json)・[旧地形からの移行](ARCHITECTURE.md#terrain-retirement)・[追加6地形と収穫品](../database/data/2026_12_22_fantasy_terrains.json)・[湖と収穫品](../database/data/2026_12_22_lake_terrain.json)・[墓地と収穫品](../database/data/2026_12_22_cemetery_terrain.json)

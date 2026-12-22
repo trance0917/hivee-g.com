@@ -81,20 +81,24 @@ test('6地形は通行可・開村不可・編入不可。全42品に256pxの透
     assert.equal(codes.size, 42);
 });
 
-test('湖は村の周囲に使え、固定6地形と違ってマスごとの設定も書き出せる', () => {
-    // 湖の初期値と従来の個別上書きの両方を維持する。地形の登録だけで固定制限をかけない。
-    const catalog = JSON.parse(readFileSync(new URL('../database/data/2026_12_22_lake_terrain.json', import.meta.url)));
-    assert.deepEqual(Object.keys(catalog), ['lake']);
-    const {terrain, harvest} = catalog.lake;
-    assert.deepEqual([terrain.can_pass, terrain.is_developable, terrain.is_territory_eligible], [true, false, true]);
-    const rows = cells.map((cell, i) => ({...cell, terrain_code:'lake', is_developable:null, is_territory_eligible:i ? null : 0}));
-    const map = mapPayload([{code:'lake', ...terrain}], rows, [{id:27, name:'大阪府'}]);
-    assert.equal(map.terrains[0].is_territory_eligible, true);
-    assert.deepEqual(map.villages.map(row => row.is_territory_eligible), [0, null, null, null, null, null, null]);
-    const codes = new Set();
-    checkHarvestImages(harvest, codes);
-    assert.equal(codes.size, 7);
-});
+// 湖の初期値と従来の個別上書きの両方を維持する。地形の登録だけで固定制限をかけない。
+// 墓地も同じ編入ルールを使うので、実際の移行データと7品の画像を地形ごとに検査する。
+for (const [code, name] of [['lake', '湖'], ['cemetery', '墓地']]) {
+    test(name + 'は村の周囲に使え、固定6地形と違ってマスごとの設定も書き出せる', () => {
+        const catalog = JSON.parse(readFileSync(new URL(`../database/data/2026_12_22_${code}_terrain.json`, import.meta.url)));
+        assert.deepEqual(Object.keys(catalog), [code]);
+        const {terrain, harvest} = catalog[code];
+        assert.equal(terrain.name, name);
+        assert.deepEqual([terrain.can_pass, terrain.is_developable, terrain.is_territory_eligible], [true, false, true]);
+        const rows = cells.map((cell, i) => ({...cell, terrain_code:code, is_developable:null, is_territory_eligible:i ? null : 0}));
+        const map = mapPayload([{code, ...terrain}], rows, [{id:27, name:'大阪府'}]);
+        assert.equal(map.terrains[0].is_territory_eligible, true);
+        assert.deepEqual(map.villages.map(row => row.is_territory_eligible), [0, null, null, null, null, null, null]);
+        const codes = new Set();
+        checkHarvestImages(harvest, codes);
+        assert.equal(codes.size, 7);
+    });
+}
 
 test('開村情報を除き、隣接を既存マス間に限って双方向に再構築する', () => {
     const {villages} = exportMap(cells);
