@@ -32,6 +32,16 @@ class ShopCatalog
         });
     }
 
+    // 本番の商品登録と都度作成するCheckoutで、購入者に表示する名称と条件を揃える。
+    public static function coinProduct(int $base, int $bonus): array
+    {
+        return [
+            'name' => 'Hivee '.number_format($base + $bonus).' コイン（税込）',
+            'description' => '基本'.number_format($base).' ＋ ボーナス'.number_format($bonus).
+                '。付与日から1年間有効。カードで都度払い。決済確認後すぐに付与。購入者都合による返金は原則不可。',
+        ];
+    }
+
     /** インベントリと同じく、装着済みの装備も所有数に含める。妖精が運搬中の荷物は帰着後に数える。 */
     public function productsFor(int $owner): Collection
     {

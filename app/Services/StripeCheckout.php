@@ -137,17 +137,12 @@ class StripeCheckout
             ];
         }
 
-        $description = '基本'.number_format($order->base_coins).' ＋ ボーナス'.number_format($order->bonus_coins).
-            '。付与日から1年間有効。カードで都度払い。決済確認後すぐに付与。購入者都合による返金は原則不可。';
-
+        // 商品登録後も従来の注文パラメータを維持し、再送時の表示は注文時の数量から組み立てる。
         return $params + [
             'payment_method_types' => ['card'],
             'line_items' => [['quantity' => 1, 'price_data' => [
                 'currency' => 'jpy', 'unit_amount' => $order->amount_jpy,
-                'product_data' => [
-                    'name' => 'Hivee '.number_format($order->base_coins + $order->bonus_coins).' コイン（税込）',
-                    'description' => $description,
-                ],
+                'product_data' => ShopCatalog::coinProduct($order->base_coins, $order->bonus_coins),
             ]]],
         ];
     }
