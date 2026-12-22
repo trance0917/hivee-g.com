@@ -139,6 +139,7 @@
 [StripeCheckout](../app/Services/StripeCheckout.php) は注文を pending で先に保存し、取引ごとに同じ冪等キーを使用してロックの外で決済を開始する。既存セッションがあれば照会する。戻りURLのGETでは付与しない。署名確認済みWebhook、明細表示時の自動照合、本人が支払いを再開したときのStripe照会で同じ確定処理を使い、注文・購入者・モード・金額・円建て・支払い済み状態・外部決済番号を照合する。途中離脱しても通知で確定する。[Stripeの決済確定ガイド](https://docs.stripe.com/checkout/fulfillment)
 
 - `composer install`、差分migration、フロントの再ビルドが必要。接続先に合わせて `APP_URL`、`STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET` を設定する。本番はHTTPSと本番鍵を使う。試験環境と本番の鍵・通知先を混ぜない。
+- 本番の `STRIPE_SECRET_KEY` は通常鍵（`sk_live_`）と制限付き鍵（`rk_live_`）に対応する。制限付き鍵にはCheckout Sessionの作成・取得権限が必要。商品登録に使う場合は下記の登録権限も確認する。`php artisan tinker --execute='dump(\App\Services\StripeCheckout::enabled());'` で受付設定を確認できる。ここではStripeへの接続や鍵の権限までは検証しない。
 - `POST /api/stripe/webhook` に checkout.session.completed / checkout.session.async_payment_succeeded / checkout.session.expired を送る。[署名検証](https://docs.stripe.com/webhooks/signature)用に本文をそのまま渡す。設定反映と定期処理を確認し、`SHOP_STRIPE_ENABLED=true` で受付を有効化する。
 - 本番への切替前に試験用Stripeで成功・取消・再開・通知遅延・再送を通し、一注文一回の付与と表示を照合する。購入履歴と取引履歴は管理画面の「運営・決済」で調査する。売上は本番確定分の総額。手数料・返金・チャージバックの自動反映は未対応。
 

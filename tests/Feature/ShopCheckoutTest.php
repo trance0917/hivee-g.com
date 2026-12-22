@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class ShopCheckoutTest extends TestCase
@@ -31,24 +32,31 @@ class ShopCheckoutTest extends TestCase
         $this->assertDatabaseCount('shop_coin_entries', 0);
     }
 
-    public function test_stripe_requires_a_signed_matching_payment_and_replay_is_safe(): void
+    #[TestWith(['sk_test_fixture', false])]
+    #[TestWith(['rk_live_fixture', true])]
+    public function test_stripe_requires_a_signed_matching_payment_and_replay_is_safe(string $key, bool $live): void
     {
         // 外部決済を発生させず、SDKの署名照合から台帳記録までを通す。
-        config(['shop.stripe.enabled'=>true, 'shop.stripe.secret'=>'sk_test_fixture', 'shop.stripe.webhook'=>'whsec_fixture',
+        config(['shop.stripe.enabled'=>true, 'shop.stripe.secret'=>$key, 'shop.stripe.webhook'=>'whsec_fixture',
             'shop.stripe.sandbox_catalog_from' => '1']);
         $stripe = new class extends \App\Services\StripeCheckout {
             public array $fixture;
+            public bool $sessionLive;
+
             protected function session(\App\Models\ShopOrder $order): array
             {
                 return $this->fixture = [
                     'id'=>'cs_test_fixture', 'object'=>'checkout.session', 'metadata'=>['hivee_order'=>(string)$order->id, 'hivee_user'=>'1'],
-                    'livemode'=>false, 'mode'=>'payment', 'currency'=>'jpy', 'client_reference_id'=>$order->reference,
+                    'livemode'=>$this->sessionLive, 'mode'=>'payment', 'currency'=>'jpy', 'client_reference_id'=>$order->reference,
                     'amount_total'=>$order->amount_jpy, 'status'=>'open', 'payment_status'=>'unpaid', 'url'=>'https://checkout.stripe.com/test',
                 ];
             }
         };
+        // API側のモードは注文の値から独立させ、制限付き本番鍵の注文がテスト扱いになる回帰を検出する。
+        $stripe->sessionLive = $live;
         $this->app->instance(\App\Services\StripeCheckout::class, $stripe);
         $this->postJson(self::URL, $this->topup('100') + ['amount_jpy'=>160,'bonus_coins'=>0])->assertOk()->assertJsonPath('status','pending');
+        $this->assertDatabaseHas('shop_orders', ['stripe_live' => $live]);
         $send = function ($session, $secret = 'whsec_fixture') {
             $time = time();
             $raw = json_encode(['id'=>'evt_fixture','type'=>'checkout.session.completed','object'=>'event','data'=>['object'=>$session]]);
@@ -59,6 +67,7 @@ class ShopCheckoutTest extends TestCase
         };
         $paid = array_replace($stripe->fixture, ['status'=>'complete','payment_status'=>'paid','payment_intent'=>'pi_fixture']);
         $send($paid, 'invalid')->assertStatus(400);
+        $send(array_replace($paid, ['livemode' => ! $live]))->assertConflict();
         $send(array_replace($paid, ['amount_total'=>1]))->assertConflict();
         $send($stripe->fixture)->assertNoContent();
         $this->assertDatabaseCount('shop_coin_entries', 0);

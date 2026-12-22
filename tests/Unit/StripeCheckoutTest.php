@@ -25,6 +25,31 @@ final class StripeCheckoutTest extends TestCase
         ]);
     }
 
+    public function test_production_accepts_only_live_server_keys(): void
+    {
+        // 本番の受付と注文モードの判定が一致し、公開鍵やテスト鍵では購入できないこと。
+        $this->app['env'] = 'production';
+        config(['app.url' => 'https://hivee-g.com/', 'shop.stripe.enabled' => true, 'shop.stripe.webhook' => 'whsec_fixture']);
+        foreach (['sk_live_fixture' => true, 'rk_live_fixture' => true, 'pk_live_fixture' => false,
+            'sk_test_fixture' => false, 'rk_test_fixture' => false, 'rk_live' => false, '' => false] as $key => $expected) {
+            config(['shop.stripe.secret' => $key]);
+            $this->assertSame($expected, StripeCheckout::live(), $key);
+            $this->assertSame($expected, StripeCheckout::enabled(), $key);
+        }
+    }
+
+    public function test_restricted_live_key_still_requires_https_webhook_and_sales_switch(): void
+    {
+        // 制限付き鍵でも従来の販売開始条件を一つずつ検証する。
+        $this->app['env'] = 'production';
+        $settings = ['app.url' => 'https://hivee-g.com/', 'shop.stripe.enabled' => true,
+            'shop.stripe.secret' => 'rk_live_fixture', 'shop.stripe.webhook' => 'whsec_fixture'];
+        foreach (['app.url' => 'http://hivee-g.com/', 'shop.stripe.webhook' => '', 'shop.stripe.enabled' => false] as $key => $value) {
+            config([$key => $value] + $settings);
+            $this->assertFalse(StripeCheckout::enabled(), $key);
+        }
+    }
+
     public function test_all_packs_use_distinct_sandbox_prices_and_automatic_tax(): void
     {
         $packs = (new ShopCatalog)->packs();
@@ -98,6 +123,7 @@ final class StripeCheckoutTest extends TestCase
             '本番用の注文' => [self::CUTOVER, self::CUTOVER, 'sk_test_fixture', true, 'testing'],
             '本番環境' => [self::CUTOVER, self::CUTOVER, 'sk_test_fixture', false, 'production'],
             '本番決済' => [self::CUTOVER, self::CUTOVER, 'sk_live_fixture', true, 'production'],
+            '制限付き本番鍵の決済' => [self::CUTOVER, self::CUTOVER, 'rk_live_fixture', true, 'production'],
         ];
     }
 

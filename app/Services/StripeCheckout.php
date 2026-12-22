@@ -13,7 +13,10 @@ class StripeCheckout
 {
     public static function live(): bool
     {
-        return str_starts_with((string) config('shop.stripe.secret'), 'sk_live_');
+        // 制限付き本番鍵でも注文を本番として記録し、Stripeのlivemodeと照合する。
+        $secret = (string) config('shop.stripe.secret');
+
+        return str_starts_with($secret, 'sk_live_') || str_starts_with($secret, 'rk_live_');
     }
 
     public static function mock(): bool

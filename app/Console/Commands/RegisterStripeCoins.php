@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\ShopCatalog;
+use App\Services\StripeCheckout;
 use Illuminate\Console\Command;
 use Stripe\Exception\ApiErrorException;
 use Stripe\StripeClient;
@@ -19,7 +20,8 @@ final class RegisterStripeCoins extends Command
     public function handle(ShopCatalog $catalog): int
     {
         $secret = (string) config('shop.stripe.secret');
-        if (! app()->isProduction() || ! preg_match('/^(sk|rk)_live_/', $secret)) {
+        // 購入受付の停止中でも商品を準備できるよう、決済処理と本番鍵の判定だけを共有する。
+        if (! app()->isProduction() || ! StripeCheckout::live()) {
             $this->error('APP_ENV=production と本番用 STRIPE_SECRET_KEY が必要です。設定キャッシュも確認してください。');
 
             return self::FAILURE;
