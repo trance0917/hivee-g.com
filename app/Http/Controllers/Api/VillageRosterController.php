@@ -23,6 +23,8 @@ class VillageRosterController extends Controller
             'data' => $residents->getCollection()->map(fn (User $user) => [
                 'id' => $user->id,
                 'name' => $user->name,
+                // 同名の村人を区別し、一覧を開いた時点の村長だけに印を付ける。
+                'is_mayor' => $user->id === $village->mayor_user_id,
                 'avatar_url' => $user->avatar_url,
                 'joined_on' => $user->village_joined_at?->toDateString(),
             ]),

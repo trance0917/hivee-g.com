@@ -30,11 +30,13 @@ final class VillageSuccession
     /** 本人と旧村をロックした同じ取引内で、所属を変える直前に呼ぶ。 */
     public static function handOver(User $actor, ?Village $home, ?int $nominee): void
     {
-        if (! $home || $home->id !== $actor->village_id || $home->mayor_user_id !== $actor->id) {
-            if ($nominee !== null) {
-                throw ValidationException::withMessages(['successor_id' => '後任を指名できるのは現在の村長だけです。']);
-            }
-
+        $isHome = $home && $home->id === $actor->village_id;
+        if ($nominee !== null && (! $isHome || $home->mayor_user_id !== $actor->id)) {
+            throw ValidationException::withMessages(['successor_id' => '後任を指名できるのは現在の村長だけです。']);
+        }
+        // 旧村の村長欄が空、または退会者を指していても、実際に残る村人で判定する。
+        if (! $isHome || ($home->mayor_user_id !== $actor->id && $home->mayor_user_id !== null
+            && $home->residents()->whereKey($home->mayor_user_id)->lockForUpdate()->first(['id']))) {
             return;
         }
 
@@ -46,8 +48,11 @@ final class VillageSuccession
             throw ValidationException::withMessages(['successor_id' => '指名した村人が見つかりません。後任を選び直してください。']);
         }
 
-        // 無人になっても村名・精霊樹・所属する土地を維持する。
+        // 無人になっても7日間は村名・精霊樹・所属する土地を維持する。妖精の駐屯数は問わない。
         $home->mayor_user_id = $next?->id;
+        if (! $next && $home->center_village_id === $home->id) {
+            $home->disbands_at = now()->addDays(7);
+        }
         $home->save();
     }
 

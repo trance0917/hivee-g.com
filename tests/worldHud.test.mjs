@@ -2,7 +2,30 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { useWorldUIStore } from '../resources/js/pages/world/stores/useWorldUIStore.ts';
-import { chatByline, latestChatMessage, matchesChatVillage, receivedTimeline } from '../resources/js/pages/world/components/panels/chatMessages.ts';
+import { chatByline, latestChatMessage, matchesChatVillage, receivedTimeline, replaceChatHistory, tabTimeline, trimTimeline } from '../resources/js/pages/world/components/panels/chatMessages.ts';
+
+test('個人タブは再取得した履歴を使い、読み込み中の新着・送信控え・一時案内を重複させない', () => {
+    const row = (id, type = 4) => ({kind:'message', message:{id, type}});
+    const guide = {kind:'guide', id:1, text:'案内'};
+    const before = [row(10), row(90, 2), guide, row(91), row(92)];
+    // 91は配信と応答の両方、92は配信のみ。10はサーバーで削除済み。
+    const history = Array.from({length:50}, (_, i) => row(41+i).message);
+    history[49] = row(91).message;
+    const result = replaceChatHistory(before, 'direct', history, new Set([91, 92]));
+    const direct = tabTimeline(result, 'direct');
+    const ids = direct.filter(r => r.kind === 'message').map(r => r.message.id);
+    assert.equal(ids.length, 50);
+    assert.equal(new Set(ids).size, 50);
+    assert.equal(ids[0], 42);
+    assert.deepEqual(direct.slice(-3), [guide, row(91), row(92)]);
+    assert.deepEqual(tabTimeline(result, 'village'), [row(90, 2), guide]);
+    assert.equal(tabTimeline(result, null).length, 51);
+    // 村の会話が流れても個人50件と縮小中の最新発言は独立して残る。
+    const more = trimTimeline([...result, ...Array.from({length:300}, (_, i) => row(100+i, 2))]);
+    assert.deepEqual(tabTimeline(more, 'direct'), direct);
+    assert.equal(latestChatMessage(more).id, 399);
+    assert.deepEqual(replaceChatHistory(more, null, [], new Set()), [guide]);
+});
 
 // 移籍の直前にサーバーから送出済みだった発言が、新村に遅れて届く場合。
 test('村をまたぐ発言だけを除外し、個人・通常・全体は残す', () => {

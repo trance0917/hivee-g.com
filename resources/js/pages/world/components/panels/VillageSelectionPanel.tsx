@@ -27,6 +27,7 @@ type VillageCandidate = {
     level: number;
     mayor_name: string | null;
     founded_at: string | null;
+    disbands_at: string | null;
     bonus_terrains: TerrainBonus[];
     cells: string[];
 } & ({ kind: 'join' } | { kind: 'found'; version: string });
@@ -215,6 +216,10 @@ function VillageSummary({ village }: { village: VillageCandidate }) {
                 <dt>村人</dt><dd>{village.residents_count.toLocaleString('ja-JP')} 人</dd>
                 <dt>村長</dt><dd>{village.mayor_name ?? '不在'}</dd>
                 {village.founded_at && <><dt>開村日</dt><dd>{new Date(village.founded_at).toLocaleDateString('ja-JP', {timeZone: 'Asia/Tokyo'})}</dd></>}
+                {/* 期限内の入村で今の精霊樹を引き継げる。 */}
+                {village.disbands_at && <><dt>廃村予定</dt><dd className="text-amber-900">
+                    {new Date(village.disbands_at).toLocaleString('ja-JP', {timeZone: 'Asia/Tokyo'})}（日本時間）。期限前に入村すると村長として引き継げます。
+                </dd></>}
             </dl>
         )}
         {/* 周囲の地形・マス数・補正は確定処理と同じサーバーの集計を使う。 */}

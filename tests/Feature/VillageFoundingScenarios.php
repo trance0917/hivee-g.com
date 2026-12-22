@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Terrain;
 use App\Models\User;
+use App\Models\Village;
+use App\Services\VillageTerritory;
+use App\Services\VillageTravelRoutes;
 use Illuminate\Support\Facades\DB;
 
 trait VillageFoundingScenarios
@@ -16,11 +20,12 @@ trait VillageFoundingScenarios
 
     private function prepareLand(): void
     {
+        // 現行の地形では神社と寺院を周囲に含められない。緑地は周囲として利用できる。
         foreach (['farmland' => '農地', 'river' => '川', 'bridge' => '橋', 'shallow_sea' => '浅瀬',
-            'mountain' => '山', 'shrine' => '神社', 'temple' => '寺院', 'amusement' => '遊園地'] as $code => $name) {
+            'mountain' => '山', 'shrine' => '神社', 'temple' => '寺院', 'park' => '緑地'] as $code => $name) {
             DB::table('terrains')->insert([
                 'code' => $code, 'name' => $name, 'is_developable' => $code === 'farmland',
-                'is_territory_eligible' => ! in_array($code, ['shrine', 'temple', 'amusement'], true),
+                'is_territory_eligible' => ! in_array($code, ['shrine', 'temple'], true),
             ]);
         }
         $outer = array_combine(self::RING_A, ['plain', 'plain', 'shallow_sea', 'mountain', 'mountain', 'mountain']);
@@ -58,6 +63,36 @@ trait VillageFoundingScenarios
         $this->actingAs(User::create(['name' => '入村希望']));
         $this->getJson($url.'/selection')->assertOk()->assertJsonPath('kind', 'join');
         $this->postJson($url.'/join')->assertOk();
+    }
+
+    public function test_world_map_groups_the_seven_cells_until_the_village_disbands(): void
+    {
+        $this->freezeSecond();
+        $this->createHarvestPreviewTables();
+        $this->prepareLand();
+        $this->actingAs(User::create(['name' => '村長さん']));
+        $url = '/api/villages/'.self::CENTER_A;
+        $version = $this->getJson($url.'/selection')->assertOk()->json('version');
+        $this->postJson($url.'/found', ['version' => $version])->assertOk();
+
+        // 通常の地図は所属のある7マスだけに同じ中心を付け、精霊樹は中央の1本だけにする。
+        $map = '/api/world/villages?south=34.68&north=34.71&west=135.48&east=135.50';
+        $cells = collect($this->getJson($map)->assertOk()->json())->keyBy('hex_id');
+        $this->assertEqualsCanonicalizing([self::CENTER_A, ...self::RING_A],
+            $cells->where('center_hex_id', self::CENTER_A)->keys()->all());
+        $this->assertSame([self::CENTER_A], $cells->where('is_developable', true)->keys()->all());
+        $this->assertArrayNotHasKey('center_hex_id', $cells[self::CENTER_B]);
+        $this->assertArrayNotHasKey('can_found', $cells[self::CENTER_A]);
+        // 精霊樹を増やさずに、周囲と未開村の土地でも旗を有効にする。
+        $this->assertTrue($cells[self::CENTER_B]['can_station']);
+        $this->assertTrue($cells[self::RING_A[0]]['can_station']);
+        $this->assertFalse($cells[self::RING_A[2]]['can_station']);
+
+        // 定期処理の実行前でも期限を過ぎた村の周囲が地図に残らない。
+        DB::table('villages')->where('hex_id', self::CENTER_A)->update(['disbands_at' => now()]);
+        $expired = collect($this->getJson($map)->assertOk()->json());
+        $this->assertCount($cells->count(), $expired);
+        $this->assertCount(0, $expired->where('center_hex_id', self::CENTER_A));
     }
 
     public function test_founding_claims_seven_cells_and_joining_keeps_the_current_mayor(): void
@@ -106,8 +141,68 @@ trait VillageFoundingScenarios
         $this->getJson($url)->assertOk()->assertJsonPath('mayor_name', '村長さん')->assertJsonPath('residents_count', 2);
         // 村長が交代した場合、村詳細と村選択はどちらも現在の村長を参照する。
         $home->update(['mayor_user_id' => $second->id]);
-        $this->getJson($url)->assertOk()->assertJsonPath('mayor_name', '二人目');
+        $this->getJson($url)->assertOk()->assertJsonPath('mayor_name', '二人目')->assertJsonPath('mayor_user_id', $second->id);
+        $this->getJson($outer)->assertOk()->assertJsonPath('mayor_user_id', $second->id);
+        // 村長名と一覧の印は交代後のユーザーIDを使い、同名でも取り違えない。
+        $founder->update(['name' => '二人目']);
+        $roster = collect($this->getJson($url.'/residents')->assertOk()->json('data'))->keyBy('id');
+        $this->assertTrue($roster[$second->id]['is_mayor']);
+        $this->assertFalse($roster[$founder->id]['is_mayor']);
         $this->getJson($outer.'/selection')->assertOk()->assertJsonPath('mayor_name', '二人目');
+    }
+
+    public function test_founding_transfer_checks_land_succession_and_cooldown_as_one_operation(): void
+    {
+        (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
+        $this->freezeSecond();
+        $this->prepareLand();
+        $owner = User::create(['name' => '開村者']);
+        $home = '/api/villages/882e60eaa1fffff';
+        $this->actingAs($owner)->postJson($home.'/join')->assertOk();
+        $this->postJson('/api/characters', ['name' => '若葉', 'specialty' => 1])->assertOk();
+        // 実リクエスト同様、初回入村後の所属で村情報を取得する。
+        $this->actingAs($owner->refresh());
+        $url = '/api/villages/'.self::CENTER_A;
+        $this->getJson($url)->assertOk()->assertJsonPath('can_found', true)->assertJsonPath('can_join', false);
+        $quote = $this->getJson($url.'/transfer')->assertOk()->assertJsonCount(3, 'bonus_terrains')->json();
+        $quote['reference'] = (string) \Illuminate\Support\Str::uuid();
+        // 書き換え・後任不正・隣接地の変更では、旧村も7マスも元の状態を保つ。
+        $this->postJson($url.'/transfer', array_diff_key($quote, ['founding_version' => true]))->assertUnprocessable();
+        $this->postJson($url.'/transfer', $quote + ['successor_id' => $owner->id])->assertUnprocessable();
+        $land = DB::table('villages')->where('hex_id', self::RING_A[0]);
+        $land->update(['terrain_code' => 'river']);
+        $this->postJson($url.'/transfer', $quote)->assertConflict();
+        $this->assertSame(8, $owner->fresh()->village_id);
+        $this->assertNull($land->value('center_village_id'));
+        $land->update(['terrain_code' => 'plain']);
+        $newId = DB::table('villages')->where('hex_id', self::CENTER_A)->value('id');
+        $this->postJson($url.'/transfer', $quote)->assertOk()->assertJsonPath('user.village_id', $newId)
+            ->assertJsonPath('characters.0.village_id', 8)->assertJsonPath('user.village_naming_pending', true);
+        $this->assertSame(7, DB::table('villages')->where('center_village_id', $newId)->count());
+        $this->assertDatabaseHas('villages', ['id' => $newId, 'mayor_user_id' => $owner->id]);
+        $this->assertNotNull(DB::table('villages')->where('id', 8)->value('disbands_at'));
+        $this->postJson($url.'/transfer', $quote)->assertOk();
+        $this->getJson($home.'/transfer')->assertConflict();
+        $this->getJson('/api/villages/'.self::CENTER_B)->assertOk()->assertJsonPath('can_found', false);
+    }
+
+    public function test_transfer_does_not_join_a_village_founded_by_someone_else_after_preview(): void
+    {
+        (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
+        $this->prepareLand();
+        $owner = User::create(['name' => '移籍予定者']);
+        $this->actingAs($owner)->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $url = '/api/villages/'.self::CENTER_A;
+        $quote = $this->getJson($url.'/transfer')->assertOk()->json() + ['reference' => (string) \Illuminate\Support\Str::uuid()];
+        $other = User::create(['name' => '別の開村者']);
+        $this->actingAs($other)->postJson($url.'/found', ['version' => $quote['founding_version']])->assertOk();
+        // 移籍の種類が変わったら、既存村に入る確認を取り直すまで所属と待機期間は変えない。
+        $this->actingAs($owner->refresh())->postJson($url.'/transfer', $quote)->assertConflict();
+        $this->assertSame(8, $owner->fresh()->village_id);
+        $this->assertNull($owner->fresh()->village_transfer_available_at);
+        $next = $this->getJson($url.'/transfer')->assertOk()->assertJsonMissingPath('founding_version')->json();
+        $this->postJson($url.'/transfer', $next + ['reference' => (string) \Illuminate\Support\Str::uuid()])->assertOk();
+        $this->getJson($url)->assertOk()->assertJsonPath('mayor_user_id', $other->id)->assertJsonPath('residents_count', 2);
     }
 
     public function test_founding_rechecks_neighbor_eligibility_and_terrain_changes_after_preview(): void
@@ -125,11 +220,15 @@ trait VillageFoundingScenarios
         $this->postJson($url.'/found', compact('version'))->assertUnprocessable();
         $center->update(['is_developable' => null]);
         $land = DB::table('villages')->where('hex_id', self::RING_A[1]);
-        foreach (['shrine', 'temple', 'amusement'] as $code) {
+        foreach (['shrine', 'temple'] as $code) {
             $land->update(['terrain_code' => $code]);
             $this->getJson(self::MAP)->assertJsonPath('0.can_found', false);
             $this->postJson($url.'/found', compact('version'))->assertUnprocessable();
         }
+        // 改名した緑地も従来のコードのまま開村プレビューに表示する。
+        $land->update(['terrain_code' => 'park']);
+        $this->getJson(self::MAP)->assertJsonPath('0.can_found', true);
+        $this->getJson($url.'/selection')->assertOk()->assertJsonFragment(['code' => 'park', 'name' => '緑地']);
         // 周囲の2マスが川でも可。地形の変更前に確認したボーナスのまま確定はできない。
         $land->update(['terrain_code' => 'river']);
         DB::table('villages')->where('hex_id', self::RING_A[0])->update(['terrain_code' => 'river']);
@@ -145,6 +244,102 @@ trait VillageFoundingScenarios
         $this->getJson(self::MAP)->assertJsonPath('0.can_found', false);
         $this->postJson($url.'/found', compact('version'))->assertUnprocessable();
         $this->assertNull($center->value('center_village_id'));
+    }
+
+    public function test_lakes_can_contribute_to_the_outer_ring_but_are_not_centers_by_default(): void
+    {
+        $this->prepareLand();
+        $this->actingAs($founder = User::create(['name' => '湖畔の村長']));
+        $url = '/api/villages/'.self::CENTER_A;
+        $version = $this->getJson($url.'/selection')->assertOk()->json('version');
+
+        // 湖は固定禁止の6地形と異なり、川と同じく中心不可・周囲可をマスが継承する。
+        $lake = json_decode(file_get_contents(database_path('data/2026_12_22_lake_terrain.json')), true, flags: JSON_THROW_ON_ERROR)['lake'];
+        DB::table('terrains')->insert(['code' => 'lake'] + array_intersect_key($lake['terrain'],
+            array_flip(['name', 'can_pass', 'is_developable', 'is_territory_eligible'])));
+        $center = DB::table('villages')->where('hex_id', self::CENTER_A);
+        $center->update(['terrain_code' => 'lake']);
+        $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', false);
+        $this->postJson($url.'/found', compact('version'))->assertUnprocessable();
+
+        // 周囲に湖が2マスならプレビューも確定後も10%。1マスだけ編入不可に上書きすると開村できない。
+        $center->update(['terrain_code' => 'farmland']);
+        DB::table('villages')->whereIn('hex_id', array_slice(self::RING_A, 0, 2))->update(['terrain_code' => 'lake']);
+        $outer = DB::table('villages')->where('hex_id', self::RING_A[0]);
+        $outer->update(['is_territory_eligible' => false]);
+        $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', false);
+        $outer->update(['is_territory_eligible' => null]);
+        $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', true);
+        $version = $this->getJson($url.'/selection')->assertOk()
+            ->assertJsonFragment(['code' => 'lake', 'name' => '湖', 'count' => 2, 'percent' => 10])->json('version');
+        $this->postJson($url.'/found', compact('version'))->assertOk();
+        $this->assertSame(10, VillageTerritory::bonusPercent($founder->fresh()->village_id, 'lake'));
+    }
+
+    public function test_fixed_terrains_block_founding_and_stationing_despite_old_cell_overrides(): void
+    {
+        $this->prepareLand();
+        $this->actingAs(User::create(['name' => '開村希望']));
+        $url = '/api/villages/'.self::CENTER_A;
+        $version = $this->getJson($url.'/selection')->assertOk()->json('version');
+        $center = DB::table('villages')->where('hex_id', self::CENTER_A);
+        $outer = DB::table('villages')->where('hex_id', self::RING_A[0]);
+        // 地形追加時に固定対象への登録漏れがあれば検出する。旧マスで両方「可」だった場合を再現。
+        $terrains = json_decode(file_get_contents(database_path('data/2026_12_22_fantasy_terrains.json')), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertEqualsCanonicalizing(array_keys($terrains), Terrain::NO_SETTLEMENT);
+        foreach ($terrains as $code => $data) {
+            DB::table('terrains')->insert(['code' => $code, 'name' => $data['terrain']['name'],
+                'is_developable' => false, 'is_territory_eligible' => false]);
+            $override = ['terrain_code' => $code, 'is_developable' => true, 'is_territory_eligible' => true];
+            $center->update($override);
+            $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', false);
+            $this->postJson($url.'/found', compact('version'))->assertUnprocessable();
+            $center->update(['terrain_code' => 'farmland']);
+            $outer->update($override);
+            $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', false);
+            $this->postJson($url.'/found', compact('version'))->assertUnprocessable();
+            $cell = Village::where('hex_id', self::RING_A[0])->firstOrFail();
+            $this->assertTrue($cell->can_pass);
+            $this->assertFalse($cell->allowsStationing());
+            $this->assertNotContains($cell->hex_id, (new VillageTravelRoutes)->destinations(self::CENTER_A, false, false));
+            $outer->update(['terrain_code' => 'plain']);
+        }
+        $this->getJson(self::MAP)->assertOk()->assertJsonPath('0.can_found', true);
+    }
+
+    public function test_fixed_terrain_edits_clear_free_cell_overrides_and_protect_existing_villages(): void
+    {
+        config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
+        $this->withBasicAuth('test-admin', 'test-password');
+        DB::table('prefectures')->insert(['id' => 27, 'name' => '大阪府']);
+        DB::table('terrains')->insert(['code' => 'cave', 'name' => '洞窟', 'is_developable' => false, 'is_territory_eligible' => false]);
+        DB::table('villages')->whereIn('id', [8, 9])->update(['center_village_id' => 8,
+            'is_developable' => true, 'is_territory_eligible' => true, 'can_pass' => false]);
+        $url = '/settings/api/villages';
+        $payload = ['mode' => 'save', 'prefecture_id' => 27, 'terrain_code' => 'cave'];
+        // 無人でも確保中の中心・周囲には上書きがあっても変更不可。
+        foreach (['882e60eaa1fffff', '882e60eaa3fffff'] as $hex) {
+            $payload['villages'] = [['hex_id' => $hex, 'latitude' => 34.72, 'longitude' => 135.52]];
+            $this->postJson($url, $payload)->assertConflict();
+            $this->assertDatabaseHas('villages', ['hex_id' => $hex, 'terrain_code' => 'plain']);
+        }
+        // 未開村になった後でも、他の村の妖精が駐屯している間は変更させない。
+        DB::table('villages')->where('id', 9)->update(['center_village_id' => null]);
+        $user = User::create(['name' => '旅人']);
+        DB::table('users')->where('id', $user->id)->update(['village_id' => 8]);
+        DB::table('characters')->insert(['user_id' => $user->id, 'village_id' => 9, 'name' => '若葉', 'slot' => 1, 'specialty' => 1]);
+        $this->postJson($url, $payload)->assertConflict();
+        DB::table('characters')->where('user_id', $user->id)->update(['village_id' => 8]);
+        $this->postJson($url, $payload)->assertOk()->assertJsonFragment(['terrain_code' => 'cave',
+            'is_developable' => false, 'is_territory_eligible' => false, 'can_pass' => true]);
+        $this->assertDatabaseHas('villages', ['id' => 9, 'terrain_code' => 'cave',
+            'is_developable' => null, 'is_territory_eligible' => null, 'can_pass' => null]);
+        foreach (['is_developable', 'is_territory_eligible'] as $field) {
+            $this->patchJson("{$url}/882e60eaa3fffff/developability", [$field => true])->assertConflict();
+        }
+        $this->patchJson('/settings/api/terrains/cave/territory', [
+            'is_territory_eligible' => true, 'expected_is_territory_eligible' => false,
+        ])->assertConflict();
     }
 
     public function test_overlapping_previews_cannot_claim_the_same_outer_cell_twice(): void

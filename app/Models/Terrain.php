@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property bool $can_pass
  * @property bool|null $is_developable
  * @property bool $is_territory_eligible
+ * @property-read bool $settlement_locked
  * @property int $sort_order
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -36,6 +37,20 @@ use Illuminate\Support\Carbon;
  */
 class Terrain extends Model
 {
+    // 通行と収穫はできるが、中心拠点・周囲の土地にできない地形。地図の一括判定でも同じ一覧を使う。
+    public const NO_SETTLEMENT = ['trench', 'cave', 'sacred-peak', 'sanctuary', 'demon-realm', 'great-farm'];
+
+    public static function prohibitsSettlement(?string $code): bool
+    {
+        return in_array(strtolower(trim((string) $code)), self::NO_SETTLEMENT, true);
+    }
+
+    // 管理画面には対象の地形コードを複製せず、変更できるかどうかを渡す。
+    public function getSettlementLockedAttribute(): bool
+    {
+        return self::prohibitsSettlement($this->code);
+    }
+
     protected $primaryKey = 'code';
 
     public $incrementing = false;

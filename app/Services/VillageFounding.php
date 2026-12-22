@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Terrain;
 use App\Models\User;
 use App\Models\Village;
 use App\Models\VillageNeighbor;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +17,9 @@ final class VillageFounding
     /** @param Builder<Village> $visible */
     public static function selection(Builder $visible): Collection
     {
+        // Village のアクセサを通らない候補一覧も、中心・隣接地・既存の入村先に同じ固定制限を適用する。
+        $excluded = Terrain::NO_SETTLEMENT;
+        $slots = implode(',', array_fill(0, count($excluded), '?'));
         // 表示範囲で絞るのは中心候補だけ。画面の外側にある隣接地や既存村の中心も判定する。
         // 隣接表は (hex_id, neighbor_hex_id) が一意。未登録・禁止・占有済みが1つでもあれば不可。
         $ring = DB::table('village_neighbors as edge')
@@ -22,9 +27,9 @@ final class VillageFounding
             ->leftJoin('terrains as kind', 'kind.code', '=', 'land.terrain_code')
             ->whereColumn('edge.hex_id', 'v.hex_id')
             ->selectRaw('COUNT(*) = 6 AND SUM(CASE WHEN edge.hex_id <> edge.neighbor_hex_id
-                AND kind.code IS NOT NULL AND land.center_village_id IS NULL
+                AND kind.code IS NOT NULL AND kind.code NOT IN ('.$slots.') AND land.center_village_id IS NULL
                 AND COALESCE(land.is_territory_eligible, kind.is_territory_eligible) = 1
-                THEN 1 ELSE 0 END) = 6');
+                THEN 1 ELSE 0 END) = 6', $excluded);
 
         return DB::query()->fromSub($visible, 'v')
             ->join('terrains as t', 't.code', '=', 'v.terrain_code')
@@ -34,8 +39,10 @@ final class VillageFounding
                 't.name as terrain_name', 't.color as terrain_color'])
             // 入村不可の旧村があれば、所属済みの周辺を含めて選択対象から外す。
             ->selectRaw('CASE WHEN center.center_village_id = center.id AND COALESCE(center.is_developable, home.is_developable) = 1
-                THEN center.hex_id END AS center_hex_id')
-            ->selectRaw('COALESCE(v.is_developable, t.is_developable, 0) as center_allowed')
+                AND home.code NOT IN ('.$slots.')
+                AND (center.disbands_at IS NULL OR center.disbands_at > ?)
+                THEN center.hex_id END AS center_hex_id', [...$excluded, now()])
+            ->selectRaw('CASE WHEN t.code IN ('.$slots.') THEN 0 ELSE COALESCE(v.is_developable, t.is_developable, 0) END as center_allowed', $excluded)
             ->selectSub($ring, 'ring_available')
             ->get()->map(fn ($cell) => [
                 'hex_id' => $cell->hex_id,
@@ -66,6 +73,7 @@ final class VillageFounding
                 'level' => $center->level,
                 'mayor_name' => null,
                 'founded_at' => null,
+                'disbands_at' => null,
                 'cells' => [$center->hex_id, ...$outer->pluck('hex_id')->all()],
                 'bonus_terrains' => VillageTerritory::bonuses($outer->pluck('terrain_code')),
                 'version' => self::version($center, $outer),
@@ -99,24 +107,32 @@ final class VillageFounding
             }
             abort_if($user->village_id !== null, 409, 'すでに別の村に所属しています。');
 
-            [$center, $outer] = self::claimableLand($cell, true);
-            abort_unless(hash_equals(self::version($center, $outer), $version), 409,
-                '土地の構成が変わりました。もう一度ボーナスを確認してください。');
-
-            // 1マスにつき所属先は1つ。重なる土地が1つでも他村に確保済みなら取引全体を取り消す。
             $at = now();
-            $updated = Village::whereKey($outer->modelKeys())->whereNull('center_village_id')
-                ->update(['center_village_id' => $center->id]);
-            abort_unless($updated === 6, 409, 'この土地には別の村ができました。地図で選び直してください。');
-            $center->center_village_id = $center->id;
-            $center->mayor_user_id = $user->id;
-            $center->founded_at = $at;
-            $center->save();
+            $center = self::claim($user, $cell, $version, $at);
 
             // 初入村者の命名権も、土地の確保・村長決定と同じトランザクションで確定。
             $user->enterVillage($center, $at);
             $user->save();
         }, 3);
+    }
+
+    /** 初回入村と移籍で同じ土地を確保する。呼出側の取引で本人をロックし、所属も一緒に確定する。 */
+    public static function claim(User $user, Village $cell, string $version, Carbon $at): Village
+    {
+        [$center, $outer] = self::claimableLand($cell, true);
+        abort_unless(hash_equals(self::version($center, $outer), $version), 409,
+            '土地の構成が変わりました。もう一度ボーナスを確認してください。');
+
+        // 1マスにつき所属先は1つ。重なる土地が1つでも他村に確保済みなら取引全体を取り消す。
+        $updated = Village::whereKey($outer->modelKeys())->whereNull('center_village_id')
+            ->update(['center_village_id' => $center->id]);
+        abort_unless($updated === 6, 409, 'この土地には別の村ができました。地図で選び直してください。');
+        $center->center_village_id = $center->id;
+        $center->mayor_user_id = $user->id;
+        $center->founded_at = $at;
+        $center->save();
+
+        return $center;
     }
 
     /** @return array{Village, \Illuminate\Database\Eloquent\Collection<int, Village>} */

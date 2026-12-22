@@ -46,6 +46,15 @@ class ShopController extends Controller
         return $this->receipt(ShopOrder::with('entry')->where('user_id', $request->user()->id)->where('reference', $reference)->firstOrFail());
     }
 
+    public function verify(Request $request, string $reference, StripeCheckout $stripe)
+    {
+        // セッション番号や金額をクライアントから受け取らず、本人のコイン注文だけを照合する。
+        $order = ShopOrder::with('entry')->where('user_id', $request->user()->id)->where('reference', $reference)
+            ->where('kind', 'topup')->where('provider', 'stripe')->firstOrFail();
+
+        return $this->receipt($stripe->verify($order));
+    }
+
     private function receipt(ShopOrder $order)
     {
         // 再送・明細からの復帰でも、すでに選択を終えた枠をもう一度開かない。

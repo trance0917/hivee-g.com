@@ -189,10 +189,11 @@
 .shop-history-links {
     justify-content: flex-end;
     flex-wrap: wrap;
-    gap: 12px;
+    /* 販売条件が上の行に回っても、リンク自身のタップ余白を使う。 */
+    gap: 0 12px;
     margin-top: 12px;
 }
-.shop-history-links button,
+.shop-history-links :is(a, button),
 .shop-link {
     font-size: 12px;
     color: #745e43;
@@ -219,7 +220,7 @@
     text-align: right;
 }
 @media (pointer: coarse) {
-    .shop-history-links button,
+    .shop-history-links :is(a, button),
     .shop-filters button {
         min-height: 42px;
     }

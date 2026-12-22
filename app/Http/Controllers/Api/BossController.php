@@ -116,6 +116,8 @@ final class BossController
         $column = $village ? 'home_id' : 'user_id';
         $mine = $village ? $this->mine($r, $event->id)->distinct()->pluck('home_id')->all() : [$r->user()->id];
         $rows = DB::table('boss_sorties as s')->leftJoin(($village ? 'villages' : 'users').' as t', 't.id', '=', 's.'.$column)
+            // 廃村後の記録は個人順位にだけ残し、複数の旧村を1つの村として合算しない。
+            ->when($village, fn ($q) => $q->whereNotNull('s.home_id'))
             ->where('s.event_id', $event->id)->where('s.damage', '>', 0)->groupBy("s.$column", 't.name')
             ->selectRaw("s.$column as ref, t.name, SUM(s.damage) AS total, COUNT(DISTINCT s.character_id) AS fairies")
             ->orderByDesc('total')->orderBy('ref')->offset(max(0, $r->integer('offset')))->limit(50)->get();

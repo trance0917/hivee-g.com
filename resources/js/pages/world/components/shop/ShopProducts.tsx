@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react';
+import { SalesDisclosureLink } from '@/components/LegalLinks';
 import { WeaponAffinity } from '../WeaponDetails';
 import CoinAmount from './CoinAmount';
 import BulkPrice from './BulkPrice';
@@ -107,9 +108,13 @@ export function ShopProducts({
                     {category === 'gacha' ? '現在開催中のガチャはありません。' : 'この分類の商品は準備中です。'}
                 </p>}
             </div>
-            <footer className="shop-history-links" aria-label="ショップの履歴">
-                <button onClick={() => onHistory('topup')}>コイン購入履歴</button>
-                <button onClick={() => onHistory('item')}>コイン使用履歴</button>
+            {/* 一覧では販売条件だけを履歴の左に置き、狭い画面でも履歴2件はまとめて折り返す。 */}
+            <footer className="shop-history-links" aria-label="販売条件とコイン履歴">
+                <SalesDisclosureLink />
+                <span className="inline-flex gap-3">
+                    <button onClick={() => onHistory('topup')}>コイン購入履歴</button>
+                    <button onClick={() => onHistory('item')}>コイン使用履歴</button>
+                </span>
             </footer>
         </>
     );

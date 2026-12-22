@@ -74,7 +74,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 - 事業者の氏名が載る3ページには[共通レイアウト](../resources/views/legal/layout.blade.php)で `noindex` を指定する。Googleがこの指定を読み取れるよう、[robots.txt](../public/robots.txt)ではクロールを制限しない。トップページの検索設定は維持する。[Googleの説明](https://developers.google.com/search/docs/crawling-indexing/block-indexing?hl=ja)
 - [Webルート](../routes/web.php)の `/terms`（利用規約）、`/privacy`（プライバシーポリシー）、`/tokushoho`（特定商取引法に基づく表記）は、未ログインでも[Blade](../resources/views/legal/)が全文を返す。ゲームの起動、外部フォント、初期データAPIは不要。[専用CSS](../public/assets/css/legal.css)を使用する。
-- [共通リンク](../resources/js/components/LegalLinks.tsx)はトップ下部、SNSログイン、ショップに表示する。[メール確認](../resources/views/login-verify.blade.php)は同じ名前付きルートを使う。ログイン・購入の途中から開いたときは元の画面を残す。
+- [共通リンク](../resources/js/components/LegalLinks.tsx)はトップ下部とSNSログインに表示する。ショップは商品一覧とコイン購入に限り、同ファイルの `SalesDisclosureLink` で特商法表記だけを表示する。[メール確認](../resources/views/login-verify.blade.php)は同じ名前付きルートを使う。ログイン・購入の途中から開いたときは元の画面を残す。
 - 公開する事業者情報は[事業者設定](../config/legal.php)、購入分とボーナスの有効期限の文面は[共通の記載](../resources/views/legal/coin-validity.blade.php)、価格表は [ShopCatalog::packs()](../app/Services/ShopCatalog.php) に集約。[公開ページのテスト](../tests/Feature/LegalPageTest.php)と[販売開始前の残作業](ROADMAP.md#ショップのstripe決済接続)を参照する。
 
 ### SNS連携・退会・プロフィール設定
@@ -157,7 +157,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 | Axiosの `loadingScope` | 表示と利用箇所 |
 |---|---|
-| フレームのID | [PanelFrame](../resources/js/pages/world/components/panels/PanelFrame.tsx) 自身が枠内だけを覆い、内容を不透明度0.8にして操作を止める。村の確認・入村は親から同じIDを渡し、チャットの履歴取得・送信はフレームのContextからIDを受け取る |
+| フレームのID | [PanelFrame](../resources/js/pages/world/components/panels/PanelFrame.tsx) 自身が枠内だけを覆い、内容を不透明度0.8にして操作を止める。村の確認・入村は親から同じIDを渡し、チャットの送信はフレームのContextからIDを受け取る。履歴取得中はタブを操作できるように本文内に読み込み状況を表示する |
 | 指定なし | `App.tsx` に1つ置いた [ScreenLoading](../resources/js/components/ApiLoading.tsx) が全画面を白25%・ぼかし4pxで覆う。妖精の作成送信が該当する。スピナーはパネルと共通 |
 | `false` | 起動時の `/api/initial-data` と、地図の登録済みマスを取得する `/api/world/villages` で使用。前者はHiveeロゴを表示し、後者は地図の上に全画面スピナーを重ねない |
 
@@ -170,7 +170,8 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 | 商品・プラン | [shop.php](../config/shop.php) に販売候補・絞り込み・コイン購入プランを設定する。[ShopCatalog](../app/Services/ShopCatalog.php) は価格が設定された品目を `items.shop_price_coins` の単価で掲載する。 |
 | 注文・履歴API | [ShopController](../app/Http/Controllers/Api/ShopController.php) が購入依頼を検証し、ログインユーザー本人の残高・履歴・明細を返す。 |
 | 取引の確定 | [ShopCheckout](../app/Services/ShopCheckout.php) が購入者の行をロックして取引番号を照合し、注文・コイン仕訳・商品購入時の倉庫加算を一括で確定する。 |
-| 実決済・期限 | [StripeCheckout](../app/Services/StripeCheckout.php) と [ShopWallet](../app/Services/ShopWallet.php) が決済通知、購入単位の残高・配賦、失効を管理。[接続と検証](SHOP.md#stripe接続時の引き継ぎ) |
+| 決済後の明細 | [ShopModal](../resources/js/pages/world/components/shop/ShopModal.tsx) はStripeの保留注文だけ [本人の注文照合](../app/Http/Controllers/Api/ShopController.php) を呼ぶ。既存セッションを照会し、Webhookと同じ `StripeCheckout::reconcile` で一度だけ確定する。待機中の再取得は明細GETに限定し、画面を閉じると止める。 |
+| 実決済・期限 | [StripeCheckout](../app/Services/StripeCheckout.php) と [ShopWallet](../app/Services/ShopWallet.php) が決済通知、購入単位の残高・配賦、失効を管理。[接続と検証](SHOP.md#stripe接続時の引き継ぎ)。[Hiveeサンドボックス](SHOP.md#hiveeサンドボックスの税込コイン決済)では注文日時と購入条件から登録済みの税込価格を選び、Stripe Taxで計算する。 |
 | 運営 | `Settings/OperationsController` は調査・売上・問い合わせ、`Settings/RewardsController` は配布・宝箱・討伐工房を担当。いずれも既存の管理Basic認証。公開の `/contact` は support_requests に保存し、返信は手動。FAQは `/faq`、メンテナンス画面は `errors/503.blade.php`。 |
 | ガイドと収穫 | `AdventurePanel` をガイド表示時に読み込む。`AdventureRewards` が本人の進捗・受取を確定し、`TreasureChests` は遠征・GPSの収穫確定時に共通の箱を移す。 |
 
@@ -201,7 +202,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - `TopPanel` の村名は視点を保ったまま村の詳細を開き、隣の照準は地図を所属村へ戻す。`useWorldUIStore` で `windows.hexInfo` と `fairyPanel` を排他的に開く。村詳細の位置はチャットの開閉で変えず、重なった部分ではチャットを手前に出す。
 - [村民手帳](../resources/js/pages/world/components/social/ResidentBook.tsx)の「探索実績」から[狩場の地図](../resources/js/pages/world/components/social/ResidentGroundMap.tsx)を開いたときにだけ、手帳の対象者の `hunting-grounds` を取得する。[実績の集計](../app/Services/ResidentRecord.php)と訪問・達成の条件を共有し、[H3セルと中心点](../resources/js/pages/world/map/residentGrounds.ts)を2色で描画する。ワールドの選択・視点は維持し、閉じると地図を破棄する。現地収穫だけで訪れた狩場は本人以外の地図・探索集計から除く。
 - 村の詳細は最初に件数・収穫品を取得する。村人か妖精を開いた時だけ `GET /api/villages/{hex}/residents` または `GET /api/villages/{hex}/fairies` を呼ぶ。応答は `data` と `next_cursor`。「もっと見る」は `next_cursor` を次のリクエストの `cursor` に渡す。1回50件で、末尾では `next_cursor` がNULLになる。[一覧API](../app/Http/Controllers/Api/VillageRosterController.php)・[一覧の画面部品](../resources/js/pages/world/components/panels/VillageRoster.tsx)
-- 入村・駐屯できないマス（`can_join: false`）では「村人」「駐屯中の妖精」の件数・一覧と妖精の名前プレビューをまとめて非表示にする。収穫品は引き続き表示する。入村できる村は0人・0体でも両方の欄を表示する。
+- 村詳細の `can_join` は中心の「村人」、`can_station` はそのマスの「駐屯中の妖精」と名前プレビューを制御する。空き地・周囲では駐屯欄のみ表示できる。収穫品の表示は独立。村長名は在籍確認済みの `mayor_user_id` で村民手帳を開き、村人一覧は各行の `is_mayor` で印を付ける。
 - 村人は入村日順に名前・サムネイル・入村日を表示する。妖精は駐屯開始順に系統アイコン・名前・Lv・所有者の所属村を表示する。所属村から駐屯地までの距離は、個人・所属村の補正を入れずに求める通行可能な最小コスト経路の歩数。同じ村か経路不明なら村名だけを表示する。どちらの一覧も同じ日時はID順、日時不明は末尾とする。
 - 妖精は初回作成、購入後の選択確定、移動の到着時に `characters.stationed_at` を記録する。出発と同時に駐屯を解除し、移動中と購入後の未選択枠はどちらの村にも数えない。村詳細・妖精一覧の取得でもその村への期限済み移動を確定し、予定到着時刻を記録する。移行前の駐屯日時は推定しない。
 - 村詳細の回帰テストは、移動中の両村の件数、遅れて到着処理した場合の駐屯日時、迂回経路の歩数、同日時・日時不明を含む52件のページ境界を検証する。[機能テスト](../tests/Feature/CreateCharacterTest.php)・[駐屯開始日時のマイグレーション](../database/migrations/2026_12_05_040000_add_stationed_at_to_characters.php)
@@ -231,6 +232,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - 現在のH3解像度設定は `8`（`config.ts`）。
 - 所属村がなければ梅田（緯度 `34.699549`、経度 `135.486715`）を中心に開く。所属村があるときは画面中央に表示する。入村直後・視点リセットも同じ配置。チャットや妖精のカードの開閉では地図の視点を維持する。
 - **初回の村選択**　通常の地形色を残し、[村選択の描画と判定](../resources/js/pages/world/map/villageSelection.ts)で既存村の中心・周囲に青い縁、開村できる中心に緑の光ともやを重ねる。選べないマスには重ねない。もやの画像は全候補で共有し、動きを抑える設定では静止させる。確認中は候補の表示を外し、選んだ村の中心と周囲をまとめて強調する。
+- **通常の地図の村境**　画面端の周囲マスから中心まで含むよう余白を取って取得する。通常の範囲応答の `center_hex_id` ごとに登録済みの土地を結合し、村選択と同じ形で外周を緑、中心を金色にする。旧来の1マス村は中心だけ。全村の描画データを1つのGeoJSONにまとめ、ズームに応じて線幅と濃さを調整する。目的地や所属村・駐屯地の目印はその上に描く。
 - **通常の地図**　初回は未選択。所属村は明るい緑、妖精の滞在セルは明るい青で、`villageHighlightLayer.ts` が縁の内外にグラデーションを重ねる。外側の光は表示専用で、隣接セルの選択範囲やH3判定は変えない。同じセルが両方に該当する場合は緑の縁から内側の青へつなげて表示する。クリック座標からH3セルIDを求め、独立した選択レイヤーで扱う。
 - 所有妖精の `characters[].stay_village` に滞在村のH3 IDと座標を含める。狩猟・採集に対応するGLBはセルの南東側から配置し、精霊樹を置く中央を空ける。同じセルの追加個体は東側で北へずらして描画する。右下の妖精の「現在地」または「出発地」で滞在村に、左上の照準で所属村に視点を移動する。
 - 自分の所属村では精霊樹の手前に[村人モデル](../public/assets/images/characters/map-villager-girl.glb)を1人、基準サイズの1.2倍で表示する。移籍時にはユーザーの所属村に追従する。妖精の駐屯数・操作対象には含めない。`idle` で呼吸とまばたきを再生し、村人が画面外なら村人のための再描画は要求しない。
@@ -266,8 +268,9 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 ### GPSによる現地収穫
 
+- ワールドの「現地収穫」ボタンと画面はプロフィール設定と所属村の確定後に有効になる。妖精の作成状況には依存しない。状態取得・プレビュー・確定は [GpsHarvestController](../app/Http/Controllers/Api/GpsHarvestController.php) で未所属なら409を返す。
 - [現地収穫画面](../resources/js/pages/world/components/GpsHarvest.tsx)が操作時だけ測位し、[API](API.md#gps-harvest)へ送る。実機ではHTTPSと位置情報の許可が必要。[サーバーのマス判定](../app/Services/GpsCellResolver.php)は `node` と既存の `h3-js` を使う。PHP実行ユーザーからNodeと [変換スクリプト](../resources/js/support/gps-harvest-cell.mjs)を使えるようにする。緯度経度は標準入力で渡し、DBに保存しない。対象パスをTelescopeの記録から除外する。申告された座標自体の真偽は保証できない。
-- [収穫処理](../app/Services/GpsHarvest.php)はユーザー行をロック後に待機時間を再確認し、倉庫・図鑑・在庫・熟練度と `gps_harvest_states` を同一トランザクションで更新する。ユーザーごとに直近の受付IDと時刻、村名・地形名を含む結果を1件だけ保持する。地形補正前の通常抽選率には [設定](../config/gps-harvest.php) を共用する。 測位後のプレビューと確定時は [TerrainDropBonus](../app/Services/TerrainDropBonus.php) を使う。
+- [収穫処理](../app/Services/GpsHarvest.php)はユーザー行をロック後に所属村と待機時間を再確認し、倉庫・図鑑・在庫・熟練度と `gps_harvest_states` を同一トランザクションで更新する。ユーザーごとに直近の受付IDと時刻、村名・地形名を含む結果を1件だけ保持する。地形補正前の通常抽選率には [設定](../config/gps-harvest.php) を共用する。 測位後のプレビューと確定時は [TerrainDropBonus](../app/Services/TerrainDropBonus.php) を使う。
 - `user_hunting_masteries.harvest_count` は両方式の合計、`gps_harvest_count` はその内数。本人以外は両者の差が正の狩場だけを参照する。実績の区別を失わないよう、GPS実績がある場合はこの列のロールバックを止める。
 
 ### アイテム図鑑と村詳細の収穫枠
@@ -298,10 +301,78 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - `VillageController::getRegistedVillages()` が登録済みマスを描画用JSONに整形して返す。
 - 村の登録・削除は管理画面の `POST /settings/api/villages` を使う。
 
+<a id="terrain-retirement"></a>
+### 旧地形の整理と収穫品の移行
+
+2026年12月22日の地形整理は、旧地形の廃止2件と新地形の追加2件に分けている。`php artisan migrate:status` で確認し、未適用分を順に実行する。6地形まで適用済みの環境では、地形関連で残るのは湖の差分だけになる。
+
+1. [13地形の廃止](../database/migrations/2026_12_22_010000_retire_terrains.php)で初期品目91品を削除し、38地形から25地形に整理する。公園・緑地を緑地に改名する。
+2. [サービスエリアの廃止](../database/migrations/2026_12_22_020000_retire_service_area.php)でさらに初期品目7品とその収穫枠を削除し、24地形にする。
+3. [海溝・洞窟・霊峰・聖域・魔境・大農場の追加](#fantasy-terrains)で42品を登録し、30地形・210枠にする。
+4. [湖の追加](#lake-terrain)で7品を登録し、31地形・217枠にする。
+
+各差分と一緒に、[廃止処理](../database/migrations/support/RetireTerrainHarvests.php)・[追加処理](../database/migrations/support/AddTerrainHarvests.php)・[地形別の定義ファイル](../database/data)・収穫品画像の追加と削除を配布する。既存のマスを新地形に自動で割り当てる処理はない。
+
+既存マスは `villages.terrain_code` を次の対応で付け替える。マスのID、H3、隣接関係は維持する。
+
+| 変更対象 | 移行後 |
+| --- | --- |
+| 城（`castle`） | 遺跡（`ruin`） |
+| 空港（`airport`）、遊園地（`amusement`）、ダム（`dam`）、病院（`hospital`）、ランドマーク（`landmark`）、ショッピングモール（`mall`）、大都市（`metropolis`）、工業地帯（`industrial`）、川沿い（`riverside`）、スタジアム（`stadium`）、ターミナル駅（`station`）、大学・研究所（`university`） | 平地（`plain`） |
+| 公園・緑地（`park`） | 表示名を緑地に変更。コードと収穫枠を維持 |
+| サービスエリア（`service-area`、第2段階） | 平地（`plain`） |
+
+廃止処理が終わった第2段階では24地形が残る。収穫や村の地形ボーナスは置き換え後の地形で判定する。
+
+- DBから廃止した計14地形の収穫枠と初期品目98品（通常84品・共通エピック14品）を削除する。廃止品を残る地形と共有している場合や分類が収穫物と異なる場合は処理を中止する。専用画像はコードと一緒に削除する。
+- 廃止品は倉庫・妖精のカバン・図鑑・受取明細・村独自品の設定からも削除する。廃止品を含むセットとガチャは非公開にする。精霊樹の好みに廃止品が含まれる期間は、次回の参照時に再抽選する。
+- 川沿いで採れた「ヨシの茎」は、若枝の弓・芽吹きの杖・若葉の鎌の製作条件から外す。残る材料と必要数は変えない。
+
+本番適用前にDBのバックアップを確保する。既存の平地・遺跡と移行したマスは移行後の地形コードだけでは区別できず、削除済みの所持品も復元できない。地形整理にプレイデータの初期化は不要。後日地図を転送する場合は、廃止地形の再登録を防ぐため、移行済みの開発DBから改めて書き出す。
+
+<a id="fantasy-terrains"></a>
+### 海溝・洞窟・霊峰・聖域・魔境・大農場の追加
+
+[6地形の追加マイグレーション](../database/migrations/2026_12_22_030000_add_fantasy_terrains.php)は、[地形・収穫品の定義](../database/data/2026_12_22_fantasy_terrains.json)に従い、以下の6地形と計42品を登録する。続く[湖の追加](#lake-terrain)は独立した差分で適用する。
+
+| 地形 | コード | `movement_cost` | 補正前の移動時間（1マス） |
+| --- | --- | ---: | ---: |
+| 海溝 | `trench` | 3 | 30秒 |
+| 洞窟 | `cave` | 2 | 20秒 |
+| 霊峰 | `sacred-peak` | 3 | 30秒 |
+| 聖域 | `sanctuary` | 1 | 10秒 |
+| 魔境 | `demon-realm` | 2 | 20秒 |
+| 大農場 | `great-farm` | 1 | 10秒 |
+
+地形追加時に既存のマスは自動変更しない。新しい狩場を地図上に設けるときは、管理画面の `/settings/villages` で対象のマスに地形を設定する。6地形とも既定値は `harvest_seconds=60`、`can_pass=1`、`is_developable=0`、`is_territory_eligible=0`。
+
+[Terrain::NO_SETTLEMENT](../app/Models/Terrain.php) の6地形では、開村・駐屯と村の周囲への編入を禁止する。地形変更前にマス単位で許可してあっても、[Village](../app/Models/Village.php) はどちらの実効値も偽として扱う。モデルを経由しない[開村候補の取得](../app/Services/VillageFounding.php)と[駐屯先の検索](../app/Services/VillageTravelRoutes.php)でも同じ地形を除外する。
+
+[図鑑](../app/Services/HarvestCollection.php)と[精霊樹の好み](../app/Services/SpiritTreePreference.php)は地形別の品目設定を参照する。地図に未配置の地形も図鑑に載り、次に好みを抽選するときの候補に入る。
+
+<a id="lake-terrain"></a>
+### 湖の追加
+
+[湖の追加マイグレーション](../database/migrations/2026_12_22_040000_add_lake_terrain.php)は、[湖と収穫品の定義](../database/data/2026_12_22_lake_terrain.json)から `lake` と7品を登録する。既存マスは変更しない。配置は `/settings/villages` で行う。適用後の標準構成は全31地形、[通常186枠](terrain_resources_proposal.md)と[共通エピック31枠](TERRAIN_EPICS.md)の計217枠。
+
+湖の初期値は `can_pass=1`、`is_developable=0`、`is_territory_eligible=1`。川と同様、周囲6マスに編入でき、マスごとの設定を優先する。`Terrain::NO_SETTLEMENT` には含めない。移動係数は5（補正前は1マス50秒）、基本収穫時間は60秒。
+
+適用後は、次の照会で湖の登録内容を確認できる。狩猟（1）・採集（2）は各3行、共通（NULL）はエピック1行になる。品名は[画像一覧](images/lake-harvest-20261222.png)と照合し、各画像は `public/assets/images/items/harvest/{item_code}.webp` で確認する。
+
+```sql
+SELECT t.code AS terrain_code, t.can_pass, t.is_developable, t.is_territory_eligible,
+       h.specialty, h.rarity, i.code AS item_code, i.name
+FROM terrains AS t
+JOIN terrain_harvest_items AS h ON h.terrain_code = t.code
+JOIN items AS i ON i.id = h.item_id
+WHERE t.code = 'lake'
+ORDER BY COALESCE(h.specialty, 3), h.rarity;
+```
+
 <a id="village-territory"></a>
 ### 7マスの開村と所属の単位
 
-`villages` の1行はH3の1マス。通過可否 `can_pass`、中心にできるか `is_developable`、周囲にできるか `is_territory_eligible` は独立した条件で、それぞれNULLのときだけ地形の値を継承する。
+`villages` の1行はH3の1マス。通過可否 `can_pass`、中心候補・駐屯先にできるか `is_developable`、周囲にできるか `is_territory_eligible` は独立した条件で、それぞれNULLのときだけ地形の値を継承する。 ただし[追加6地形](#fantasy-terrains)では中心・駐屯と周囲の禁止を優先する。
 
 | `center_village_id` | 役割 | 参照するデータ |
 | --- | --- | --- |
@@ -313,10 +384,18 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 [VillageFounding](../app/Services/VillageFounding.php) は開村を次の順序で確定する。
 
-1. トランザクション内で本人をロックして未所属を確認する。開村直後に本人が同じ村への要求を再送しても、村長・開村日時・命名状態は変えない。
+1. トランザクション内で本人をロックし、初回は未所属、移籍は現在の所属と待機条件を確認する。開村直後に本人が同じ村への要求を再送しても、村長・開村日時・命名状態は変えない。
 2. サーバーの隣接表から周囲6マスを取得し、中心と周囲の行を主キー順にロックする。異なる中心が同じ土地を使おうとした場合も全マスの空きを再検査する。
 3. 中心・周囲の条件と確認時の地形構成を再検証する。占有済みまたは構成変更は409、周囲の不足・禁止地形などは422。
 4. 周囲の未占有行を6件更新できた場合に限り、中心、村長、開村日時、所属と命名待ちを同時に確定する。競合時は全体を取り消す。
+
+### 無人の村の廃村
+
+最後の村人が離れるとき、[村長継承](../app/Services/VillageSuccession.php)で中心の `disbands_at` を7日後に設定する。期限前の入村・移籍は [User::enterVillage](../app/Models/User.php) で解除する。[期限の移行](../database/migrations/2026_12_21_010000_schedule_village_disbandment.php)では導入時点で住民のいない既存の中心に限り、適用時点から7日間の猶予を与える。[帰還用の列と索引](../database/migrations/2026_12_21_010100_prepare_disbanded_stations.php)も合わせて適用する。保存済みのDDLより後の変更。
+
+毎分の `villages:disband-due` は期限の索引から古い順に最大100村を処理する。[廃村処理](../app/Services/VillageDisbandment.php)は村ごとのトランザクションで中心をロックし、期限・中心・現住民を再確認する。[村固有の記録](VILLAGE_PROGRESSION.md#disbandment)だけを削除して領域を解放し、村旗ファイルはコミット後に削除する。処理が遅れた場合も期限後の入村は拒否する。
+
+遠征・討伐の旧村への参照 `home_id` は解除する。駐屯地が消えた行動中の妖精は `characters.station_lost` で区別し、元の経路に沿って帰着する時点で所属村に戻す。別の駐屯地へ移動中なら有効な移動先を優先する。これにより同じ土地の新しい村への意図しない駐屯や貢献を防ぐ。
 
 <a id="legacy-villages"></a>
 ### 既存の村の移行とテスト用の初期化
@@ -354,14 +433,14 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 | 処理 | 確定時の確認 |
 | --- | --- |
 | [初回入村](../app/Http/Controllers/Api/VillageMembershipController.php) | ユーザー行をロックする。所属済みの同じ村への再送は変更なしで成功し、別の村への初回入村は409。未所属なら入村可否を確認する。 |
-| [移籍](../app/Http/Controllers/Api/VillageTransferController.php) | 本人の現在の所属・移籍トークン・待機条件を照合し、移籍先の精霊樹の有無を再確認する。 |
-| [駐屯地変更](../app/Http/Controllers/Api/CharacterTravelController.php) | 本人の所有妖精に限定してロックし、出発元・移動状態・目的地・経路・所要時間を確認する。帰還では現在の所属村も照合する。[到着時](../app/Services/CharacterArrivals.php)にも目的地を再確認する。 |
+| [移籍](../app/Http/Controllers/Api/VillageTransferController.php) | 本人の現在の所属・移籍トークン・待機条件を照合し、既存村では有効な中心か再確認する。開村時は `founding_version` を使い、`VillageFounding::claim` による7マスの確保、旧村の継承、新村への所属を一緒に確定する。 |
+| [駐屯地変更](../app/Http/Controllers/Api/CharacterTravelController.php) | 本人の所有妖精に限定してロックし、出発元・移動状態・目的地・経路・所要時間を確認する。帰還では現在の所属村も照合する。[到着時](../app/Services/CharacterArrivals.php)にも目的地を再確認する。`allowsStationing()` は開発可のマスを対象とし、廃村期限に達した未解放の中心だけ除く。`VillageTravelRoutes::destinations` も同じ条件に通行・到達判定を加える。 |
 
-管理画面では[村人・駐屯中の妖精がいる村の入村不可への変更を禁止する](DECISIONS.md#village-disable)。開村済みの中心・周囲も保護する。既存の所属・駐屯を自動解除する処理はない。[初回妖精の作成・購入枠の確定](../app/Http/Controllers/Api/CreateCharacterController.php)と[追加枠の確保](../app/Services/ShopFairies.php)では駐屯可否を再判定していない。初回作成・枠確保時は所有者の所属村、購入枠の確定時は確保済みの村を使う。
+管理画面では[村人・駐屯中の妖精がいる村の入村不可への変更を禁止する](DECISIONS.md#village-disable)。開村済みの中心・周囲も保護する。管理画面での変更によって所属・駐屯を自動解除することはない。[初回妖精の作成・購入枠の確定](../app/Http/Controllers/Api/CreateCharacterController.php)と[追加枠の確保](../app/Services/ShopFairies.php)では駐屯可否を再判定していない。初回作成・枠確保時は所有者の所属村、購入枠の確定時は確保済みの村を使う。
 
 ### 所属村の移籍
 
-村詳細の `VillageTransferDialog` は `GET /api/villages/{hex_id}/transfer` で移籍前の所属・待機時間・前回の操作番号を取得する。確認後に同じURLへPOSTする。`VillageTransferController` は所有者行をロックし、対象村の入村可否、所属、待機期限、確認時の条件を再検証する。成功時は初期データ形式で新しい所属を返す。
+村詳細の `VillageTransferDialog` は `GET /api/villages/{hex_id}/transfer` で移籍前の所属・待機時間・前回の操作番号を取得する。確認後に同じURLへPOSTする。`VillageTransferController` は所有者行をロックし、既存村への入村または新規開村の可否、所属、待機期限、確認時の条件を再検証する。成功時は初期データ形式で新しい所属を返す。
 
 [VillageSuccession](../app/Services/VillageSuccession.php) が移籍・退会の後任を共通の条件で選ぶ。現村長は `GET /api/villages/mayor/successors` か退会確認画面で後任候補を取得できる。指名は候補の `users.id` を `successor_id` に指定する。公開IDの変更や再利用で別の人に引き継がれないよう、確定時は本人と村をロックし、固定IDで候補の所属を再確認する。指定がなければ[貢献度順で引き継ぐ](VILLAGE_PROGRESSION.md#village-mayor)。
 
@@ -453,7 +532,8 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - DMの宛先を `users.text_id` で検索し、送信時に公開IDと確認済みのユーザーIDが同じ相手を指すことを再確認する。宛先は `chat_messages.recipient_user_id` に保存する。妖精の有無は判定に使わない。
 - `ChatPanel` は公開の `chat.global` と、ログイン中は本人の `chat.user.{userId}` を購読する。DMは送受信者、村は所属する住民、通常は送信時の閲覧者が個人チャンネルで受け取る。旧「滞在村」（種別1で `target_id` あり）と廃止区分の発言は配信しない。
 - 村チャットは保存トランザクション内で送信者の `users.village_id` を `target_id` とし、住民を配信候補にする。キュー実行時に現在の住民との共通部分を取り、ミュートも再確認する。配信後の行き違いに備え、画面でも[村発言の所属を照合](CONSISTENCY_REVIEW.md#village-chat)する。
-- [履歴取得](../app/Http/Controllers/Api/ChatController.php)は全体、現在の所属村、本人が送受信したDM、送信時に閲覧対象だった通常の発言を合わせ、ミュート中の相手の発言を除いた最新200件をID昇順で返す。ゲストは全体のみ。`unread_direct_ids` は今回の履歴に含まれる本人宛の未読DMだけを示す。
+- [履歴取得](../app/Http/Controllers/Api/ChatController.php)は全体、現在の所属村、本人が送受信したDM、送信時に閲覧対象だった通常の発言から、`filter` に該当する最新50件をID昇順で返す。ミュート中の相手の発言は件数を絞る前に除外する。ゲストは全体のみ。`unread_direct_ids` は表示タブを問わず、個人の最新50件のうち本人宛の未読DMを示す。
+- [ChatPanel](../resources/js/pages/world/components/panels/ChatPanel.tsx) はタブを切り替えるたびに前の履歴リクエストを中止する。リアルタイム購読は維持し、取得中に届いた発言と履歴をIDで重複排除する。案内・通知は50件に数えない。
 - [履歴・送信結果・配信の共通項目](../app/Models/ChatMessage.php)は現在の公開IDを優先し、取得できないときは保存時の控えを使う。全体では発言者の画像URLを返さない。名前から村民手帳を開き、返信アイコンで個人チャットに切り替える。送信済みDMには受信者名、受信DMには送信者名を表示する。自分が送ったDMは相手の発言として通報できない。
 - 未所属のユーザーは村チャットを利用できない。通常・個人・全体の送信APIは所属村を条件にしないが、[ワールドの村選択中](../resources/js/pages/world/Index.tsx)はチャット欄自体を表示しない。
 - 下書きは画面内で村・全体・DM相手・通常の送り先ごとに保持する。配信範囲と履歴の隔離は Laravel の機能テスト、下書きの切替は `node --test tests/chatComposer.test.mjs` で確認できる。
@@ -535,7 +615,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 `/settings` はゲームSPAから独立したBladeの設定トップ。中心と周囲の設定・登録・削除は `/settings/villages` で行い、従来案の `/settings/map-setting` はそこへ転送する。地図エディターは `setting.hivee-g.com` の `MapSample2.tsx` を移植し、専用のReactエントリーポイントから起動する。
 
-地形の既定値とマスごとの上書きを[管理API](API.md#admin)で管理する。地形全体の周囲可否を変えるときは `PATCH /settings/api/terrains/{terrain}/territory` に新旧の値を送る。マス単位では `PATCH /settings/api/villages/{hex}/developability` に `is_developable` または `is_territory_eligible` を1項目ずつ送る。地形と同じ値を指定した項目はNULLに戻り、以後の地形設定を継承する。
+地形の既定値とマスごとの上書きを[管理API](API.md#admin)で管理する。地形全体の周囲可否を変えるときは `PATCH /settings/api/terrains/{terrain}/territory` に新旧の値を送る。マス単位では `PATCH /settings/api/villages/{hex}/developability` に `is_developable` または `is_territory_eligible` を1項目ずつ送る。地形と同じ値を指定した項目はNULLに戻り、以後の地形設定を継承する。 [追加6地形](#fantasy-terrains)では中心・周囲を許可できない。
 
 管理用の一覧は村詳細と同じ `residents` と `stationedCharacters` の有無を `withExists` で一括取得し、`disable_reason` で制限理由を返す。画面では実効値が可から不可になる操作を無効にする。[VillageController](../app/Http/Controllers/Api/VillageController.php) は保存時に対象の村行をロックしてから `loadExists` で再判定し、制限に該当すれば409を返す。地形の一括変更では上書きのない既存村を保存前に調べ、1件でも該当したら全件の保存を中止する。 開村済みの中心は中心不可に、周囲は周囲不可に変更できない。地形の既定値変更でも継承中の周囲を保護する。開村済みのマスを含む削除は全件中止する。
 

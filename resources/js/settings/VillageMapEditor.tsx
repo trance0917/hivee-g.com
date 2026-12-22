@@ -57,6 +57,8 @@ export default function VillageMapEditor({ prefectures, terrains: initialTerrain
     const [bulk, setBulk] = useState(false);
     const [menu, setMenu] = useState<{hex: string; x: number; y: number} | null>(null);
     const village = menu ? registeredVillages.get(menu.hex) : undefined;
+    // 個別設定と地形設定で同じ固定制限を表示する。ドロップ設定は利用できる。
+    const settlementLocked = village && terrains.find(t => t.code === village.terrain_code)?.settlement_locked;
     // 継承中は地形と逆の値だけ、上書き中は地形に戻す操作だけを提示する。
     function toggleValue(cell: RegisteredVillage, field: Eligibility) {
         return cell[`${field}_override`] === null ? !cell[field] : null;
@@ -74,8 +76,11 @@ export default function VillageMapEditor({ prefectures, terrains: initialTerrain
     let bulkConflict: string | null = null;
     if (terrain) {
         for (const cell of selectedCells) {
-            const reason = conflict(cell, 'is_developable', cell.is_developable_override ?? terrain.is_developable ?? false)
-                ?? conflict(cell, 'is_territory_eligible', cell.is_territory_eligible_override ?? terrain.is_territory_eligible);
+            // 固定地形への変更では元の「可」が解除される。中心・周囲・駐屯中のマスを事前に案内する。
+            const reason = terrain.settlement_locked
+                ? cell.disable_reason ?? conflict(cell, 'is_territory_eligible', false)
+                : conflict(cell, 'is_developable', cell.is_developable_override ?? terrain.is_developable ?? false)
+                    ?? conflict(cell, 'is_territory_eligible', cell.is_territory_eligible_override ?? terrain.is_territory_eligible);
             if (reason) {
                 bulkConflict = `${cell.name || cell.terrain_name}（${cell.hex_id}）${reason}`;
                 break;
@@ -528,6 +533,9 @@ export default function VillageMapEditor({ prefectures, terrains: initialTerrain
                             </button>
                         </li>
                     </ul>
+                    {terrain?.settlement_locked && <p className="mt-2 max-w-56 text-sm text-stone-700">
+                        個別設定は解除され、通行可・中心不可・周囲不可になります。
+                    </p>}
                     {bulkConflict && <p role="status" className="mt-2 max-w-56 text-sm text-rose-800">
                         {bulkConflict} このマスの選択を解除するか、地形を変更してください。
                     </p>}
@@ -553,7 +561,9 @@ export default function VillageMapEditor({ prefectures, terrains: initialTerrain
                     <span className="text-stone-500">{village.hex_id}</span>
                     <span>{village.territory_role === 'center' ? '開村済み・中心' : village.territory_role ? '開村済み・周囲' : '未開村'}</span>
                 </div>
-                {(['is_developable', 'is_territory_eligible'] as const).map(field => {
+                {settlementLocked ? <p className="mt-3 border-t border-[#ead6b0] pt-3 text-sm">
+                    中心拠点・周囲6マスともに不可（固定）です。通行・収穫はできます。
+                </p> : (['is_developable', 'is_territory_eligible'] as const).map(field => {
                     const value = toggleValue(village, field);
                     const reason = conflict(village, field, value);
                     const base = village[`terrain_${field}`];
@@ -576,9 +586,9 @@ export default function VillageMapEditor({ prefectures, terrains: initialTerrain
                         {reason && <p className="mt-1 text-xs text-rose-800">{reason}</p>}
                     </div>;
                 })}
-                <p id="village-change-status" aria-live="polite" className="mt-2 text-center text-xs">
+                {!settlementLocked && <p id="village-change-status" aria-live="polite" className="mt-2 text-center text-xs">
                     {saving ? '保存中…' : error || message || '選択するとすぐに保存されます。'}
-                </p>
+                </p>}
                 {/* 未命名の村も現在のマスから直接ドロップ設定を開ける。 */}
                 <a className="mt-2 block text-center text-sm underline underline-offset-4"
                     href={`/settings/village-drops?hex=${encodeURIComponent(village.hex_id)}`}>村独自ドロップを設定</a>

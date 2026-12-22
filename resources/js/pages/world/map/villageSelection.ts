@@ -1,5 +1,5 @@
 import { cellToBoundary, cellsToMultiPolygon, gridDisk, isValidCell } from 'h3-js';
-import type { Map as WorldMap } from 'maplibre-gl';
+import type { GeoJSONSource, Map as WorldMap } from 'maplibre-gl';
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import type { RegisteredHex } from './registeredHexLayer';
 
@@ -115,6 +115,10 @@ export function villageArea(cells: Cell[], center: string) {
     const members = existing
         ? cells.filter(cell => cell.center_hex_id === center).map(cell => cell.hex_id)
         : gridDisk(center, 1);
+    return { ...villageGeometry(center, members), existing };
+}
+
+function villageGeometry(center: string, members: string[]) {
     // 外周の発光に内側の境界線を含めず、中央だけを金色で示す。
     const outline = cellsToMultiPolygon(members, true);
     const data: FeatureCollection<MultiPolygon | Polygon> = {
@@ -124,38 +128,80 @@ export function villageArea(cells: Cell[], center: string) {
             { type: 'Feature', properties: { center: true }, geometry: { type: 'Polygon', coordinates: [cellToBoundary(center, true)] } },
         ],
     };
-    return { data, outline, existing };
+    return { data, outline };
+}
+
+/** 通常マップには確定した領地だけを描く。接している村の境界が消えないよう中心ごとに結合する。 */
+export function worldVillageAreas(cells: Cell[]): FeatureCollection<MultiPolygon | Polygon> {
+    const groups = new Map<string, string[]>();
+    for (const { hex_id, center_hex_id } of cells) {
+        if (!center_hex_id) continue;
+        const members = groups.get(center_hex_id);
+        if (members) members.push(hex_id);
+        else groups.set(center_hex_id, [hex_id]);
+    }
+
+    const features: FeatureCollection<MultiPolygon | Polygon>['features'] = [];
+    for (const [center, members] of groups) {
+        if (!members.includes(center)) continue;
+        const [boundary, core] = villageGeometry(center, members).data.features;
+        // 1マスだけの旧村には中心の金色を一度だけ重ねる。
+        if (members.length > 1) features.push(boundary);
+        features.push(core);
+    }
+    return { type: 'FeatureCollection', features };
+}
+
+// 通常時も確認時と同じ配色と輪郭を使い、広域では地形や目的地が見えるように光を絞る。
+function addVillageLayers(map: WorldMap, source: string, before: string, mode: 'world' | 'join' | 'found') {
+    const world = mode === 'world';
+    map.addLayer({
+        id: source, type: 'fill', source,
+        paint: {
+            'fill-color': ['case', ['==', ['get', 'center'], true], '#ffda70', mode === 'join' ? '#9cd6ff' : '#9ef3b7'],
+            'fill-opacity': world ? ['interpolate', ['linear'], ['zoom'], 8, 0.10, 11, 0.24, 13, 0.40, 14, 0.46] : 0.52,
+        },
+    }, before);
+    map.addLayer({
+        id: source + '-halo', type: 'line', source,
+        paint: {
+            'line-color': ['case', ['==', ['get', 'center'], true], '#d2962a', mode === 'join' ? '#2b86ea' : '#009e63'],
+            'line-width': world ? ['interpolate', ['linear'], ['zoom'], 8, 1.3, 11, 5, 13, 11, 14, 14] : 14,
+            'line-blur': world ? ['interpolate', ['linear'], ['zoom'], 8, 0.7, 11, 3, 13, 6, 14, 8] : 8,
+            'line-opacity': world ? 0.85 : 0.93,
+        },
+    }, before);
+    map.addLayer({
+        id: source + '-edge', type: 'line', source,
+        paint: {
+            'line-color': '#fff9da',
+            'line-width': world ? ['interpolate', ['linear'], ['zoom'], 8, 0.2, 11, 0.7, 14, 1.8] : 2,
+        },
+    }, before);
+}
+
+const WORLD = 'world-village-areas';
+
+/** 村の数にかかわらず地図全体で1つの描画データを共有し、移動時に中身だけを差し替える。 */
+export function addWorldVillageAreas(map: WorldMap, before: string) {
+    map.addSource(WORLD, { type: 'geojson', data: worldVillageAreas([]), tolerance: 0 });
+    addVillageLayers(map, WORLD, before, 'world');
+}
+
+export function drawWorldVillageAreas(map: WorldMap, cells: Cell[]) {
+    return map.getSource<GeoJSONSource>(WORLD)?.setData(worldVillageAreas(cells));
 }
 
 const SOURCE = 'village-selection';
-const HALO = SOURCE + '-halo';
-const EDGE = SOURCE + '-edge';
 
 /** 確認中だけ村の全体を明るくする。地形や通常の所属村ハイライトには手を加えない。 */
 export function highlightVillage(map: WorldMap, area: NonNullable<ReturnType<typeof villageArea>>) {
     map.addSource(SOURCE, { type: 'geojson', data: area.data, tolerance: 0 });
-    map.addLayer({
-        id: SOURCE, type: 'fill', source: SOURCE,
-        paint: {
-            'fill-color': ['case', ['==', ['get', 'center'], true], '#ffda70', area.existing ? '#9cd6ff' : '#9ef3b7'],
-            'fill-opacity': 0.52,
-        },
-    }, 'hex-fill');
-    map.addLayer({
-        id: HALO, type: 'line', source: SOURCE,
-        paint: {
-            'line-color': ['case', ['==', ['get', 'center'], true], '#d2962a', area.existing ? '#2b86ea' : '#009e63'],
-            'line-width': 14, 'line-blur': 8, 'line-opacity': 0.93,
-        },
-    }, 'hex-fill');
-    map.addLayer({
-        id: EDGE, type: 'line', source: SOURCE,
-        paint: { 'line-color': '#fff9da', 'line-width': 2 },
-    }, 'hex-fill');
+    addVillageLayers(map, SOURCE, 'hex-fill', area.existing ? 'join' : 'found');
     return () => {
         if (!map.getSource(SOURCE)) return;
-        map.removeLayer(EDGE);
-        map.removeLayer(HALO);
+        map.removeLayer(SOURCE + '-edge');
+        map.removeLayer(SOURCE + '-halo');
         map.removeLayer(SOURCE);
         map.removeSource(SOURCE);
     };

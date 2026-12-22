@@ -47,13 +47,20 @@ class CharacterArrivals
             $fairy->stationed_at = $fairy->arrives_at;
             // 遅れて処理しても、実際の到着予定から自然回復する。
             Bosses\FairyHealth::resume($fairy, $fairy->arrives_at->timestamp);
-            if ($destination?->hasSpiritTree()) {
+            // 移動中に開村や周辺への編入があっても、出発時と同じマスの駐屯条件で確定する。
+            if ($destination?->allowsStationing()) {
                 $fairy->village_id = $destination->id;
-                if ($destination->id === $owner->village_id) {
-                    WarehouseStock::unload($owner->id, $fairy->id);
-                }
+            } elseif ($fairy->station_lost && $owner->village_id) {
+                // 移動元も廃村になっていた場合は、現在の所属村を帰還先にする。
+                $fairy->village_id = $owner->village_id;
             }
-            // 旧ルールで出発した場合や移動中に村がなくなった場合は、元の駐屯地に戻す。
+            if ($fairy->station_lost) {
+                $fairy->station_lost = false;
+            }
+            if ($fairy->village_id === $owner->village_id) {
+                WarehouseStock::unload($owner->id, $fairy->id);
+            }
+            // 旧ルールで出発した場合や移動中に駐屯できなくなった場合は、元の駐屯地に戻す。
             $fairy->destination_village_id = null;
             $fairy->departed_at = null;
             $fairy->arrives_at = null;

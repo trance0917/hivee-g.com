@@ -59,6 +59,9 @@ class ShopCheckout
                 if ($stripe) {
                     abort_unless(($intent['amount_jpy'] ?? null) === $pack['amount_jpy']
                         && ($intent['bonus_coins'] ?? null) === $pack['bonus_coins'], 409, '価格または特典が変わりました。再度ご確認ください。');
+                    // テスト商品の価格設定が古い場合、決済を始められない保留注文を作らない。
+                    StripeCheckout::sandboxPrice($pack['base_coins'], $pack['amount_jpy'], $pack['bonus_coins'], $now->getTimestamp());
+
                     return ShopOrder::forceCreate($terms + ['user_id' => $userId, 'reference' => $intent['reference'],
                         'kind' => 'topup', 'status' => 'pending', 'product_code' => $intent['code'], 'quantity' => 1,
                         'stripe_live' => StripeCheckout::live(), 'created_at' => $now]);

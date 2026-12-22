@@ -1,5 +1,5 @@
 import DismissibleDialog from '@/components/DismissibleDialog';
-import LegalLinks from '@/components/LegalLinks';
+import { SalesDisclosureLink } from '@/components/LegalLinks';
 import axios from 'axios';
 import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -94,14 +94,35 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
         setError('');
         setMissing(null);
         setOrder(null);
-        // 戻りURLや再読み込みはGETだけ。未確定時にも自動で新しい決済を開始しない。
+        // 戻りURLや再読み込みはGETで明細を読み、未確定のStripe注文だけを照合する。
+        // 自動確認から購入APIを呼ばず、新しい決済を開始しない。
+        let timer: number | undefined;
         if (reference) {
-            axios
-                .get<Order>('/api/shop/orders/' + encodeURIComponent(reference), {
-                    signal: controller.signal,
-                    loadingScope: scope,
-                })
-                .then(({ data }) => {
+            const url = '/api/shop/orders/' + encodeURIComponent(reference);
+            const options = { signal: controller.signal, loadingScope: false as const };
+            let found = false;
+            const readReceipt = async (attempt = 0) => {
+                try {
+                    let { data } = await axios.get<Order>(url, options);
+                    if (controller.signal.aborted) return;
+                    found = true;
+                    if (data.kind === 'topup' && data.provider === 'stripe' && data.status === 'pending') {
+                        // 通知より先に戻ったときは初回だけStripeを照合。処理中なら以降は自分の明細だけを読む。
+                        if (attempt === 0) {
+                            try {
+                                data = (await axios.post<Order>(url + '/verify', {}, options)).data;
+                            } catch (cause) {
+                                // 外部照会の一時的な障害中も、通知による確定を待てるようにする。
+                                if (!axios.isAxiosError(cause) || (cause.response && cause.response.status !== 503 && cause.response.status !== 429)) throw cause;
+                            }
+                        }
+                        if (controller.signal.aborted) return;
+                        const delay = [1000, 2000, 4000, 8000][attempt];
+                        if (data.status === 'pending' && !data.can_resume && delay) {
+                            timer = window.setTimeout(() => void readReceipt(attempt + 1), delay);
+                            return;
+                        }
+                    }
                     if (!controller.signal.aborted) {
                         setOrder(data);
                         if (resumeFairy(data, userId)) {
@@ -112,17 +133,20 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                         if (data.reference === pendingIntent(storageKey)?.reference && ref === data.reference)
                             sessionStorage.removeItem(storageKey);
                     }
-                })
-                .catch((cause) => {
+                } catch (cause) {
                     if (!controller.signal.aborted) {
-                        setMissing(cause.response?.status === 404 ? reference : null);
+                        // 照合だけが失敗した既存の注文に、新規注文の再試行ボタンを出さない。
+                        const missingOrder = !found && axios.isAxiosError(cause) && cause.response?.status === 404;
+                        setMissing(missingOrder ? reference : null);
                         setError(
-                            cause.response?.status === 404
+                            missingOrder
                                 ? '注文を確認できませんでした。'
                                 : '取引の状態を取得できませんでした。',
                         );
                     }
-                });
+                }
+            };
+            void readReceipt();
         } else {
             axios
                 .get<Catalog>('/api/shop', { signal: controller.signal, loadingScope: scope })
@@ -133,7 +157,10 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                     if (!controller.signal.aborted) setError('ショップの読み込みに失敗しました。');
                 });
         }
-        return () => controller.abort();
+        return () => {
+            controller.abort();
+            window.clearTimeout(timer);
+        };
     }, [reference, ref, userId, storageKey, scope, version]);
 
     function back() {
@@ -241,10 +268,11 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                     {purchaseError && <p role="alert">{purchaseError}</p>}
                     {reference ? (
                         <>
+                            {!error && order?.reference !== reference && <p role="status" className="py-4">購入明細を確認しています…</p>}
                             {order && order.reference === reference && (
                                 <Receipt order={order} refresh={() => reload((v) => v + 1)} />
                             )}
-                            {order?.reference === reference && order.status === 'pending' && order.provider === 'stripe' && (
+                            {order?.reference === reference && order.status === 'pending' && order.provider === 'stripe' && order.can_resume && (
                                 <button className="shop-link" disabled={busy} onClick={() => purchase({
                                     reference: order.reference, code: order.product_code, kind: 'topup', quantity: 1,
                                     amount_jpy: order.amount_jpy, bonus_coins: order.bonus_coins,
@@ -286,9 +314,9 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                         </button>
                                     </div>
                                 )}
-                                {page === 'shop' && <>
-                                    {/* 移行前の購入分しかない人にも期限の有無を伝える。 */}
-                                    {(!!catalog.lots?.length || catalog.legacy_paid > 0) && <details className="mt-2 text-sm">
+                                {/* 移行前の購入分しかない人にも期限の有無を伝える。 */}
+                                {page === 'shop' && (!!catalog.lots?.length || catalog.legacy_paid > 0) && (
+                                    <details className="mt-2 text-sm">
                                         <summary className="cursor-pointer py-1">コインの有効期限（日本時間）</summary>
                                         <ul className="max-h-36 overflow-y-auto">
                                             {catalog.lots.map((lot, index) => <li key={index}>
@@ -296,9 +324,8 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                             </li>)}
                                         </ul>
                                         {catalog.legacy_paid > 0 && <small>移行前の残高　{number(catalog.legacy_paid)} コイン（期限なし）</small>}
-                                    </details>}
-                                    <LegalLinks context="shop" />
-                                </>}
+                                    </details>
+                                )}
                                 <div hidden={page !== 'shop'}>
                                     <ShopProducts
                                         products={catalog.products}
@@ -371,7 +398,9 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                         </small>
                                         <small>ボーナスを含め付与から1年間有効。追加購入で期限は延長されません。</small>
                                         {/* 決済に進む直前に、選択中の総数と価格を確認してプランを選び直せる。 */}
-                                        <LegalLinks context="shop" />
+                                        <div className="legal-links flex min-h-9 justify-center">
+                                            <SalesDisclosureLink />
+                                        </div>
                                         <div className="shop-actions">
                                             <div className="shop-payment" aria-live="polite">
                                                 {pack && <small>受取合計　{number(pack.base_coins + pack.bonus_coins)} コイン</small>}
@@ -469,7 +498,6 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                         )
                     )}
                     {/* 商品確認・明細・エラーでも問い合わせ先に戻れるようにする。 */}
-                    {(reference || !catalog || (page !== 'shop' && page !== 'packs')) && <LegalLinks context="shop" />}
                 </div>
             </PanelFrame>
         </DismissibleDialog>

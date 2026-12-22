@@ -9,6 +9,7 @@ import VillageStats, { type StationedFairy } from './VillageStats';
 import HuntingMasteryInfo, { type HuntingMastery } from './HuntingMasteryInfo';
 import type { Trip } from '../expeditions/types';
 import VillageTransferDialog from './VillageTransferDialog';
+import { useWorldSocial } from '../social/worldSocial';
 import VillageSettingsIcon from '../settings/VillageSettingsIcon';
 import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { readSpiritTreeGrowth, treeAtLevel } from '../../map/spiritTreeGrowth';
@@ -24,9 +25,13 @@ type VillageDetails = {
     stationed_preview: StationedFairy[];
     level: number;
     can_join: boolean;
+    can_station: boolean;
+    can_found: boolean;
     center_hex_id: string | null;
     center_name: string | null;
     mayor_name: string | null;
+    mayor_user_id: number | null;
+    disbands_at: string | null;
     bonus_terrains: TerrainBonus[];
     harvest_items: HarvestItem[];
     hunting_mastery: HuntingMastery | null;
@@ -51,6 +56,7 @@ export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
     }, [isOpen]);
     const characters = useCharacters();
     const user = useUser();
+    const { openProfile } = useWorldSocial();
     const home = user?.village_id;
     const villageSettingsHex = useWorldUIStore(state => state.villageSettingsHex);
     const setVillageSettingsHex = useWorldUIStore(state => state.setVillageSettingsHex);
@@ -89,6 +95,7 @@ export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
     const village = current && 'village' in current ? current.village : null;
     const title = village?.name || '村の情報';
     const centerHex = village?.center_hex_id;
+    const mayorId = village?.mayor_user_id;
     const isHome = village && village.id === home && activeHex === user?.village?.hex_id;
     // 奉納直後は地図の取得時より新しい所属村のレベルで図版と段階をそろえる。
     const tree = village?.can_join ? treeAtLevel(readSpiritTreeGrowth(), isHome ? user.village.level : village.level) : undefined;
@@ -116,9 +123,10 @@ export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
                         onClick={() => setVillageSettingsHex(activeHex)}>
                         <VillageSettingsIcon className="size-4"/>
                     </button>}
-                    {village?.can_join && !!home && home !== village.id && <button type="button"
-                        className="relative mr-2 mb-1 self-end rounded border border-amber-800/35 bg-amber-50/80 px-2 py-0.5 text-xs text-amber-950 hover:bg-amber-100"
-                        onClick={() => setTransferHex(activeHex)}>この村に移籍</button>}
+                    {/* 既存村の中心か、7マスを確保できる空き地だけを移籍先にする。 */}
+                    {village && (village.can_join || village.can_found) && !!home && home !== village.id && <button type="button"
+                        className="relative mr-8 min-h-7 shrink-0 self-end rounded border border-amber-800/35 bg-amber-50/80 px-2 py-0.5 text-xs text-amber-950 hover:bg-amber-100"
+                        onClick={() => setTransferHex(activeHex)}>{village.can_found ? 'ここに開村して移籍' : 'この村に移籍'}</button>}
                 </>}
                 loadingScope={loadingScope} compactSpinner onClose={() => closeWindow('hexInfo')}>
                 {village && activeHex ? (
@@ -130,7 +138,19 @@ export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
                                     onClick={() => openVillageInfo(centerHex)}>
                                     {village.center_name ?? '村'}の中心を見る ›
                                 </button>}
-                            <span className="break-all"><span className="mr-2 text-stone-500">村長</span>{village.mayor_name ?? '不在'}</span>
+                            <span className="break-all"><span className="mr-2 text-stone-500">村長</span>
+                                {mayorId && home
+                                    ? <button type="button" aria-label={village.mayor_name + 'の村民手帳を開く'}
+                                        onClick={() => openProfile(mayorId)}
+                                        className="min-h-7 break-all text-emerald-900 underline underline-offset-4 hover:text-emerald-700">
+                                        {village.mayor_name}
+                                    </button>
+                                    : village.mayor_name ?? '不在'}
+                            </span>
+                            {/* 周辺から見たときも、駐屯だけでは廃村を防げないことを知らせる。 */}
+                            {village.disbands_at && <span className="text-amber-900">
+                                {new Date(village.disbands_at).toLocaleString('ja-JP', {timeZone: 'Asia/Tokyo'})}（日本時間）廃村予定。入村で取り消されます。
+                            </span>}
                         </div>}
                         {/* 精霊樹の経験値は所属村だけに表示し、妖精と同じく同期した値を使う。 */}
                         {isHome && typeof user.village.exp_progress_percent === 'number' &&
@@ -138,9 +158,9 @@ export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
                                 <progress value={user.village.exp_progress_percent} max={100} />
                                 <span>{user.village.exp_progress_percent.toFixed(2)}%</span>
                             </label>}
-                        {/* 入村と駐屯は同じ条件。不可のマスでは人数欄・一覧・妖精のプレビューをまとめて省く。 */}
-                        {village.can_join && <VillageStats key={activeHex + ':' + home} hex={activeHex}
-                            residents={village.residents_count} stationed={village.stationed_characters_count}
+                        {/* 村人は中心だけ。周囲や空き地の駐屯数は選んだマスのものを表示する。 */}
+                        {(village.can_join || village.can_station) && <VillageStats key={activeHex + ':' + home + ':' + village.can_join} hex={activeHex}
+                            residents={village.can_join ? village.residents_count : null} stationed={village.stationed_characters_count}
                             ownStationed={ownStationed} preview={village.stationed_preview} />}
                         <VillageHarvestItems key={village.id} items={village.harvest_items} />
                         {village.hunting_mastery && <HuntingMasteryInfo key={detailKey} mastery={village.hunting_mastery}/>}
@@ -152,7 +172,9 @@ export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
                                 <strong>{village.travel_bonus.reduction_bps / 100}%短縮{village.travel_bonus.reduction_bps === 8000 && '（上限）'}</strong>
                             </span>
                         </div>}
-                        {village.bonus_terrains?.length > 0 && <TerritoryBonuses bonuses={village.bonus_terrains} />}
+                        {/* 周囲マスの応答にも村全体の内訳が含まれる。各マスでは上の移動短縮率だけを示す。 */}
+                        {centerHex === activeHex && village.bonus_terrains?.length > 0 &&
+                            <TerritoryBonuses key={detailKey} bonuses={village.bonus_terrains} />}
                     </div>
                 ) : (
                     <p className="px-2 py-1 text-sm text-slate-500" role="status">

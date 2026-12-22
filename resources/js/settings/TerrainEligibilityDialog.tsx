@@ -4,6 +4,8 @@ import DismissibleDialog from '@/components/DismissibleDialog';
 export type TerrainDefaults = {
     code: string;
     name: string;
+    // 中心・周囲ともに上書きできない地形は、サーバーの設定に合わせて表示専用にする。
+    settlement_locked: boolean;
     is_developable: boolean | null;
     is_territory_eligible: boolean;
 };
@@ -77,12 +79,12 @@ export default function TerrainEligibilityDialog({ terrains, onSave, onClose }: 
                         <th scope="row" className="pl-4 text-left font-normal">{t.name}</th>
                         <td>{t.is_developable ? '可' : '不可'}</td>
                         <td className={t.is_territory_eligible ? 'text-emerald-800' : 'text-rose-800'}>{t.is_territory_eligible ? '可' : '不可'}</td>
-                        <td className="py-1"><button type="button" disabled={!!saving}
+                        <td className="py-1">{t.settlement_locked ? '不可（固定）' : <button type="button" disabled={!!saving}
                             aria-label={`${t.name}の周囲設定を${t.is_territory_eligible ? '不可' : '可'}にする`}
                             onClick={() => change(t)}
                             className="min-h-11 cursor-pointer rounded border border-[#c9a56a] px-2 whitespace-nowrap enabled:hover:bg-[#f2e8d4] disabled:opacity-60">
                             {saving === t.code ? '保存中…' : t.is_territory_eligible ? '不可にする' : '可にする'}
-                        </button></td>
+                        </button>}</td>
                     </tr>)}</tbody>
                 </table>
             </div>

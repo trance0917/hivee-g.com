@@ -60,6 +60,13 @@ final class VillageTerritoryMigrationTest extends TestCase
         $this->assertEqualsCanonicalizing(['shrine', 'temple', 'amusement'],
             DB::table('terrains')->where('is_territory_eligible', false)->pluck('code')->all());
         $this->assertDatabaseHas('terrains', ['code' => 'river', 'is_developable' => false, 'is_territory_eligible' => true]);
+        // 既存データでは入村歴のない土地と有人村を除いて、導入時点から7日後を期限にする。
+        $at = $this->freezeSecond();
+        $vacancies = require database_path('migrations/2026_12_21_010000_schedule_village_disbandment.php');
+        $vacancies->up();
+        $this->assertSame([3, 4, 5], DB::table('villages')->where('disbands_at', $at->copy()->addDays(7))->orderBy('id')->pluck('id')->all());
+        $this->assertSame(2, DB::table('villages')->whereNull('disbands_at')->count());
+        $vacancies->down();
         $migration->down();
         $this->assertDatabaseCount('villages', 5);
         $this->assertDatabaseHas('villages', ['name' => '旧村', 'level' => 2, 'exp' => 500]);

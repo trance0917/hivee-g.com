@@ -32,6 +32,8 @@ final class GpsHarvestController extends Controller
         $owner = $request->user();
         $viewer = $request->header('X-World-User-Id');
         abort_if($viewer !== null && $viewer !== (string) $owner->id, 409, 'ログイン状態が変わりました。画面を更新してください。');
+        // 村選択中は前回結果の取得・現在地の確認・収穫のすべてを止める。
+        GpsHarvest::requireMembership($owner);
 
         return $owner;
     }

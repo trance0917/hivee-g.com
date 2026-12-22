@@ -21,6 +21,10 @@ final class ExpeditionClock
             if (! $trip) {
                 return false;
             }
+            // 廃村による所属先の解除と収穫時の村への加算を直列化する。
+            if ($trip->state === 'outbound') {
+                $trip->setRelation('members', $trip->members()->lockForUpdate()->get());
+            }
             if ($trip->members->isEmpty()) {
                 // 進行中に全員のアカウントが削除された遠征は、次の期限を塞がないよう閉じる。
                 $trip->update(['state' => 'cancelled', 'next_at' => null]);
@@ -130,6 +134,11 @@ final class ExpeditionClock
             }
             $rewards = HarvestCollection::record($owner->id, $member->rewards);
             app(ExperienceService::class)->awardOnce($fairy, 'harvest_expedition', $member->id, $member->exp);
+            // 旧駐屯地が廃村なら、帰着時点の所属村で通常どおり収穫物を荷下ろしする。
+            if ($fairy->station_lost && $owner->village_id) {
+                $fairy->village_id = $owner->village_id;
+                $fairy->station_lost = false;
+            }
             $bag = null;
             $unload = $owner->village_id === $fairy->village_id;
             if ($unload) {

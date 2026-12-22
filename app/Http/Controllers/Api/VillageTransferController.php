@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Village;
 use App\Services\CharacterArrivals;
+use App\Services\VillageFounding;
 use App\Services\VillageSuccession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,12 +25,16 @@ class VillageTransferController extends Controller
     public function preview(Request $request, Village $village): JsonResponse
     {
         $user = $request->user()->fresh();
-        $this->checkEligibility($user, $village, now());
+        $founding = $village->center_village_id === null;
+        $this->checkEligibility($user, $village, now(), $founding);
+        // 空き地なら、初回開村と同じ7マスと地形ボーナスを確認してから移籍する。
+        $land = $founding ? VillageFounding::preview($village) : null;
 
         return response()->json([
             'origin_id' => $user->village_id,
             'previous_transfer' => $user->village_transfer_token,
             'cooldown_hours' => config('village.transfer_cooldown_hours'),
+            ...($land ? ['founding_version' => $land['version'], 'bonus_terrains' => $land['bonus_terrains']] : []),
         ]);
     }
 
@@ -39,6 +44,7 @@ class VillageTransferController extends Controller
             'origin_id' => ['required', 'integer'], 'previous_transfer' => ['present', 'nullable', 'uuid'],
             'reference' => ['required', 'uuid'], 'cooldown_hours' => ['required', 'integer', 'min:0'],
             'successor_id' => ['nullable', 'integer', 'min:1'],
+            'founding_version' => ['sometimes', 'string', 'size:64'],
         ]);
         DB::transaction(function () use ($request, $village, $input) {
             $owner = User::query()->lockForUpdate()->findOrFail($request->user()->id);
@@ -51,12 +57,15 @@ class VillageTransferController extends Controller
             $hours = config('village.transfer_cooldown_hours');
             abort_if($hours !== (int) $input['cooldown_hours'], 409, '待機期間が変わりました。もう一度確認してください。');
             // 双方向の移籍でも村を取る順序をそろえ、退村時の引き継ぎと移籍先への所属を一緒に確定する。
+            // 開村の場合は移籍元だけを先に取り、候補地7マスは claim 内で主キー順にロックする。
+            $founding = isset($input['founding_version']);
             $villages = Village::with(['terrain' => fn ($q) => $q->sharedLock()])
-                ->whereKey([$owner->village_id, $village->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $target = $villages->get($village->id);
+                ->whereKey($founding ? [$owner->village_id] : [$owner->village_id, $village->id])
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $target = $founding ? $village : $villages->get($village->id);
             abort_unless($target && $villages->has($owner->village_id), 409, '村の状態が変わりました。選び直してください。');
             $at = now();
-            $this->checkEligibility($owner, $target, $at);
+            $this->checkEligibility($owner, $target, $at, $founding);
 
             // 移籍時刻までに到着済みの妖精は旧村で先に確定。未来の移動先・荷物には触れない。
             if ($owner->characters()->whereNotNull('harvest_expedition_id')->exists()) {
@@ -65,6 +74,10 @@ class VillageTransferController extends Controller
             CharacterArrivals::settleForOwner($owner, $at);
             // 移籍前の回復率を、移籍後の経過時間に適用しない。
             app(\App\Services\Bosses\Settlement::class)->beforeTransfer($owner, $at->timestamp);
+            if ($founding) {
+                // 他の人が開村済みなら中止する。本人が確認していない既存村への移籍に切り替えない。
+                $target = VillageFounding::claim($owner, $target, $input['founding_version'], $at);
+            }
             VillageSuccession::handOver($owner, $villages->get($owner->village_id), $input['successor_id'] ?? null);
             $owner->enterVillage($target, $at);
             $owner->village_transfer_available_at = $hours ? $at->copy()->addHours($hours) : null;
@@ -77,11 +90,13 @@ class VillageTransferController extends Controller
         return $initialData($request);
     }
 
-    private function checkEligibility(User $user, Village $target, Carbon $at): void
+    private function checkEligibility(User $user, Village $target, Carbon $at, bool $founding): void
     {
         abort_if(!$user->village_id, 409, '先に初回入村を完了してください。');
         abort_if($user->village_id === $target->id, 409, 'すでにこの村に所属しています。');
-        abort_unless($target->hasSpiritTree(), 422, 'この村には移籍できません。');
+        if (! $founding) {
+            abort_unless($target->hasSpiritTree(), 422, 'この村には移籍できません。');
+        }
         $until = $user->village_transfer_available_at;
         if ($until && $until->gt($at)) {
             $minutes = (int) ceil($at->diffInSeconds($until) / 60);

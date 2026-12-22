@@ -133,6 +133,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/', [ShopController::class, 'index']);
         Route::get('/orders', [ShopController::class, 'history']);
         Route::get('/orders/{reference}', [ShopController::class, 'show'])->whereUuid('reference');
+        // 決済後の自動照合は注文作成と分け、外部照会の頻度を利用者ごとに制限する。
+        Route::post('/orders/{reference}/verify', [ShopController::class, 'verify'])->whereUuid('reference')
+            ->middleware('throttle:12,1,shop-verify-');
         Route::post('/orders', [ShopController::class, 'store'])->middleware('throttle:30,1,shop-checkout-');
     });
     Route::get('/chat/recipient', [ChatController::class, 'recipient'])

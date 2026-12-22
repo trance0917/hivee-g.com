@@ -138,7 +138,15 @@ final class ExpeditionBooking
             abort_unless($trip->state === 'waiting' && $trip->next_at->isFuture() && ! $trip->members()->whereNotNull('departed_at')->exists(), 409, 'すでに出発しました。');
             foreach ($member->host ? $trip->members : [$member] as $m) {
                 ExpeditionSupplies::release($m, false);
-                Character::whereKey($m->character_id)->update(['harvest_expedition_id' => null]);
+                // 予約中に駐屯地がなくなった場合は、出発を取り消した時点で所属村に戻す。
+                $resident = User::withTrashed()->lockForUpdate()->findOrFail($m->user_id);
+                $character = Character::lockForUpdate()->findOrFail($m->character_id);
+                $character->harvest_expedition_id = null;
+                if ($character->station_lost && $resident->village_id) {
+                    VillageDisbandment::restation($character, $resident);
+                } else {
+                    $character->save();
+                }
                 $m->update(['cancelled' => true]);
             }
             if ($member->host) {

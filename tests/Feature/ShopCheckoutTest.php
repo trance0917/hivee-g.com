@@ -16,10 +16,26 @@ class ShopCheckoutTest extends TestCase
 {
     private const URL = '/api/shop/orders';
 
+    public function test_sandbox_rejects_missing_price_before_creating_a_pending_order(): void
+    {
+        // カタログ更新漏れで利用者の購入履歴に再開できない注文を残さない。
+        config([
+            'shop.stripe.enabled' => true, 'shop.stripe.secret' => 'sk_test_fixture',
+            'shop.stripe.webhook' => 'whsec_fixture', 'shop.stripe.sandbox_catalog_from' => '1',
+            'shop.stripe.sandbox_prices' => [],
+        ]);
+        $this->mock(\App\Services\StripeCheckout::class)->shouldNotReceive('start');
+        $this->postJson(self::URL, $this->topup('2000') + ['amount_jpy' => 3200, 'bonus_coins' => 100])
+            ->assertStatus(503);
+        $this->assertDatabaseCount('shop_orders', 0);
+        $this->assertDatabaseCount('shop_coin_entries', 0);
+    }
+
     public function test_stripe_requires_a_signed_matching_payment_and_replay_is_safe(): void
     {
         // 外部決済を発生させず、SDKの署名照合から台帳記録までを通す。
-        config(['shop.stripe.enabled'=>true, 'shop.stripe.secret'=>'sk_test_fixture', 'shop.stripe.webhook'=>'whsec_fixture']);
+        config(['shop.stripe.enabled'=>true, 'shop.stripe.secret'=>'sk_test_fixture', 'shop.stripe.webhook'=>'whsec_fixture',
+            'shop.stripe.sandbox_catalog_from' => '1']);
         $stripe = new class extends \App\Services\StripeCheckout {
             public array $fixture;
             protected function session(\App\Models\ShopOrder $order): array
@@ -50,6 +66,56 @@ class ShopCheckoutTest extends TestCase
         $send($paid)->assertNoContent();
         $this->assertDatabaseCount('shop_coin_entries', 1);
         $this->assertDatabaseHas('shop_coin_lots', ['remaining'=>100]);
+    }
+
+    public function test_stripe_return_verifies_only_the_owners_saved_session_before_a_late_webhook(): void
+    {
+        // Stripeの戻りと通知の順序が入れ替わっても、同じ明細を返し、新しいセッションを作らない。
+        config(['shop.stripe.enabled' => true, 'shop.stripe.secret' => 'sk_test_fixture',
+            'shop.stripe.webhook' => 'whsec_fixture', 'shop.stripe.sandbox_catalog_from' => '1']);
+        $stripe = new class extends \App\Services\StripeCheckout {
+            public array $fixture;
+            public array $sessions = [];
+
+            protected function session(\App\Models\ShopOrder $order): array
+            {
+                $this->sessions[] = $order->provider_reference;
+
+                return $this->fixture ??= [
+                    'id' => 'cs_test_return', 'object' => 'checkout.session', 'livemode' => false,
+                    'metadata' => ['hivee_order' => (string) $order->id, 'hivee_user' => (string) $order->user_id],
+                    'mode' => 'payment', 'currency' => 'jpy', 'client_reference_id' => $order->reference,
+                    'amount_total' => 50000, 'status' => 'open', 'payment_status' => 'unpaid',
+                    'url' => 'https://checkout.stripe.com/test',
+                ];
+            }
+        };
+        $this->app->instance(\App\Services\StripeCheckout::class, $stripe);
+        $intent = $this->topup('31250') + ['amount_jpy' => 50000, 'bonus_coins' => 7812];
+        $url = self::URL.'/'.$intent['reference'];
+        $this->postJson(self::URL, $intent)->assertOk()->assertJsonPath('status', 'pending');
+        $this->actingAs(User::findOrFail(2))->postJson($url.'/verify')->assertNotFound();
+        $this->actingAs(User::findOrFail(1))->getJson($url)->assertOk()->assertJsonPath('status', 'pending');
+        $this->assertSame([null], $stripe->sessions);
+        $this->postJson($url.'/verify')->assertOk()->assertJsonPath('can_resume', true)
+            ->assertJsonMissingPath('checkout_url')->assertJsonMissingPath('provider_reference');
+
+        // 入金待ちの段階では再開も付与も行わず、金額が異なる応答は拒否する。
+        $stripe->fixture['status'] = 'complete';
+        $this->postJson($url.'/verify')->assertOk()->assertJsonPath('status', 'pending')->assertJsonMissingPath('can_resume');
+        $stripe->fixture['payment_status'] = 'paid';
+        $stripe->fixture['payment_intent'] = 'pi_test_return';
+        $stripe->fixture['amount_total'] = 1;
+        $this->postJson($url.'/verify')->assertConflict();
+        $this->assertDatabaseCount('shop_coin_entries', 0);
+        $stripe->fixture['amount_total'] = 50000;
+        $this->postJson($url.'/verify')->assertOk()->assertJsonPath('status', 'completed')
+            ->assertJsonPath('entry.delta', 39062)->assertJsonMissingPath('can_resume');
+        $stripe->reconcile($stripe->fixture);
+        $this->postJson($url.'/verify')->assertOk()->assertJsonPath('entry.balance_after', 39062);
+        $this->assertSame([null, 'cs_test_return', 'cs_test_return', 'cs_test_return', 'cs_test_return'], $stripe->sessions);
+        $this->assertDatabaseCount('shop_coin_entries', 1);
+        $this->assertDatabaseCount('shop_coin_lots', 1);
     }
 
     public function test_pre_migration_paid_balance_and_free_credit_survive_expiry(): void
@@ -96,7 +162,8 @@ class ShopCheckoutTest extends TestCase
         } else {
             $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         }
-        config(['shop.mock_payments' => true]);
+        // ローカルのStripe接続設定を引き継がず、決済を検証するテストだけ明示的に有効化する。
+        config(['shop.mock_payments' => true, 'shop.stripe.enabled' => false, 'shop.stripe.sandbox_catalog_from' => null]);
         Schema::create('users', function (Blueprint $t) {
             $t->id();
             $t->string('name');
@@ -565,7 +632,7 @@ class ShopCheckoutTest extends TestCase
         $this->assertDatabaseCount('shop_coin_entries', 1);
     }
 
-    public function test_catalog_has_nine_exact_packs_and_only_saleable_items(): void
+    public function test_catalog_has_exact_packs_and_only_saleable_items(): void
     {
         $harvestId = DB::table('item_categories')->where('code', 'harvest')->value('id');
         DB::table('items')->insert(['code' => 'rice', 'name' => '米', 'category_id' => $harvestId, 'shop_price_coins' => 1]);
@@ -582,7 +649,8 @@ class ShopCheckoutTest extends TestCase
             $totals[] = [$p['amount_jpy'], $p['base_coins'], $p['bonus_percent'], $p['base_coins'] + $p['bonus_coins']];
         }
         $this->assertSame([[160, 100, 0, 100], [480, 300, 0, 300], [800, 500, 0, 500], [1600, 1000, 0, 1000],
-            [3200, 2000, 5, 2100], [4800, 3000, 7, 3210], [8000, 5000, 10, 5500], [16000, 10000, 15, 11500], [30000, 18750, 20, 22500]], $totals);
+            [3200, 2000, 5, 2100], [4800, 3000, 7, 3210], [8000, 5000, 10, 5500], [16000, 10000, 15, 11500],
+            [30000, 18750, 20, 22500], [50000, 31250, 25, 39062]], $totals);
         $this->assertSame([50, 90, 130, 80, 100], array_column($data['products'], 'price'));
         $this->assertSame('喜びの稲鈴', $data['products'][0]['name']);
         $ticket = collect($data['products'])->firstWhere('code', 'warehouse_expansion_ticket');
@@ -600,6 +668,20 @@ class ShopCheckoutTest extends TestCase
         $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $feather['id'], 'quantity' => 1]);
         $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $ticketId, 'quantity' => 1]);
         $this->postJson(self::URL, array_replace($this->bell(), ['code' => 'rice', 'unit_coins' => 1]))->assertUnprocessable();
+    }
+
+    public function test_fifty_thousand_yen_pack_credits_the_advertised_whole_coins_once(): void
+    {
+        // 25%の端数は切り捨て、注文の再送後も履歴・残高・期限別の残数が一致する。
+        $request = $this->topup('31250') + ['amount_jpy' => 50000, 'bonus_coins' => 7812];
+        $this->postJson(self::URL, $request)->assertOk()
+            ->assertJsonPath('amount_jpy', 50000)->assertJsonPath('base_coins', 31250)
+            ->assertJsonPath('bonus_percent', 25)->assertJsonPath('bonus_coins', 7812)
+            ->assertJsonPath('entry.balance_after', 39062);
+        $this->postJson(self::URL, $request)->assertOk();
+        $this->getJson('/api/shop')->assertOk()->assertJsonPath('balance', 39062);
+        $this->assertDatabaseCount('shop_coin_lots', 1);
+        $this->assertDatabaseHas('shop_coin_lots', ['remaining' => 39062]);
     }
 
     public function test_payment_retries_and_return_page_reads_credit_only_once(): void

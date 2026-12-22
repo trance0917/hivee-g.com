@@ -29,7 +29,8 @@ final class UserFollowController
             // フォロー一覧などの共通カードには含めず、手帳を開いたときにだけ返す。
             'bio' => $user->bio,
             'village' => $village ? [
-                'name' => $village->display_name, 'hex_id' => $village->hex_id, 'can_station' => $village->hasSpiritTree(),
+                // 手帳から地図へ移動した場合も、旗ボタンの条件を統一する。
+                'name' => $village->display_name, 'hex_id' => $village->hex_id, 'can_station' => $village->allowsStationing(),
                 'center' => [(float) $village->longitude, (float) $village->latitude],
             ] : null,
         ];

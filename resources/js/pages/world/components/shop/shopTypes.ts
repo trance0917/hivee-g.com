@@ -37,6 +37,8 @@ export type Catalog = { balance: number; paid_balance: number; gachas: Gacha[]; 
     lots: {remaining:number; expires_at:string}[]; legacy_paid:number };
 export type Intent = { reference: string; kind: Exclude<OrderKind,'expiry'>; code: string; quantity: number; unit_coins?: number; quote?: string; amount_jpy?: number; bonus_coins?: number };
 export type Order = {
+    // 本人の未払い注文で支払いを再開できるとサーバーが確認したときだけ付く。
+    can_resume?: boolean;
     checkout_url?: string;
     product_code: string;
     reference: string;

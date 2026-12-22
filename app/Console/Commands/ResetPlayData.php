@@ -43,7 +43,8 @@ final class ResetPlayData extends Command
     ];
 
     private const BLANK = [
-        'name' => null, 'name_changed_at' => null, 'flag_filename' => null, 'founded_at' => null,
+        // 再開村に以前の廃村予定を引き継がない。
+        'name' => null, 'name_changed_at' => null, 'flag_filename' => null, 'founded_at' => null, 'disbands_at' => null,
         'center_village_id' => null, 'mayor_user_id' => null, 'has_had_residents' => false,
         'level' => 1, 'exp' => 0,
     ];

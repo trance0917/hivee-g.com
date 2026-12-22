@@ -2,6 +2,8 @@
 
 2026年12月20日。初回点検後、API制限、村チャット、奉納案内、貢献率表示、回復後の派遣、注文照会の6件を修正。旧経験値の扱い、マス削除、通行の3件は[運用方針](DECISIONS.md)を確認した。実データの更新は行っていない。本番反映・実環境での再現は未確認。
 
+この点検の38地形は当時の初期マスタを指す。12月22日の[14地形の廃止](ARCHITECTURE.md#terrain-retirement)、[6地形の追加](ARCHITECTURE.md#fantasy-terrains)、[湖の追加](ARCHITECTURE.md#lake-terrain)後の構成は、[31地形の通常品](terrain_resources_proposal.md)と[共通エピック](TERRAIN_EPICS.md)を参照。
+
 ## データと回数制限
 
 <a id="exp-migration"></a>

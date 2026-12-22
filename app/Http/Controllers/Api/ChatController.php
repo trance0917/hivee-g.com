@@ -11,6 +11,7 @@ use App\Models\ChatBan;
 use App\Models\User;
 use App\Services\ChatMutes;
 use App\Services\NormalChat;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -22,51 +23,65 @@ use Illuminate\Validation\ValidationException;
  */
 class ChatController extends Controller
 {
+    private const HISTORY_LIMIT = 50;
+
     public function index(Request $request, NormalChat $normal): JsonResponse
     {
+        // タブは検索範囲を狭めるだけ。所属村、送受信者、通常の閲覧権限はサーバーで決める。
+        $filter = $request->validate(['filter' => ['sometimes', 'string', 'in:all,village,direct,global,normal']])['filter'] ?? 'all';
         $user = $request->user('sanctum');
         $userId = $user?->id;
         $villageId = $user?->village_id;
-        $limit = 200;
-
-        // 旧DM行にはユーザー公開IDスナップショットがないため、関係をまとめて取得する。
-        $withUsers = ['user:id,name,text_id,avatar', 'recipient:id,name,text_id,avatar'];
 
         // 種別ごとの上限をミュート中の投稿で埋めない。自分から相手へ送った個人チャットは残す。
-        $visible = ChatMessage::query()->with($withUsers)->orderByDesc('id')->limit($limit);
+        $visible = ChatMessage::query()->orderByDesc('chat_messages.id')->limit(self::HISTORY_LIMIT);
         if ($userId !== null) {
             $visible->whereNotExists(ChatMutes::matchingAuthor($userId));
         }
 
-        $global = (clone $visible)->where('type', ChatMessageType::Global->value)->get();
-
-        $village = $villageId !== null
-            ? (clone $visible)
+        $messages = new Collection();
+        if ($filter === 'all' || $filter === 'global') {
+            $messages = (clone $visible)->where('type', ChatMessageType::Global->value)->get();
+        }
+        if ($villageId !== null && ($filter === 'all' || $filter === 'village')) {
+            $messages = $messages->concat((clone $visible)
                 ->where('type', ChatMessageType::VillageMember->value)
                 ->where('target_id', $villageId)
-                ->get()
-            : collect();
-
-        $messages = $global->concat($village);
-
-        if ($userId !== null) {
-            $direct = (clone $visible)->where('type', ChatMessageType::Direct->value);
-            $sent = (clone $direct)->where('user_id', $userId)->get();
-            $received = (clone $direct)->where('recipient_user_id', $userId)->get();
-
+                ->get());
+        }
+        if ($userId !== null && ($filter === 'all' || $filter === 'normal')) {
             // 送信時に近くにいた人だけが、移動後も同じ発言を読める。
-            $nearby = $normal->readableBy($visible, $userId)->get();
-            $messages = $messages->concat($sent)->concat($received)->concat($nearby);
+            $messages = $messages->concat($normal->readableBy(clone $visible, $userId)->get());
         }
 
-        $history = $messages->unique('id')->sortByDesc('id')->take($limit)->sortBy('id')->values();
+        $unread = [];
+        if ($userId !== null) {
+            // 個人の最新50件は送受信を合わせて判定。他のタブでは未読表示に必要な列だけを読む。
+            $includeDirect = $filter === 'all' || $filter === 'direct';
+            $direct = (clone $visible)->where('type', ChatMessageType::Direct->value);
+            if (!$includeDirect) {
+                $direct->select('id', 'recipient_user_id', 'recipient_read_at');
+            }
+            $sent = (clone $direct)->where('user_id', $userId)->get();
+            $received = (clone $direct)->where('recipient_user_id', $userId)->get();
+            $personal = $sent->concat($received)->unique('id')->sortByDesc('id')->take(self::HISTORY_LIMIT);
+            if ($includeDirect) {
+                $messages = $messages->concat($personal);
+            }
+            // 履歴に表示できる本人宛の未読だけを返す。送信者や一斉配信に既読情報を渡さない。
+            $unread = $personal->filter(fn (ChatMessage $message) =>
+                $message->recipient_user_id === $userId && $message->recipient_read_at === null)
+                ->pluck('id')->reverse()->values();
+        }
+
+        $history = $messages->sortByDesc('id')->take(self::HISTORY_LIMIT)->reverse()->values();
+        // 旧DM行にはユーザー公開IDスナップショットがないため、関係をまとめて取得する。
+        // 氏名と画像を読み込むのは、選択したタブで実際に表示する最大50件だけ。
+        $history->load(['user:id,name,text_id,avatar', 'recipient:id,name,text_id,avatar']);
 
         return response()->json([
             'messages' => $history->map(fn (ChatMessage $message): array => $message->toChatPayload()),
-            // 履歴に表示できる本人宛の未読だけを返す。送信者や一斉配信に既読情報を渡さない。
-            'unread_direct_ids' => $userId === null ? [] : $history->filter(fn (ChatMessage $message) =>
-                $message->type === ChatMessageType::Direct && $message->recipient_user_id === $userId
-                && $message->recipient_read_at === null)->pluck('id')->values(),
+            'unread_direct_ids' => $unread,
             'village_id' => $villageId !== null ? (int) $villageId : null,
         ])->header('Cache-Control', 'private, no-store');
     }

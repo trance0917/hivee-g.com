@@ -141,6 +141,18 @@
     border-bottom: 1px solid var(--rule);
 }
 .chat-filters > * { position: relative; }
+/* 文字幅やタブの並びを変えずに「個人」の右上へ新着を示す。 */
+.chat-direct-dot {
+    position: absolute;
+    left: calc(50% + 1em + 3px);
+    top: calc(50% - 0.8em);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #dc3b35;
+    box-shadow: 0 0 0 1px #fff8e8;
+    pointer-events: none;
+}
 .chat-filters [aria-pressed="true"] {
     color: var(--pine);
     font-weight: bold;
@@ -163,6 +175,8 @@
 .chat-location span { flex: 1; }
 .chat-location button { flex: none; min-height: 28px; text-decoration: underline; text-underline-offset: 3px; }
 .chat-timeline {
+    display: flex;
+    flex-direction: column;
     min-height: 0;
     flex: 1;
     overscroll-behavior: contain;
@@ -172,6 +186,9 @@
     scrollbar-width: thin;
     scrollbar-color: #a081466e transparent;
 }
+/* 空きがあるときだけ上に余白を寄せる。長い会話は先頭までスクロールできる。 */
+.chat-timeline > * { flex: none; }
+.chat-timeline > :first-child { margin-top: auto; }
 .chat-line { display: flex; align-items: flex-start; gap: 9px; padding: 7px 0; }
 .chat-line + .chat-line { border-top: 1px solid #c59c572b; }
 /* 会話・縮小プレビュー・表示タブで同じ色を使い、個人の送信控えだけは受信と区別する。 */

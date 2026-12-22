@@ -1,0 +1,27 @@
+{
+  "lake": {
+    "terrain": {
+      "name": "湖",
+      "movement_cost": 5,
+      "can_pass": true,
+      "is_developable": false,
+      "is_territory_eligible": true,
+      "color": "#4EB6BF",
+      "sort_order": 45,
+      "harvest_seconds": 60
+    },
+    "harvest": {
+      "hunter": {
+        "normal": {"code": "lake_smelt", "name": "ワカサギ", "description": "群れが向きを変えるたび、細い銀色の帯が湖面を走る。", "weight": 10},
+        "rare": {"code": "long_arm_prawn", "name": "テナガエビ", "description": "琥珀色の殻をまとい、長いはさみを湖底の岩の隙間に差し入れる。", "weight": 10},
+        "super_rare": {"code": "brocade_koi", "name": "錦鯉", "description": "白い背に朱と金が浮かぶ鯉。ゆるりと尾を振ると、波紋まで錦に染まる。", "weight": 10}
+      },
+      "gatherer": {
+        "normal": {"code": "water_caltrop", "name": "ヒシの実", "description": "湖に浮かぶ葉の下で実る。硬い殻の両端に、反り返った角がある。", "weight": 10},
+        "rare": {"code": "marimo", "name": "マリモ", "description": "浅い湖底を波に揺られて育った、手触りのやわらかな緑の玉。", "weight": 10},
+        "super_rare": {"code": "moonwhite_water_lily", "name": "月白の睡蓮", "description": "月が水面に映ると花開く。夜が深まるほど花びらの先が青く染まる。", "weight": 10}
+      },
+      "epic": {"code": "moonlit_lake_mirror", "name": "湖月の手鏡", "description": "どこで覗いても、故郷の湖に浮かぶ三日月が映る。指で触れると鏡の中に波紋が広がる。", "weight": 10}
+    }
+  }
+}

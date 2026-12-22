@@ -98,6 +98,50 @@ class ChatDisplayNameTest extends TestCase
         \Illuminate\Support\Facades\Mail::assertSentCount(1);
     }
 
+    public function test_history_limits_each_tab_after_visibility_and_tracks_unread_direct_messages_outside_the_all_tab(): void
+    {
+        $this->prepareNotificationMail();
+        $me = User::create(['name' => '本人']);
+        $me->forceFill(['village_id' => 12])->save();
+        $friend = User::create(['name' => '相手']);
+        $other = User::create(['name' => '別の人']);
+        $url = '/api/chat/messages';
+        // 全体の最新50件は村30・個人10・全体10。古い個人の送受信も個人タブなら読める。
+        $direct = [];
+        for ($i = 0; $i < 55; $i++) {
+            $direct[] = DB::table('chat_messages')->insertGetId([
+                'type' => 4, 'user_id' => $i % 2 ? $friend->id : $me->id,
+                'recipient_user_id' => $i % 2 ? $me->id : $friend->id, 'message' => '個人'.$i,
+                'recipient_read_at' => $i === 7 ? null : now(),
+            ]);
+        }
+        DB::table('chat_messages')->insert(array_fill(0, 30, ['type' => 2, 'target_id' => 12, 'user_id' => $friend->id, 'message' => '村']));
+        DB::table('chat_messages')->insert(array_fill(0, 10, ['type' => 3, 'user_id' => $friend->id, 'message' => '全体']));
+        DB::table('chat_messages')->insert(['type' => 2, 'target_id' => 13, 'user_id' => $other->id, 'message' => '別の村']);
+        DB::table('chat_messages')->insert(['type' => 4, 'user_id' => $other->id, 'recipient_user_id' => $friend->id, 'message' => '他人宛']);
+        $this->getJson($url.'?filter=direct')->assertOk()->assertJsonPath('messages', [])->assertJsonPath('unread_direct_ids', []);
+        $this->getJson($url.'?filter=village')->assertOk()->assertJsonPath('messages', []);
+        $this->getJson($url.'?filter=global')->assertOk()->assertJsonCount(10, 'messages');
+        $this->actingAs($me);
+        $all = $this->getJson($url)->assertOk()->assertJsonCount(50, 'messages')
+            ->assertJsonPath('unread_direct_ids', [$direct[7]])->json('messages');
+        $this->assertSame([4 => 10, 2 => 30, 3 => 10], array_count_values(array_column($all, 'type')));
+        $this->getJson($url.'?filter=all')->assertOk()->assertJsonPath('messages', $all);
+        $this->getJson($url.'?filter=village&village_id=13')->assertOk()->assertJsonCount(30, 'messages')
+            ->assertJsonPath('unread_direct_ids', [$direct[7]]);
+        $personal = $this->getJson($url.'?filter=direct&user_id='.$other->id)->assertOk()
+            ->assertJsonPath('unread_direct_ids', [$direct[7]])->json('messages');
+        $this->assertSame(array_slice($direct, -50), array_column($personal, 'id'));
+        $this->putJson($url.'/read', ['ids' => [$direct[7]]])->assertOk();
+        $this->getJson($url.'?filter=global')->assertOk()->assertJsonPath('unread_direct_ids', []);
+        // 「通常」タブも送信時点の閲覧者にのみ開示する。現在地や閲覧者の自己申告は使わない。
+        $local = DB::table('chat_messages')->insertGetId(['type' => 1, 'user_id' => $friend->id, 'message' => '近所']);
+        DB::table('chat_normal_readers')->insert(['message_id' => $local, 'user_id' => $me->id]);
+        $this->getJson($url.'?filter=normal')->assertOk()->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.id', $local);
+        $this->actingAs($other)->getJson($url.'?filter=normal&user_id='.$me->id)->assertOk()->assertJsonPath('messages', []);
+        $this->getJson($url.'?filter=shout')->assertUnprocessable()->assertJsonValidationErrors('filter');
+    }
+
     public function test_dm_uses_public_id_and_returns_names_in_history_response_and_broadcast(): void
     {
         $sender = User::create(['name' => 'こはる']);

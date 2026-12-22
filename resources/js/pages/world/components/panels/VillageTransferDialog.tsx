@@ -5,8 +5,12 @@ import axios from 'axios';
 import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import PanelFrame from './PanelFrame';
 import { orderReference } from '../shop/shopTypes';
+import TerritoryBonuses, { type TerrainBonus } from './TerritoryBonuses';
 
-type TransferPreview = { origin_id: number; previous_transfer: string | null; cooldown_hours: number };
+type TransferPreview = {
+    origin_id: number; previous_transfer: string | null; cooldown_hours: number;
+    founding_version?: string; bonus_terrains?: TerrainBonus[];
+};
 type Succession = {
     is_mayor: boolean;
     candidates: { id: number; text_id: string; name: string; contribution: number }[];
@@ -54,8 +58,10 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
         setBusy(true);
         setMessage('');
         try {
+            // ボーナスは表示専用。開村時は確認した7マスの版だけを照合する。
+            const { origin_id, previous_transfer, cooldown_hours, founding_version } = preview.transfer;
             const { data } = await axios.post(url, {
-                ...preview.transfer, reference,
+                origin_id, previous_transfer, cooldown_hours, founding_version, reference,
                 successor_id: preview.succession.is_mayor ? successorId : null,
             }, { loadingScope });
             useInitialDataStore.getState().setInitialData(data);
@@ -79,7 +85,11 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
         <PanelFrame scrollBody title="所属村の移籍" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
             <div className="space-y-3 px-3 py-3">
                 {preview && <>
-                    <p>「{name}」に移籍しますか？</p>
+                    {preview.transfer.founding_version ? <>
+                        <p>「{name}」を中心に周囲6マスと合わせて開村し、移籍しますか？ あなたが最初の村長になります。</p>
+                        <TerritoryBonuses bonuses={preview.transfer.bonus_terrains ?? []} />
+                    </> : <p>「{name}」に移籍しますか？</p>}
+                    <p className="text-sm text-stone-700">妖精の駐屯地は変わりません。</p>
                     {hours > 0 && <p className="text-sm font-semibold text-red-800">移籍後{period}は、他の村へ移籍できません。</p>}
                     {preview.succession.is_mayor && (
                         <fieldset className="min-w-0 space-y-2 border-t border-amber-800/20 pt-3">
@@ -93,7 +103,7 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
                                     </option>)}
                                 </select>
                                 <p className="text-sm text-stone-700">自動の場合は、移籍時に精霊樹への熟練度貢献が最も高い村人が引き継ぎます。同点なら在籍の長い順です。</p>
-                            </> : <p className="text-sm text-stone-700">指名できる村人はいません。移籍後に村人がいなくなると村長不在になり、村名と精霊樹は残ります。</p>}
+                            </> : <p className="text-sm text-stone-700">移籍後、村人が0人のまま7日経つと廃村になり、村名・村旗・精霊樹・村チャットなどが消えます。期限までに誰かが入村すると村は存続します。</p>}
                         </fieldset>
                     )}
                 </>}
@@ -103,7 +113,9 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
                     <button type="button" disabled={busy} onClick={onClose} className="rounded border border-amber-800/35 px-3 py-1.5">
                         {preview ? 'キャンセル' : '閉じる'}
                     </button>
-                    {preview && <button type="button" disabled={busy} onClick={confirm} className="world-primary-button">移籍する</button>}
+                    {preview && <button type="button" disabled={busy} onClick={confirm} className="world-primary-button">
+                        {preview.transfer.founding_version ? '開村して移籍する' : '移籍する'}
+                    </button>}
                     {message && !preview && <button type="button" className="world-primary-button" onClick={() => {
                         setSuccessorId(null);
                         setMessage('');

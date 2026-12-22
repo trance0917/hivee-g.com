@@ -131,7 +131,8 @@ final class ResetTestVillages extends Command
         ]);
         $updated = DB::table('villages')->whereIntegerInRaw('id', $ids)->whereColumn('center_village_id', 'id')
             ->whereNull('founded_at')->update([
-                'center_village_id' => null, 'mayor_user_id' => null, 'has_had_residents' => false,
+                // 初期化したマスの廃村予定も解除する。
+                'center_village_id' => null, 'mayor_user_id' => null, 'has_had_residents' => false, 'disbands_at' => null,
                 'name' => null, 'name_changed_at' => null, 'flag_filename' => null, 'level' => 1, 'exp' => 0,
             ]);
         if ($updated !== count($ids)) {

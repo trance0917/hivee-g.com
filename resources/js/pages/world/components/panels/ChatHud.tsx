@@ -59,6 +59,8 @@ export function ChatHelp({close}: {close: () => void}) {
             <section>
                 <h3 className="font-semibold text-amber-950">メッセージを送る</h3>
                 <p>入力欄の左で村・個人・全体・通常から送り先を選び、{CHAT_MESSAGE_LIMIT}文字以内で入力します。上のタブで読む会話を切り替えても、送り先は変わりません。</p>
+                {/* 履歴の表示範囲と新着の目印を、送り先の説明と一緒に案内する。 */}
+                <p>タブを切り替えると、その種類の最新50件を読み込みます。「個人」の赤い丸は、届いた個人チャットの目印です。</p>
             </section>
             <section>
                 <h3 className="font-semibold text-amber-950">通常で近くの人と話す</h3>

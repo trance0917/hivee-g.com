@@ -15,11 +15,12 @@ use Illuminate\Support\Facades\DB;
 
 class CharacterTravelController extends Controller
 {
-    private const NO_VILLAGE = 'このマスには村がないため、駐屯できません。';
+    // 村の有無と駐屯可否は独立している。経路の通行可否は妖精ごとに確認する。
+    private const CANNOT_STATION = 'このマスには駐屯できません。';
 
     public function candidates(Request $request, Village $village, VillageTravelRoutes $routes): JsonResponse
     {
-        abort_unless($village->hasSpiritTree(), 422, self::NO_VILLAGE);
+        abort_unless($village->allowsStationing(), 422, self::CANNOT_STATION);
         CharacterArrivals::settle($request->user()->id);
         $characters = $request->user()->characters()->whereNotNull('specialty')->orderBy('slot')
             ->get();
@@ -72,13 +73,13 @@ class CharacterTravelController extends Controller
             }
             abort_unless(!$traveler->boss_sortie_id && $traveler->specialty && !$traveler->harvest_expedition_id, 409, 'この妖精は移動できません。');
             abort_if($traveler->destination_village_id !== null, 409, 'このキャラクターは移動中です。');
-            abort_if($traveler->village_id === $village->id, 409, 'すでにこの村に駐屯しています。');
+            abort_if($traveler->village_id === $village->id, 409, 'すでにこのマスに駐屯しています。');
             abort_if((int) $quote['origin_id'] !== $traveler->village_id, 409, '駐屯地が変わりました。選び直してください。');
 
             // 見積もりの後に村・地形の設定が変わる場合がある。駐屯条件は目的地だけに適用する。
             $village = Village::query()->with(['terrain' => fn ($query) => $query->sharedLock()])
                 ->sharedLock()->findOrFail($village->id);
-            abort_unless($village->hasSpiritTree(), 422, self::NO_VILLAGE);
+            abort_unless($village->allowsStationing(), 422, self::CANNOT_STATION);
 
             // クライアントの秒数は見積もりの照合にのみ使う。期限は最新の地形で再計算する。
             $route = $routes->toDestination($village->id, [$traveler->village_id],

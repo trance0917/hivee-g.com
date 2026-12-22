@@ -6,7 +6,7 @@ use App\Models\User;
 use App\Models\Village;
 use Illuminate\Support\Facades\DB;
 
-/** 中心は所属・駐屯の単位。周辺はそれぞれの狩場を保ち、所属村の地形ボーナスを決める。 */
+/** 中心は所属の単位。周辺は個別の狩場・駐屯条件を保ち、所属村の地形ボーナスを決める。 */
 final class VillageTerritory
 {
     private const PERCENT_PER_CELL = 5;
@@ -60,20 +60,22 @@ final class VillageTerritory
         $center = $cell->center_village_id === $cell->id ? $cell
             : ($cell->center_village_id ? Village::find($cell->center_village_id) : null);
         if (! $center) {
-            return ['center_hex_id' => null, 'center_name' => null, 'mayor_name' => null,
-                'founded_at' => null, 'bonus_terrains' => [], 'cells' => []];
+            return ['center_hex_id' => null, 'center_name' => null, 'mayor_name' => null, 'mayor_user_id' => null,
+                'founded_at' => null, 'disbands_at' => null, 'bonus_terrains' => [], 'cells' => []];
         }
 
         $outer = DB::table('villages')->where('center_village_id', $center->id)
             ->where('id', '<>', $center->id)->orderBy('id')->get(['hex_id', 'terrain_code']);
-        // 移籍・退会したユーザーを村長として誤表示しない。公開するのは表示名のみ。
+        // 移籍・退会したユーザーを村長として誤表示しない。村民手帳も同じ在籍確認済みの人に紐付ける。
         $mayor = $center->mayor_user_id
-            ? User::whereKey($center->mayor_user_id)->where('village_id', $center->id)->value('name')
+            ? User::whereKey($center->mayor_user_id)->where('village_id', $center->id)->first(['id', 'name'])
             : null;
 
         return [
             'center_hex_id' => $center->hex_id, 'center_name' => $center->display_name,
-            'mayor_name' => $mayor, 'founded_at' => $center->founded_at?->toISOString(),
+            'mayor_name' => $mayor?->name, 'mayor_user_id' => $mayor?->id, 'founded_at' => $center->founded_at?->toISOString(),
+            // 周囲のマスから開いた場合も同じ廃村予定日時を示す。
+            'disbands_at' => $center->disbands_at?->toISOString(),
             'bonus_terrains' => self::bonuses($outer->pluck('terrain_code')),
             'cells' => [$center->hex_id, ...$outer->pluck('hex_id')->all()],
         ];

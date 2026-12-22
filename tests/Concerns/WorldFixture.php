@@ -20,7 +20,8 @@ trait WorldFixture
         }
         // 独立したテストDB上で、抽選・在庫・限定品・受取記録を実際のDB取引で検証する。
         Schema::create('users', function (Blueprint $t) {
-            $t->id(); $t->string('name'); $t->unsignedBigInteger('village_id'); $t->softDeletes();
+            // 初回の村選択前や所属解除後も、本番と同じく未所属でログインできる。
+            $t->id(); $t->string('name'); $t->unsignedBigInteger('village_id')->nullable(); $t->softDeletes();
             $t->string('email')->nullable(); $t->timestamp('email_verified_at')->nullable(); $t->timestamps();
         });
         (require database_path('migrations/2026_10_13_233548_create_notifications_table.php'))->up();
@@ -43,6 +44,8 @@ trait WorldFixture
             $t->unsignedBigInteger('center_village_id')->nullable();
             $t->unsignedBigInteger('mayor_user_id')->nullable();
             $t->timestamp('founded_at')->nullable();
+            // 遠征中の廃村も扱えるようにする。通常のテスト村には期限を設けない。
+            $t->dateTime('disbands_at')->nullable();
         });
         Schema::create('characters', function (Blueprint $t) {
             $t->id(); $t->string('name')->default('こはく'); $t->unsignedBigInteger('user_id'); $t->unsignedBigInteger('village_id');
@@ -104,6 +107,7 @@ trait WorldFixture
         (require database_path('migrations/2026_12_06_235000_initialize_shop_item_prices.php'))->up();
         (require database_path('migrations/2026_12_07_070000_add_inventory_discards.php'))->up();
         (require database_path('migrations/2026_12_16_100000_create_world_bosses.php'))->up();
+        (require database_path('migrations/2026_12_21_010100_prepare_disbanded_stations.php'))->up();
         // 現地収穫と妖精の遠征が共通の熟練度・別々の限定在庫を使える状態を再現する。
         (require database_path('migrations/2026_12_16_110000_create_village_gps_drops.php'))->up();
         (require database_path('migrations/2026_12_16_110050_add_gps_count_to_masteries.php'))->up();

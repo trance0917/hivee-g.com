@@ -1,0 +1,152 @@
+{
+  "trench": {
+    "terrain": {
+      "name": "海溝",
+      "movement_cost": 3,
+      "can_pass": true,
+      "is_developable": false,
+      "is_territory_eligible": false,
+      "color": "#374C88",
+      "sort_order": 39,
+      "harvest_seconds": 60
+    },
+    "harvest": {
+      "hunter": {
+        "normal": {"code": "trench_amphipod", "name": "ヨコエビ", "description": "透き通った殻の内側に、細い脚が幾重にも折り重なっている。", "weight": 10},
+        "rare": {"code": "dream_sea_cucumber", "name": "ユメナマコ", "description": "薄桃色の帆を広げ、日の届かない水の中を漂う。", "weight": 10},
+        "super_rare": {"code": "sea_dragon_scale", "name": "海竜の逆鱗", "description": "海竜の喉元に一枚だけ逆向きに生える鱗。縁をなぞると海がざわめく。", "weight": 10}
+      },
+      "gatherer": {
+        "normal": {"code": "trench_tube_sponge", "name": "白筒海綿", "description": "細い筒が寄り添った乳白色の海綿。水を通すと小さな泡が立つ。", "weight": 10},
+        "rare": {"code": "oxblood_coral", "name": "血赤珊瑚", "description": "深い海の底でもひときわ目を引く、濃い紅色の枝珊瑚。", "weight": 10},
+        "super_rare": {"code": "midnight_prism", "name": "深藍の晶柱", "description": "黒い岩から突き出た藍色の結晶。光を通すと海の深さで色が変わる。", "weight": 10}
+      },
+      "epic": {"code": "hadal_compass", "name": "奈落の羅針盤", "description": "真北を指さず、海でいちばん深い裂け目に針を向ける。", "weight": 10}
+    }
+  },
+  "cave": {
+    "terrain": {
+      "name": "洞窟",
+      "movement_cost": 2,
+      "can_pass": true,
+      "is_developable": false,
+      "is_territory_eligible": false,
+      "color": "#84758D",
+      "sort_order": 40,
+      "harvest_seconds": 60
+    },
+    "harvest": {
+      "hunter": {
+        "normal": {"code": "cave_millipede", "name": "洞窟ヤスデ", "description": "足音を感じると、赤茶色の体を渦巻きのように丸める。", "weight": 10},
+        "rare": {"code": "pale_cavefish", "name": "白い洞窟魚", "description": "ひれに伝わる水の揺れを頼りに、岩の隙間を泳ぐ魚。", "weight": 10},
+        "super_rare": {"code": "gem_bat_wing", "name": "宝石コウモリの翼", "description": "薄い翼に紫水晶の筋が走る。広げると岩壁に紫の光が揺れる。", "weight": 10}
+      },
+      "gatherer": {
+        "normal": {"code": "stalagmite_shard", "name": "石筍の欠片", "description": "長い年月をかけて積もった石灰が、淡い縞模様を描いている。", "weight": 10},
+        "rare": {"code": "luminous_cave_moss", "name": "ヒカリゴケ", "description": "わずかな光を受けて、岩肌を明るい黄緑に染める苔。", "weight": 10},
+        "super_rare": {"code": "amethyst_bloom", "name": "紫水晶の花", "description": "先の尖った結晶が、花びらのように中心から広がっている。", "weight": 10}
+      },
+      "epic": {"code": "cavern_lake_drop", "name": "地底湖の雫", "description": "雫の内側に小さな湖が広がる。傾けると、どこかの洞窟で水音が響く。", "weight": 10}
+    }
+  },
+  "sacred-peak": {
+    "terrain": {
+      "name": "霊峰",
+      "movement_cost": 3,
+      "can_pass": true,
+      "is_developable": false,
+      "is_territory_eligible": false,
+      "color": "#98A9D5",
+      "sort_order": 41,
+      "harvest_seconds": 60
+    },
+    "harvest": {
+      "hunter": {
+        "normal": {"code": "mountain_hawk_plume", "name": "クマタカの羽", "description": "峠に舞い落ちた一枚。褐色の縞が羽先までくっきりと続く。", "weight": 10},
+        "rare": {"code": "ivory_ibex_horn", "name": "白ヤギの角", "description": "切り立った岩場を渡る白ヤギの角。根元に細かな節が並ぶ。", "weight": 10},
+        "super_rare": {"code": "phoenix_flight_feather", "name": "鳳凰の風切羽", "description": "朱と金に輝く大羽。羽先の青い斑紋が朝日を映す。", "weight": 10}
+      },
+      "gatherer": {
+        "normal": {"code": "wind_pattern_stone", "name": "風紋石", "description": "峰を吹き抜ける風が、表面に白い渦を刻んだ石。", "weight": 10},
+        "rare": {"code": "snow_lotus_blossom", "name": "雪蓮花", "description": "雪解けの岩間で、白い葉に包まれた紅紫の花を咲かせる。", "weight": 10},
+        "super_rare": {"code": "golden_pine_sprig", "name": "金松の小枝", "description": "雲より高い場所に根づく松の枝。針葉の一本一本が金色に輝く。", "weight": 10}
+      },
+      "epic": {"code": "skywind_ring", "name": "天風の宝輪", "description": "輪の中を雲がゆっくり流れる。風がやむと、房だけが空を指す。", "weight": 10}
+    }
+  },
+  "sanctuary": {
+    "terrain": {
+      "name": "聖域",
+      "movement_cost": 1,
+      "can_pass": true,
+      "is_developable": false,
+      "is_territory_eligible": false,
+      "color": "#E9CF8C",
+      "sort_order": 42,
+      "harvest_seconds": 60
+    },
+    "harvest": {
+      "hunter": {
+        "normal": {"code": "white_stag_fur", "name": "白鹿の毛束", "description": "木の幹に残っていた銀白の毛。赤い糸で束ねてある。", "weight": 10},
+        "rare": {"code": "gilt_swallowtail", "name": "金紋蝶", "description": "濃紺の翅に金の紋様を持つ蝶。聖域の花から花へ渡る。", "weight": 10},
+        "super_rare": {"code": "jade_kirin_horn", "name": "麒麟の翠角", "description": "翡翠に似た螺旋の角。内側を細い金の光が伝っていく。", "weight": 10}
+      },
+      "gatherer": {
+        "normal": {"code": "prayer_herb", "name": "祈り草", "description": "人の声が静まると、空色の小さな花が一斉に開く。", "weight": 10},
+        "rare": {"code": "sacred_tree_fruit", "name": "聖樹の実", "description": "熟すと星形の印が浮かぶ、飴色の果実。", "weight": 10},
+        "super_rare": {"code": "halo_lily", "name": "光輪の白百合", "description": "夜明けのひととき、花びらの上に細い金の輪が現れる。", "weight": 10}
+      },
+      "epic": {"code": "dawn_chalice", "name": "暁の聖杯", "description": "毎朝、最初の朝日を一滴ずつ受け止める。杯の底はいつも夜明けの色をしている。", "weight": 10}
+    }
+  },
+  "demon-realm": {
+    "terrain": {
+      "name": "魔境",
+      "movement_cost": 2,
+      "can_pass": true,
+      "is_developable": false,
+      "is_territory_eligible": false,
+      "color": "#934F72",
+      "sort_order": 43,
+      "harvest_seconds": 60
+    },
+    "harvest": {
+      "hunter": {
+        "normal": {"code": "twilight_raven_feather", "name": "宵鴉の羽", "description": "光の加減で紫に見える黒い羽。夕暮れの魔境によく落ちている。", "weight": 10},
+        "rare": {"code": "ember_wolf_fang", "name": "獄狼の牙", "description": "黒い牙のひび割れに、燃えさしのような赤い光が残っている。", "weight": 10},
+        "super_rare": {"code": "spiral_fiend_horn", "name": "魔獣の巻き角", "description": "螺旋を描く重い角。根元を留める真鍮の輪には古い傷が残る。", "weight": 10}
+      },
+      "gatherer": {
+        "normal": {"code": "scarlet_briar", "name": "紅棘のつる", "description": "深紅の葉をつけるつる。鋭い棘が根元へ向かって伸びている。", "weight": 10},
+        "rare": {"code": "witchlight_cap", "name": "鬼灯茸", "description": "紫の傘に青い光の斑点を持つ茸。霧の中では鬼火に見える。", "weight": 10},
+        "super_rare": {"code": "nightflame_rose", "name": "紫炎の黒薔薇", "description": "黒い花びらの奥に紫の炎が揺れる。触れても熱を感じない。", "weight": 10}
+      },
+      "epic": {"code": "thornbound_heart", "name": "荊の魔心石", "description": "黒い荊に抱かれた紅い結晶。魔境に月が昇ると、鼓動に合わせて明滅する。", "weight": 10}
+    }
+  },
+  "great-farm": {
+    "terrain": {
+      "name": "大農場",
+      "movement_cost": 1,
+      "can_pass": true,
+      "is_developable": false,
+      "is_territory_eligible": false,
+      "color": "#DBA34D",
+      "sort_order": 44,
+      "harvest_seconds": 60
+    },
+    "harvest": {
+      "hunter": {
+        "normal": {"code": "field_quail", "name": "ウズラ", "description": "麦畑の間を駆け抜ける小鳥。まだら模様が土の色によくなじむ。", "weight": 10},
+        "rare": {"code": "orchard_honeybee", "name": "果樹園のミツバチ", "description": "両脚に黄色い花粉をたっぷり抱えた働き蜂。", "weight": 10},
+        "super_rare": {"code": "sun_rooster_plume", "name": "陽鶏の尾羽", "description": "大農場に朝を告げる雄鶏の飾り羽。朱から深緑へと色が移ろう。", "weight": 10}
+      },
+      "gatherer": {
+        "normal": {"code": "wheat_sheaf", "name": "小麦の穂束", "description": "重く垂れた黄金色の穂を、刈り取った麦わらで束ねたもの。", "weight": 10},
+        "rare": {"code": "honey_pumpkin", "name": "蜜かぼちゃ", "description": "よく熟した橙色のかぼちゃ。焼くと蜜のような甘い香りがする。", "weight": 10},
+        "super_rare": {"code": "starred_apple", "name": "星紋りんご", "description": "真っ赤な皮に金色の星が浮かぶ。広い果樹園でも数えるほどしか実らない。", "weight": 10}
+      },
+      "epic": {"code": "harvest_chime", "name": "豊穣の鈴", "description": "黄金の麦穂を刻んだ鈴。豊作の年には、畑を渡る風だけで鳴り出す。", "weight": 10}
+    }
+  }
+}

@@ -81,8 +81,9 @@ export function Receipt({ order: o, refresh }: { order: Order; refresh: () => vo
         return (
             <div role="status">
                 <p>
+                    {/* 通知待ちの注文と、支払わずに戻った注文を区別する。 */}
                     {pending
-                        ? 'お支払いを確認中です。'
+                        ? o.can_resume ? 'お支払いはまだ完了していません。' : 'お支払いを確認中です。'
                         : o.status === 'cancelled'
                           ? 'お支払いはキャンセルされました。'
                           : 'お支払いが完了しませんでした。'}

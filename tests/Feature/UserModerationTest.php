@@ -105,6 +105,9 @@ final class UserModerationTest extends TestCase
         $this->getJson('/api/chat/messages')->assertOk()->assertJsonCount(2, 'messages');
         $this->actingAs($this->viewer)->getJson('/api/chat/messages')->assertOk()
             ->assertJsonPath('messages', [])->assertJsonPath('unread_direct_ids', []);
+        // 個人タブで取り直しても、ミュートした人の本文と新着マークを復元しない。
+        $this->getJson('/api/chat/messages?filter=direct')->assertOk()
+            ->assertJsonPath('messages', [])->assertJsonPath('unread_direct_ids', []);
         $this->putJson('/api/chat/messages/read', ['ids' => [$before, $during]])->assertOk();
         $this->assertSame(0, DB::table('chat_messages')->whereNotNull('recipient_read_at')->count());
 

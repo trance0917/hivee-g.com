@@ -21,12 +21,12 @@ final class ResetTestVillagesTest extends TestCase
         DB::connection()->getPdo()->exec(<<<'SQL'
             CREATE TABLE villages (
                 id INTEGER PRIMARY KEY, hex_id TEXT, center_village_id INTEGER REFERENCES villages(id),
-                founded_at TEXT, mayor_user_id INTEGER, has_had_residents INTEGER, name TEXT,
+                founded_at TEXT, disbands_at TEXT, mayor_user_id INTEGER, has_had_residents INTEGER, name TEXT,
                 name_changed_at TEXT, flag_filename TEXT, level INTEGER, exp INTEGER,
                 terrain_code TEXT, is_developable INTEGER, is_territory_eligible INTEGER
             );
-            INSERT INTO villages VALUES (8, 'a', 8, NULL, 1, 1, '若葉村', '2026-12-10', 'flag.png', 6, 4000, 'plain', 1, 0);
-            INSERT INTO villages VALUES (9, 'b', NULL, NULL, NULL, 0, NULL, NULL, NULL, 1, 0, 'river', 0, 1);
+            INSERT INTO villages VALUES (8, 'a', 8, NULL, NULL, 1, 1, '若葉村', '2026-12-10', 'flag.png', 6, 4000, 'plain', 1, 0);
+            INSERT INTO villages VALUES (9, 'b', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, 1, 0, 'river', 0, 1);
             CREATE TABLE village_neighbors (hex_id TEXT, neighbor_hex_id TEXT);
             INSERT INTO village_neighbors VALUES ('a', 'b');
             CREATE TABLE users (

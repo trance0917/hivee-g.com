@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Terrain;
 use Illuminate\Database\Connection;
 use RuntimeException;
 
@@ -25,11 +26,22 @@ final class ReleaseWorldMap
             || ! is_array($map['terrains']) || ! is_array($map['villages'])) {
             throw new RuntimeException('地図の形式が違うか、地形・マスが空です。');
         }
+        // 旧地図をupsertすると収穫枠のない廃止地形だけが復活するため、初期化前の読込時に止める。
+        // 初回の移行後に書き出されたサービスエリア入りの地図も対象にする。
+        $retired = [];
+        foreach (['2026_12_22_retired_terrains.json', '2026_12_22_retired_service_area.json'] as $filename) {
+            $retired += json_decode(file_get_contents(database_path('data/'.$filename)), true, flags: JSON_THROW_ON_ERROR);
+        }
         foreach ($map['terrains'] as $terrain) {
             $row = self::checked($terrain, self::TERRAIN);
             if (empty($row['code']) || isset($this->terrains[$row['code']])) {
                 throw new RuntimeException('地形コードが空または重複しています。');
             }
+            $code = strtolower(trim((string) $row['code']));
+            if (isset($retired[$code]) || ($code === 'park' && $row['name'] === '公園・緑地')) {
+                throw new RuntimeException('廃止前の地形を含む地図です。マイグレーション後に地図を再出力してください。');
+            }
+            self::checkSettlementFlags($row, false);
             $this->terrains[$row['code']] = $row;
         }
         $ids = [];
@@ -38,6 +50,7 @@ final class ReleaseWorldMap
             $name = $cell['prefecture_name'] ?? null;
             unset($cell['prefecture_name'], $cell['neighbors']);
             $row = self::checked($cell, self::CELL);
+            self::checkSettlementFlags($row, true);
             $hex = $row['hex_id'];
             $region = $row['prefecture_id'];
             if (! is_string($hex) || ! preg_match('/^88[0-9a-f]{13}$/D', $hex)
@@ -64,6 +77,24 @@ final class ReleaseWorldMap
                 if (! isset($this->edges[$other][$hex])) {
                     throw new RuntimeException('隣接関係が双方向になっていません。');
                 }
+            }
+        }
+    }
+
+    // 管理画面を経由しない取込でも、固定地形の通行不可・中心可・周囲可を初期化の前に拒否する。
+    private static function checkSettlementFlags(array $row, bool $cell): void
+    {
+        $code = $row[$cell ? 'terrain_code' : 'code'];
+        if (! Terrain::prohibitsSettlement((string) $code)) {
+            return;
+        }
+        foreach (['can_pass' => true, 'is_developable' => false, 'is_territory_eligible' => false] as $field => $required) {
+            $value = $row[$field];
+            if ($cell && $value === null) {
+                continue;
+            }
+            if (! in_array($value, [$required, (int) $required, (string) (int) $required], true)) {
+                throw new RuntimeException("{$code} は通行可・中心不可・周囲不可の固定地形です。");
             }
         }
     }

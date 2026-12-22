@@ -213,6 +213,21 @@ final class WorldBossTest extends TestCase
         $this->getJson($url.'/chat')->assertStatus(410);
     }
 
+    public function test_disbanded_station_does_not_cancel_battle_or_duplicate_return_rewards(): void
+    {
+        $event = $this->spawn();
+        $this->withHeader('X-Boss-Ticket', $this->discover()[0]['ticket']);
+        $this->postJson(self::URL.$event->id.'/sorties', ['character' => 1, 'reference' => (string) Str::uuid()])->assertOk();
+        // 派遣中に旧駐屯地が廃村。帰着が遅れても帰還先は現在の所属村で、報酬は1回分だけ。
+        DB::table('users')->where('id', 1)->update(['village_id' => 2]);
+        DB::table('characters')->where('id', 1)->update(['station_lost' => true]);
+        $this->step(3700);
+        $this->step(3800);
+        $this->assertDatabaseHas('characters', ['id' => 1, 'village_id' => 2, 'station_lost' => false, 'boss_sortie_id' => null]);
+        $this->assertDatabaseCount('character_exp_awards', 2);
+        $this->assertSame(7, (int) DB::table('user_items')->sum('quantity'));
+    }
+
     public function test_clockwise_order_caps_cutoff_heal_and_timeout(): void
     {
         $e = $this->spawn(500);

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Terrain;
 use Illuminate\Support\Facades\DB;
 use SplPriorityQueue;
 
@@ -18,9 +19,10 @@ class VillageTravelRoutes
     {
         $cells = DB::table('villages as v')->join('terrains as t', 't.code', '=', 'v.terrain_code')
             ->where('t.movement_cost', '>=', 0)
-            // 経路・収穫は従来のマス単位、駐屯先は開村済みの中心だけに絞る。
+            // 駐屯先は Village::allowsStationing と同じマス単位で判定。経路・収穫には適用しない。
             ->selectRaw('v.hex_id, v.terrain_code, COALESCE(v.can_pass,t.can_pass) as passable,
-                CASE WHEN v.center_village_id = v.id THEN COALESCE(v.is_developable,t.is_developable) ELSE 0 END as station')
+                CASE WHEN v.disbands_at IS NULL OR v.disbands_at > ?
+                    THEN COALESCE(v.is_developable,t.is_developable) ELSE 0 END as station', [now()])
             ->get()->keyBy('hex_id');
         if (!isset($cells[$origin])) {
             return [];
@@ -60,7 +62,8 @@ class VillageTravelRoutes
             $hex = (string) $hex;
             $cell = $cells[$hex];
             if ($harvest ? ($hex !== $origin || $allowLocal) && $available->has($cell->terrain_code)
-                : $hex !== $origin && $cell->passable && $cell->station) {
+                // 固定地形も通過・収穫はできる。古いマス設定が残っていても駐屯先からだけは除外する。
+                : $hex !== $origin && $cell->passable && $cell->station && ! Terrain::prohibitsSettlement($cell->terrain_code)) {
                 $result[] = $hex;
             }
         }

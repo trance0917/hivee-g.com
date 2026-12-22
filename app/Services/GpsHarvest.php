@@ -18,6 +18,12 @@ final class GpsHarvest
 
     public function __construct(private readonly GpsCellResolver $resolver) {}
 
+    /** 収穫する本人の所属だけを確認する。現在地のマスは開発不可でもよい。 */
+    public static function requireMembership(User $user): void
+    {
+        abort_unless($user->village_id, 409, '先に所属村を選んでください。');
+    }
+
     /** 直近の成功だけで、全マス共通の待ち時間と再表示する結果を判断する。 */
     public function status(int $owner): array
     {
@@ -55,6 +61,8 @@ final class GpsHarvest
         return DB::transaction(function () use ($owner, $requestId, $hex) {
             // 既存の倉庫操作と同じ行を先にロックし、同時に届いた別端末の申込と初回の二重付与を防ぐ。
             $user = User::query()->lockForUpdate()->findOrFail($owner);
+            // 測位中に所属が解除された場合は、抽選や待ち時間の更新より先に止める。
+            self::requireMembership($user);
             if ($replay = $this->checkTurn($owner, $requestId)) {
                 return $replay;
             }
@@ -102,7 +110,7 @@ final class GpsHarvest
         return $this->resolver->resolve($position['latitude'], $position['longitude']);
     }
 
-    /** 入村条件・妖精・経路に依存せず、現地で通常の7枠が揃ったマスだけを対象にする。 */
+    /** 現在地の入村条件・妖精・経路に依存せず、現地で通常の7枠が揃ったマスだけを対象にする。 */
     private function target(string $hex, bool $lock = false): array
     {
         $village = Village::query()->where('hex_id', $hex)

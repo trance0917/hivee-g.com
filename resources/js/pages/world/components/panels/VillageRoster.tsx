@@ -5,7 +5,7 @@ import { PanelLoadingScope } from '@/stores/useApiLoading';
 import CharacterName from './CharacterName';
 
 export type RosterKind = 'residents' | 'fairies';
-type Resident = { id: number; name: string; avatar_url: string | null; joined_on: string | null };
+type Resident = { id: number; name: string; avatar_url: string | null; joined_on: string | null; is_mayor: boolean };
 type Fairy = { id: number; name: string; level: number; specialty: 1 | 2; home_name: string | null; steps: number | null };
 type Entry = Resident | Fairy;
 type Page = { data: Entry[]; next_cursor: string | null };
@@ -14,7 +14,7 @@ function ResidentRow({ resident }: { resident: Resident }) {
     const {openProfile} = useWorldSocial();
     const [failed, setFailed] = useState(false);
     return <>
-        <button type="button" onClick={() => openProfile(resident.id)} aria-label={resident.name + 'の村民手帳を開く'}
+        <button type="button" onClick={() => openProfile(resident.id)} aria-label={(resident.is_mayor ? '村長 ' : '') + resident.name + 'の村民手帳を開く'}
             className="flex min-w-0 items-center gap-2 rounded text-left">
             <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#e2e8d8] text-green-950">
                 {resident.avatar_url && !failed
@@ -22,6 +22,8 @@ function ResidentRow({ resident }: { resident: Resident }) {
                     : Array.from(resident.name)[0]}
             </span>
             <span className="break-all font-semibold underline decoration-amber-700/40 underline-offset-2">{resident.name}</span>
+            {/* 同名でも役職が分かるように、村長の印も手帳を開くボタンに含める。 */}
+            {resident.is_mayor && <span className="shrink-0 rounded border border-amber-600/50 bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-950">村長</span>}
         </button>
         <span className="ml-auto shrink-0 text-xs tabular-nums text-stone-600">{resident.joined_on
             ? <time dateTime={resident.joined_on}>{resident.joined_on.replaceAll('-', '/')}</time> : '—'}</span>

@@ -57,6 +57,12 @@ final class Settlement
                 EquipmentInstance::where('user_id', $u->id)->where('carrier_id', $f->id)->whereNull('equipment_id')->delete();
             }
             $f->stationed_at = now()->setTimestamp($s->returns_at);
+            // 戦闘不能による荷物の喪失を先に確定し、残った荷物だけを所属村へ戻す。
+            if ($f->station_lost && $u->village_id) {
+                $f->village_id = $u->village_id;
+                $f->station_lost = false;
+                WarehouseStock::unload($u->id, $f->id);
+            }
             $f->boss_sortie_id = null;
             // 先に成功EXPでレベルアップしていた場合は満タンにする。
             $f->hp_units = $f->level > $s->stats['level'] ? null : min(FairyHealth::max($f), $s->hp) * 100;

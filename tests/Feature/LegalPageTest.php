@@ -47,6 +47,10 @@ class LegalPageTest extends TestCase
 
     public function test_disclosure_uses_shop_packs_and_the_same_validity_as_terms(): void
     {
+        // 実際の5万円プランも基本数・特典・合計・税込価格を購入画面とそろえる。
+        $this->get('/tokushoho')->assertOk()
+            ->assertSeeTextInOrder(['31,250', '7,812', '39,062', '50,000円']);
+
         // 端数が出るプランでショップと同じ切り捨てになり、固定の価格表に戻らないことを確認する。
         config(['shop.packs' => [1234 => [4567, 7]], 'shop.mock_payments' => false]);
         $this->get('/tokushoho')->assertOk()

@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import test from 'node:test';
 import { gridDisk, gridRing, latLngToCell, polygonToCells } from 'h3-js';
-import { attachVillageChoices, highlightVillage, villageArea, villageChoice } from '../resources/js/pages/world/map/villageSelection.ts';
+import { addWorldVillageAreas, attachVillageChoices, drawWorldVillageAreas, highlightVillage, villageArea, villageChoice, worldVillageAreas } from '../resources/js/pages/world/map/villageSelection.ts';
 
 const center = latLngToCell(34.699549, 135.486715, 8);
 const ring = gridRing(center, 1);
@@ -84,6 +84,46 @@ test('開村と入村は中心と周囲6マスを一続きに囲み、旧村に�
         assert.deepEqual(polygonToCells(outline[0], 8, true).sort(), expected.sort());
         assert.deepEqual(polygonToCells(data.features[1].geometry.coordinates, 8, true), [center]);
     }
+});
+
+test('通常マップは隣り合う村を別々に囲み、各村の中央だけを金色にする', () => {
+    // 周囲同士が接する2村を混ぜて返しても、境界に隣村や空き地が紛れ込まない。
+    const other = gridRing(center, 3)[0];
+    const second = gridDisk(other, 1).map(hex_id => ({ hex_id, center_hex_id: other }));
+    const cells = village.flatMap((cell, index) => [cell, second[index]]).reverse();
+    const { features } = worldVillageAreas([...cells, { hex_id: gridRing(center, 4)[2] }]);
+    assert.equal(features.length, 4);
+    const footprints = features.filter(f => !f.properties.center);
+    const cores = features.filter(f => f.properties.center);
+    for (const id of [center, other]) {
+        const area = footprints.find(f => polygonToCells(f.geometry.coordinates[0], 8, true).includes(id));
+        assert.equal(area.geometry.coordinates.length, 1);
+        assert.deepEqual(polygonToCells(area.geometry.coordinates[0], 8, true).sort(), gridDisk(id, 1).sort());
+        assert.ok(cores.some(f => polygonToCells(f.geometry.coordinates, 8, true)[0] === id));
+    }
+});
+
+test('通常マップは同じレイヤーを更新し、旧村は中心だけ、村のない範囲は空にする', () => {
+    const sources = new Map(), layers = [];
+    const map = {
+        addSource(id, source) { sources.set(id, { ...source, setData(data) { this.data = data; } }); },
+        getSource: id => sources.get(id),
+        addLayer(layer, before) {
+            assert.equal(before, 'fairy-destinations');
+            assert.ok(sources.has(layer.source));
+            layers.push(layer);
+        },
+    };
+    addWorldVillageAreas(map, 'fairy-destinations');
+    const source = sources.get(layers[0].source);
+    drawWorldVillageAreas(map, village);
+    assert.equal(source.data.features.length, 2);
+    drawWorldVillageAreas(map, [{ hex_id: center, center_hex_id: center }]);
+    assert.deepEqual(source.data.features.map(f => f.properties.center), [true]);
+    drawWorldVillageAreas(map, [founding, { hex_id: ring[0] }]);
+    assert.deepEqual(source.data.features, []);
+    assert.equal(sources.size, 1);
+    assert.deepEqual(layers.map(layer => layer.type), ['fill', 'line', 'line']);
 });
 
 test('確認画面を何度開閉しても発光レイヤーとソースを残さない', () => {

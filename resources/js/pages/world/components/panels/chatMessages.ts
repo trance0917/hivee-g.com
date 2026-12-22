@@ -1,7 +1,8 @@
 import type {Notice} from '../social/worldSocial';
 
-/** 全チャットをひとつのタイムラインに表示。種類切替では再取得しない。 */
+/** タブの履歴は切替ごとに取得し、リアルタイム配信と同じ時系列にまとめる。 */
 export type ChatKind = keyof typeof CHAT_TYPES;
+export const HISTORY_LIMIT = 50;
 
 export type ChatMessage = {
     id: number;
@@ -16,7 +17,6 @@ export type ChatMessage = {
     recipient_user_name: string | null;
     recipient_user_text_id: string | null;
     recipient_avatar_url?: string | null;
-    unread?: boolean;
     message: string;
     created_at: string | null;
 };
@@ -47,6 +47,48 @@ export function messageKind(type: number): ChatKind {
         case 4: return 'direct';
         default: return 'normal';
     }
+}
+
+// 案内・通知は発言の枠に含めない。他の種類に投稿が集中しても表示中の50件を押し出さない。
+export function trimTimeline(rows: TimelineItem[]) {
+    const counts = new Map<string, number>();
+    return rows.slice().reverse().filter(row => {
+        const key = row.kind === 'message' ? messageKind(row.message.type) : 'system';
+        const count = (counts.get(key) ?? 0) + 1;
+        counts.set(key, count);
+        return count <= HISTORY_LIMIT;
+    }).reverse();
+}
+
+export function tabTimeline(rows: readonly TimelineItem[], filter: ChatKind | null) {
+    let remaining = HISTORY_LIMIT;
+    return rows.slice().reverse().filter(row => row.kind !== 'message'
+        || ((!filter || messageKind(row.message.type) === filter) && remaining-- > 0)).reverse();
+}
+
+// 切替前の同じ種類の履歴はサーバーの結果で置き換える。通信中に届いた行は消さない。
+export function replaceChatHistory(rows: TimelineItem[], filter: ChatKind | null, history: ChatMessage[], duringFetch: ReadonlySet<number>) {
+    const messages = new Map(history.map(message => [message.id, message]));
+    // 一時案内は受信時の直前の発言に続け、タブを押すたびに末尾へ移動させない。
+    let after = history.at(-1)?.id ?? 0;
+    const local: {after: number; row: TimelineItem}[] = [];
+    for (const row of rows) {
+        if (row.kind !== 'message') {
+            local.push({after, row});
+            continue;
+        }
+        after = row.message.id;
+        if (duringFetch.has(after) || (filter && messageKind(row.message.type) !== filter)) {
+            messages.set(after, row.message);
+        }
+    }
+    const merged: TimelineItem[] = [];
+    let index = 0;
+    for (const message of [...messages.values()].sort((a, b) => a.id - b.id)) {
+        while (index < local.length && local[index].after < message.id) merged.push(local[index++].row);
+        merged.push({kind:'message', message});
+    }
+    return trimTimeline([...merged, ...local.slice(index).map(item => item.row)]);
 }
 
 // 通知や操作案内を除き、履歴と同じく発言IDで最新を決める。遅れて届いた投稿で表示を巻き戻さない。

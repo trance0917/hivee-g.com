@@ -147,9 +147,12 @@ class User extends Authenticatable
     public function enterVillage(Village $village, Carbon $at): void
     {
         $this->village_naming_pending = !$village->has_had_residents && $village->name === null;
-        // 初代は開村者。無人の村に再入村した場合も命名権を復活させずに村長だけ決める。
+        // 初代は開村者。猶予中の再入村では命名権を復活させず、村長を決めて廃村を取り消す。
         $village->mayor_user_id ??= $this->id;
-        if (!$village->has_had_residents || $village->isDirty('mayor_user_id')) {
+        if ($village->disbands_at) {
+            $village->disbands_at = null;
+        }
+        if (!$village->has_had_residents || $village->isDirty(['mayor_user_id', 'disbands_at'])) {
             $village->has_had_residents = true;
             $village->save();
         }

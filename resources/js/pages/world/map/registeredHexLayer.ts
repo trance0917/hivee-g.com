@@ -15,7 +15,9 @@ export type RegisteredHex = {
     name?: string | null;
     flag_url?: string;
     is_developable?: boolean;
-    // 入村先を決めるときだけ、既存村の中心と開村できる中心の判定が付く。
+    // 通常地図の駐屯可否。精霊樹のないマスにも駐屯できる。
+    can_station?: boolean;
+    // 通常の地図でも既存村の各マスに中心が付く。入村先を決めるときだけ開村可否も返る。
     center_hex_id?: string | null;
     can_found?: boolean;
     level?: number;
@@ -190,7 +192,8 @@ export function attachRegisteredHexLayer(
         const farthestLatitude = Math.max(Math.abs(visible.south), Math.abs(visible.north));
         const longitudeScale = Math.max(0.08, Math.cos(farthestLatitude * Math.PI / 180));
         // 初回選択では画面端の周辺マスから反対側まで最大2マス離れる。境界を含めて先に取得する。
-        const margin = CELL_MARGIN_DEGREES * (selectingVillage ? 3 : 1);
+        // 通常時も、画面に一部だけ見える周辺マスとその中心まで含めて村の外周を描く。
+        const margin = CELL_MARGIN_DEGREES * (selectingVillage ? 3 : 2);
         const needed = expandBounds(visible, margin, margin / longitudeScale);
 
         if (loadedBounds && containsBounds(loadedBounds, needed)) {

@@ -71,6 +71,47 @@ final class ReleaseWorldMapTest extends TestCase
         $this->assertSame('旧村', $db->table('villages')->where('id', 2)->value('name'));
     }
 
+    public function test_old_terrain_exports_are_rejected_before_any_database_writes(): void
+    {
+        // 使用中のマスがなくても旧マスタを復活させない。緑地は既存のparkコードを再利用する。
+        // 2回目の差分の適用前に保存した地図も取り込まない。
+        foreach ([['castle', '城'], ['airport', '空港'], ['service-area', 'サービスエリア'], ['park', '公園・緑地']] as [$code, $name]) {
+            $data = $this->payload();
+            $data['terrains'][] = compact('code', 'name') + $data['terrains'][0];
+            try {
+                new ReleaseWorldMap(json_encode($data), [27 => '大阪府']);
+                $this->fail('旧地形を含む地図を受け付けました。');
+            } catch (RuntimeException $error) {
+                $this->assertStringContainsString('廃止前', $error->getMessage());
+            }
+        }
+        $data['terrains'][1]['name'] = '緑地';
+        $map = new ReleaseWorldMap(json_encode($data), [27 => '大阪府']);
+        $this->assertSame([2, 2, 2], $map->counts());
+    }
+
+    public function test_locked_terrain_flags_are_checked_on_both_the_master_and_the_cells(): void
+    {
+        // 地形の設定とマスの上書きは別々に検査し、NULL で地形に従う正常な地図は受け付ける。
+        $data = $this->payload();
+        $data['terrains'][] = ['code' => 'great-farm', 'name' => '大農場', 'is_territory_eligible' => 0] + $data['terrains'][0];
+        $data['villages'][0] = ['terrain_code' => 'great-farm', 'can_pass' => null, 'is_developable' => null,
+            'is_territory_eligible' => null] + $data['villages'][0];
+        $this->assertSame([2, 2, 2], (new ReleaseWorldMap(json_encode($data), [27 => '大阪府']))->counts());
+        foreach (['terrains' => 1, 'villages' => 0] as $table => $index) {
+            foreach (['can_pass' => 0, 'is_developable' => 1, 'is_territory_eligible' => 1] as $field => $value) {
+                $invalid = $data;
+                $invalid[$table][$index][$field] = $value;
+                try {
+                    new ReleaseWorldMap(json_encode($invalid), [27 => '大阪府']);
+                    $this->fail("{$table}.{$field} の不正な設定を受け付けました。");
+                } catch (RuntimeException $error) {
+                    $this->assertStringContainsString('固定地形', $error->getMessage());
+                }
+            }
+        }
+    }
+
     public function test_rejects_play_columns_and_incomplete_edges(): void
     {
         // 書き込み前の検査だけで不正ファイルを拒否できること。

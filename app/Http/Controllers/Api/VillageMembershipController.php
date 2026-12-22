@@ -31,6 +31,11 @@ class VillageMembershipController extends Controller
             'flag_version' => $village->flag_filename,
             'has_name' => $village->name !== null,
             'can_join' => $village->allowsInitialMembership(),
+            'can_station' => $village->allowsStationing(),
+            // 開村候補の照会は選択中の空き地1マスだけ。初回村選択の隣接判定を共用する。
+            'can_found' => $request->user()->village_id !== null && $village->center_village_id === null
+                && $village->is_developable === true
+                && (VillageFounding::selection(Village::query()->whereKey($village->id))->first()['can_found'] ?? false),
             'naming_action' => $village->namingActionFor($request->user()),
             'name_version' => $village->name_changed_at?->timestamp ?? 0,
             'residents_count' => $village->residents_count,

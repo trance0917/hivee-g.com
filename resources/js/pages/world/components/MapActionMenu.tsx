@@ -48,7 +48,8 @@ export default function MapActionMenu({ anchor, onClose, onMove, onHarvest, onBa
         ...(onReturnHome ? [{ label: '所属村へ帰還', angle: 135, path: 'm3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10', run: () => onReturnHome(anchor.fairyId) }] : []),
     ] : [
         ...(boss?[{label:'討伐に行く',angle:90,path:'M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6L12 2Zm0 5v10M7 11h10',run:()=>useBossBoard.getState().open(boss)}]:[]),
-        { label: anchor.canStation ? 'この村へキャラクターを移動' : 'このマスには駐屯できません', disabled: !anchor.canStation,
+        // 旗は開村していないマスにも表示する。
+        { label: anchor.canStation ? 'このマスに妖精を駐屯' : 'このマスには駐屯できません', disabled: !anchor.canStation,
             angle: 0, path: 'M5 21V3m0 1c5-4 9 4 15 0l-3 5 3 4c-6 4-10-4-15 0', run: onMove },
         { label: 'このマスへ収穫遠征', angle: 45, path: 'M4 21L18 5m-4 5c-2-3-1-6 1-8 2 3 2 5-1 8Zm-3 4c-3-1-5-4-4-7 3 1 5 4 4 7Zm-4 4c-3-1-5-3-5-6 3 0 5 3 5 6Zm6-6c3-3 6-3 9-2-1 3-5 5-9 2Zm-4 5c3-3 6-3 9-2-2 3-5 4-9 2Z', run: onHarvest },
         ...(onSettings ? [{label: '村の設定', angle: 180, icon: <VillageSettingsIcon className="w-1/2"/>, run: onSettings}] : []),

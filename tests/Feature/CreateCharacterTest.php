@@ -107,7 +107,8 @@ class CreateCharacterTest extends TestCase
         ]);
         (require database_path('migrations/2026_12_07_030000_track_village_name_changes.php'))->up();
         (require database_path('migrations/2026_12_10_040000_add_flag_to_villages.php'))->up();
-        // 初回入村と移籍の従来ケースは、どちらも開村済みの中心を指す。
+        (require database_path('migrations/2026_12_21_010000_schedule_village_disbandment.php'))->up();
+        // 初回入村と移籍の従来ケースは、どちらも開村済みの中心を指す。廃村期限は最後の退村時に設定する。
         DB::table('villages')->update(['center_village_id' => DB::raw('id')]);
         // 駐屯移動は本人と所属村それぞれの狩場熟練度を参照する。
         foreach (['user_hunting_masteries' => 'user_id', 'village_hunting_masteries' => 'home_id'] as $table => $owner) {
@@ -1414,7 +1415,7 @@ class CreateCharacterTest extends TestCase
         ])->assertOk()->assertJsonPath('characters.0.destination_village.id', 8);
     }
 
-    public function test_only_settlements_accept_stationing_including_after_a_preview_or_departure(): void
+    public function test_stationing_checks_developability_even_after_a_preview_or_departure(): void
     {
         $owner = User::create(['name' => '旅人']);
         $this->actingAs($owner);
@@ -1430,7 +1431,7 @@ class CreateCharacterTest extends TestCase
         $dest->update(['is_developable' => false]);
         $this->getJson($url)->assertUnprocessable();
         $this->postJson($url.'/'.$id, $quote)->assertUnprocessable()
-            ->assertJsonPath('message', 'このマスには村がないため、駐屯できません。');
+            ->assertJsonPath('message', 'このマスには駐屯できません。');
         $this->assertDatabaseHas('characters', ['id' => $id, 'village_id' => 8, 'destination_village_id' => null]);
 
         DB::table('terrains')->insert(['code' => 'sea', 'name' => '海', 'can_pass' => true, 'is_developable' => false]);
@@ -1443,6 +1444,35 @@ class CreateCharacterTest extends TestCase
         $this->travel(11)->seconds();
         $this->assertSame(1, \App\Services\CharacterArrivals::settle());
         $this->assertDatabaseHas('characters', ['id' => $id, 'village_id' => 8, 'destination_village_id' => null, 'arrives_at' => null]);
+    }
+
+    public function test_fairy_can_station_on_unclaimed_and_outer_cells_without_changing_membership(): void
+    {
+        $this->freezeSecond();
+        $this->prepareLand();
+        $owner = User::create(['name' => '旅人']);
+        $this->actingAs($owner)->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
+        $id = $this->postJson('/api/characters', ['name' => '小春', 'specialty' => 1])->assertOk()->json('characters.0.id');
+        DB::table('village_neighbors')->insert(['hex_id' => '882e60eaa1fffff', 'neighbor_hex_id' => self::CENTER_A]);
+        $center = Village::where('hex_id', self::CENTER_A)->firstOrFail();
+        $outer = Village::where('hex_id', self::RING_A[0])->firstOrFail();
+        // 空き地へ移動し、その後そこに村ができても周囲の開発可能なマスへ移動できる。
+        foreach ([$center, $outer] as $target) {
+            $url = '/api/villages/'.$target->hex_id;
+            $this->getJson($url)->assertOk()->assertJsonPath('can_station', true)->assertJsonPath('can_join', false);
+            $quote = $this->getJson($url.'/travel')->assertOk()->assertJsonPath('characters.0.unavailable', null)->json('characters.0');
+            $this->postJson($url.'/travel/'.$id, $quote)->assertOk();
+            $this->travel($quote['seconds'])->seconds();
+            $this->getJson($url.'?with_stationed_preview=1')->assertOk()->assertJsonPath('stationed_preview.0.id', $id);
+            $this->assertSame($target->id, Character::findOrFail($id)->village_id);
+            $this->assertSame(8, $owner->fresh()->village_id);
+            if ($target === $center) {
+                $this->actingAs(User::create(['name' => '開村者']));
+                $this->postJson($url.'/found', ['version' => $this->getJson($url.'/selection')->json('version')])->assertOk();
+                $this->actingAs($owner);
+            }
+        }
+        $this->getJson('/api/villages/'.self::RING_A[2].'/travel')->assertUnprocessable();
     }
 
     public function test_each_entered_farm_uses_its_own_mastery_and_the_same_territory_bonus(): void

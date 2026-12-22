@@ -18,5 +18,18 @@ Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('chat_locations')
 Schedule::command('world:bosses')->everyTenSeconds()
     ->when(fn () => \App\Console\Commands\WorldBosses::hasDueWork())->runInBackground();
 Schedule::command('world:send-notification-emails')->everyMinute()->withoutOverlapping()->runInBackground();
+// 廃村は期限を過ぎた中心ごとに処理し、通常の移動・収穫時計を待たせない。
+Artisan::command('villages:disband-due', function () {
+    $result = \App\Services\VillageDisbandment::runDue();
+    $this->info('廃村 '.$result['disbanded'].' 件');
+    if ($result['failed']) {
+        $this->error('廃村処理に失敗 '.$result['failed'].' 件');
+
+        return 1;
+    }
+
+    return 0;
+})->purpose('村人が0人のまま7日経過した村を解放する');
+Schedule::command('villages:disband-due')->everyMinute()->withoutOverlapping(10)->runInBackground();
 Schedule::call(fn () => CharacterArrivals::settle())->name('characters:arrive')->everySecond();
 Schedule::call(fn () => app(\App\Services\ExpeditionClock::class)->settle())->name('harvest:advance')->everySecond();

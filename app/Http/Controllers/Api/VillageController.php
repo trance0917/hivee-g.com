@@ -22,33 +22,51 @@ class VillageController extends Controller
      */
     private function getRegisteredVillagesResponse(?Builder $query = null, bool $settings = false)
     {
-        return ($query ?? Village::query())
+        $villages = ($query ?? Village::query())
             ->with(['terrain:code,name,color,can_pass,is_developable,is_territory_eligible']) // 地形名・色と村設定の既定値を取得
-            ->select(['id', 'hex_id', 'terrain_code', 'name', 'can_pass', 'is_developable', 'is_territory_eligible', 'center_village_id', 'level'])
+            ->select(['id', 'hex_id', 'terrain_code', 'name', 'can_pass', 'is_developable', 'is_territory_eligible', 'center_village_id', 'disbands_at', 'level'])
             // 管理用の一覧でだけ、各村の在籍・駐屯の有無をまとめて取得する。
             ->when($settings, fn (Builder $villages) => $villages->withExists(self::OCCUPANCY))
             // ワールドの範囲取得では品目の有無だけを返す。明細は村を開いたときに取得する。
             ->when($query !== null, fn (Builder $villages) => $villages->addSelect('flag_filename')
                 ->withExists(['availableSpecialDropItems as has_village_items', 'availableGpsDropItems as has_gps_items']))
 //            ->where('prefecture_id', 28)
-            ->get()
-            ->map(function ($village) use ($settings) {
-                return [
-                    'hex_id' => $village->hex_id,
-                    'terrain_code' => $village->terrain_code,
-                    'terrain_name' => $village->terrain?->name,
-                    'terrain_color' => $village->terrain?->color,
-                    'name' => $village->name ?? '',
-                    'can_pass' => $village->can_pass,
-                    // 未開村の平地と周囲6マスには精霊樹を描画しない。管理画面では地形・個別設定の判定を表示する。
-                    'is_developable' => $settings ? $village->is_developable === true : $village->hasSpiritTree(),
-                    ...($settings ? $this->developabilitySettings($village) : []),
-                    'level' => $village->level,
-                    ...($village->flag_filename ? ['flag_url' => $village->flagUrl()] : []),
-                    // 片方の在庫が尽きても、もう一方で収穫可能ならクリスタルを残す。
-                    ...($village->has_village_items === null ? [] : ['has_village_items' => $village->has_village_items || $village->has_gps_items]),
-                ];
-            });
+            ->get();
+
+        // 通常の地図は余白も含めて取得済み。精霊樹と同じ判定で中心を引き、周囲のマスごとの再検索を避ける。
+        $centers = [];
+        if (! $settings) {
+            foreach ($villages as $village) {
+                if ($village->hasSpiritTree()) {
+                    $centers[$village->id] = $village->hex_id;
+                }
+            }
+        }
+
+        $worldMap = $query !== null;
+
+        return $villages->map(function ($village) use ($settings, $centers, $worldMap) {
+            $center = $worldMap ? ($centers[$village->center_village_id] ?? null) : null;
+
+            return [
+                'hex_id' => $village->hex_id,
+                ...($center !== null ? ['center_hex_id' => $center] : []),
+                'terrain_code' => $village->terrain_code,
+                'terrain_name' => $village->terrain?->name,
+                'terrain_color' => $village->terrain?->color,
+                'name' => $village->name ?? '',
+                'can_pass' => $village->can_pass,
+                // 未開村の平地と周囲6マスには精霊樹を描画しない。管理画面では地形・個別設定の判定を表示する。
+                'is_developable' => $settings ? $village->is_developable === true : isset($centers[$village->id]),
+                // 精霊樹の描画条件とは別に、旗ボタン用の駐屯可否を渡す。
+                ...($worldMap ? ['can_station' => $village->allowsStationing()] : []),
+                ...($settings ? $this->developabilitySettings($village) : []),
+                'level' => $village->level,
+                ...($village->flag_filename ? ['flag_url' => $village->flagUrl()] : []),
+                // 片方の在庫が尽きても、もう一方で収穫可能ならクリスタルを残す。
+                ...($village->has_village_items === null ? [] : ['has_village_items' => $village->has_village_items || $village->has_gps_items]),
+            ];
+        });
     }
 
     /**
@@ -77,7 +95,7 @@ class VillageController extends Controller
         ];
     }
 
-    // 村人が0人になっても中心と周囲の区画は保持する。
+    // 村人が0人になっても、廃村の処理が完了するまで中心と周囲の区画は保持する。
     private function territoryRole(Village $village): ?string
     {
         if ($village->center_village_id === null) {
@@ -124,6 +142,8 @@ class VillageController extends Controller
         return DB::transaction(function () use ($hex, $choice, $field, $territory) {
             $village = Village::where('hex_id', $hex)->lockForUpdate()->firstOrFail();
             $terrain = $village->terrain()->sharedLock()->firstOrFail();
+            // 古い管理画面から直接「可」を送っても、固定地形では両方の上書きを拒否する。
+            abort_if($terrain->settlement_locked && (bool) $choice, 409, 'この地形は村の中心・周囲に設定できません。');
             $village->setRelation('terrain', $terrain);
             // 入村・駐屯先確定と同じ村行をロックした後に、画面表示時の状態を再確認する。
             $village->loadExists(self::OCCUPANCY);
@@ -169,6 +189,8 @@ class VillageController extends Controller
 
         return DB::transaction(function () use ($terrain, $data) {
             $row = Terrain::lockForUpdate()->findOrFail($terrain);
+            // マスの個別指定だけでなく、地形全体からの変更も防ぐ。
+            abort_if($row->settlement_locked && $data['is_territory_eligible'], 409, 'この地形は村の周囲に設定できません。');
             abort_if($row->is_territory_eligible !== (bool) $data['expected_is_territory_eligible'], 409,
                 '地形の設定が更新されました。再読み込みしてから変更してください。');
 
@@ -181,7 +203,7 @@ class VillageController extends Controller
             $row->is_territory_eligible = (bool) $data['is_territory_eligible'];
             $row->save();
 
-            return response()->json($row->only('code', 'name', 'is_developable', 'is_territory_eligible'));
+            return response()->json($row->only('code', 'name', 'is_developable', 'is_territory_eligible', 'settlement_locked'));
         }, 3);
     }
 
@@ -275,19 +297,28 @@ class VillageController extends Controller
             $targets = Village::whereIn('hex_id', $hexIds)->orderBy('id')->lockForUpdate()
                 ->get(['id', 'hex_id', 'terrain_code', 'is_developable', 'is_territory_eligible', 'center_village_id']);
             $terrain = Terrain::whereKey($terrainCode)->sharedLock()->firstOrFail();
-            if ($terrain->is_developable !== true) {
-                $inheriting = $targets->filter(fn (Village $village) => $village->getRawOriginal('is_developable') === null)
+            // 固定地形に変更する時だけ、旧地形の個別設定を解除して通行可・中心不可・周囲不可を継承する。
+            // 開村済みの土地と駐屯中の妖精は、元の設定が上書きされている場合も保護する。
+            $locked = $terrain->settlement_locked;
+            if ($locked) {
+                $insertData = array_map(fn (array $cell) => [
+                    'terrain_code' => $terrain->code, 'can_pass' => null,
+                    'is_developable' => null, 'is_territory_eligible' => null,
+                ] + $cell, $insertData);
+            }
+            if ($locked || $terrain->is_developable !== true) {
+                $inheriting = $targets->filter(fn (Village $village) => $locked || $village->getRawOriginal('is_developable') === null)
                     ->load(['terrain' => fn ($query) => $query->sharedLock()]);
                 // 全件を確認してから書き込み、拒否時は新規マスや隣接関係も含めて変更しない。
                 foreach ($inheriting->loadExists(self::OCCUPANCY) as $village) {
-                    if ($village->is_developable === true) {
+                    if ($locked || $village->is_developable === true) {
                         $this->ensureCanDisable($village);
                     }
                 }
             }
-            if (! $terrain->is_territory_eligible) {
+            if ($locked || ! $terrain->is_territory_eligible) {
                 foreach ($targets as $village) {
-                    if ($village->getRawOriginal('is_territory_eligible') === null) {
+                    if ($locked || $village->getRawOriginal('is_territory_eligible') === null) {
                         $this->ensureCanExclude($village);
                     }
                 }

@@ -37,10 +37,14 @@ final class CharacterHarvestTest extends TestCase
             ['hex_id'=>'home','neighbor_hex_id'=>'oneway'],
         ]);
         $url = '/api/characters/1/destinations?mode=';
+        // 空き地と周囲マスも駐屯候補。開発不可にしても収穫候補からは外さない。
+        DB::table('villages')->where('hex_id','away')->update(['center_village_id'=>null]);
+        DB::table('villages')->where('hex_id','oneway')->update(['center_village_id'=>1]);
         $this->assertEqualsCanonicalizing(['away','home','sea'], $this->getJson($url.'harvest')->assertOk()->json('hexes'));
         $this->assertEqualsCanonicalizing(['away','oneway'], $this->getJson($url.'station')->assertOk()->json('hexes'));
         DB::table('villages')->where('hex_id','away')->update(['is_developable'=>false]);
         $this->getJson($url.'station')->assertOk()->assertExactJson(['hexes'=>['oneway']]);
+        $this->assertContains('away', $this->getJson($url.'harvest')->assertOk()->json('hexes'));
         DB::table('characters')->where('id',1)->update(['destination_village_id'=>2]);
         $this->getJson($url.'station')->assertConflict();
         $this->actingAs(User::findOrFail(2))->getJson($url.'harvest')->assertNotFound();
@@ -150,6 +154,39 @@ final class CharacterHarvestTest extends TestCase
             ->assertJsonPath('fairies.0.hunting_bonus_percent', 0)
             ->assertJsonPath('fairies.0.gathering_bonus_percent', 75)
             ->assertJsonPath('fairies.0.drop_rates.epic', 2.09825);
+    }
+
+    public function test_cancelling_at_a_disbanded_station_returns_the_fairy_and_releases_supplies(): void
+    {
+        // 出発待ち中に駐屯先がなくなっても、予約の取り消しで鈴や妖精を失わない。
+        DB::table('characters')->where('id', 1)->update(['village_id' => 2]);
+        $bell = $this->item('midnight_harvest_bells');
+        WarehouseStock::change(1, $bell, 1);
+        $id = $this->postJson(self::URL, $this->booking(1, 'midnight_harvest_bells', 'group'))->assertOk()->json('id');
+        DB::table('characters')->where('id', 1)->update(['station_lost' => true]);
+        $this->deleteJson("/api/expeditions/$id/members/1")->assertNoContent();
+        $this->assertDatabaseHas('characters', ['id' => 1, 'village_id' => 1, 'station_lost' => false, 'harvest_expedition_id' => null]);
+        $this->assertDatabaseHas('user_items', ['item_id' => $bell, 'reserved_quantity' => 0, 'quantity' => 1]);
+    }
+
+    public function test_disbanded_station_returns_to_current_home_and_unloads_once(): void
+    {
+        $id = $this->postJson('/api/villages/away/expeditions', $this->booking())->assertOk()->json('id');
+        $trip = HarvestExpedition::findOrFail($id);
+        $this->travelTo($trip->next_at);
+        $this->clock();
+        // 同じマスに別の村ができていても、その村に貢献や荷物を渡さない。
+        DB::table('users')->where('id', 1)->update(['village_id' => 2]);
+        DB::table('characters')->where('id', 1)->update(['station_lost' => true]);
+        $trip->members()->update(['home_id' => null]);
+        $this->travel(1)->day();
+        $this->clock();
+        $this->clock();
+        $this->assertDatabaseHas('characters', ['id' => 1, 'village_id' => 2, 'station_lost' => false, 'harvest_expedition_id' => null]);
+        $this->assertDatabaseCount('village_mastery_contributions', 0);
+        $this->assertDatabaseCount('character_exp_awards', 1);
+        $this->assertTrue($trip->members()->sole()->unloaded_at_return);
+        $this->assertDatabaseCount('character_items', 0);
     }
 
     public function test_remote_harvest_uses_the_members_home_at_departure_for_the_terrain_bonus(): void

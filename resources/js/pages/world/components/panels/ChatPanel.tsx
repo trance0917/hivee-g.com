@@ -13,7 +13,7 @@ import { chatError } from './chatError';
 import { CHAT_MESSAGE_LIMIT, chatComposerReducer, chatMessageLength, draftKey, initialComposer, makeChatPayload, type ChatDestination, type ChatRecipient } from './chatComposer';
 import { useUser } from '@/stores/useInitialDataStore';
 import { ChatHelp, ChatLauncher, ChatWindow, ChatPortrait, type ChatHudProps } from './ChatHud';
-import { CHAT_TYPES, chatByline, latestChatMessage, matchesChatVillage, messageKind, receivedTimeline, type ChatKind, type ChatMessage, type TimelineItem } from './chatMessages';
+import { CHAT_TYPES, HISTORY_LIMIT, chatByline, latestChatMessage, matchesChatVillage, receivedTimeline, replaceChatHistory, tabTimeline, trimTimeline, type ChatKind, type ChatMessage, type TimelineItem } from './chatMessages';
 import './ChatPanel.css';
 
 type ChatHistoryResponse = {
@@ -22,27 +22,6 @@ type ChatHistoryResponse = {
 };
 
 const KINDS = Object.keys(CHAT_TYPES) as ChatKind[];
-const MESSAGE_LIMIT = 200;
-const TIMELINE_LIMIT = MESSAGE_LIMIT + 50;
-
-function mergeMessages(previous: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
-    const byId = new Map<number, ChatMessage>();
-    for (const message of previous) byId.set(message.id, message);
-    for (const message of incoming) byId.set(message.id, message);
-    return [...byId.values()].sort((a, b) => a.id - b.id).slice(-MESSAGE_LIMIT);
-}
-
-function appendMessages(previous: TimelineItem[], incoming: ChatMessage[]): TimelineItem[] {
-    const existingIds = new Set(
-        previous.filter((item) => item.kind === 'message').map((item) => item.message.id),
-    );
-    const fresh = incoming
-        .filter((message) => !existingIds.has(message.id))
-        .sort((a, b) => a.id - b.id)
-        .map((message): TimelineItem => ({ kind: 'message', message }));
-
-    return [...previous, ...fresh].slice(-TIMELINE_LIMIT);
-}
 
 export default function ChatPanel(props: ChatHudProps) {
     const user = useUser();
@@ -55,12 +34,14 @@ export default function ChatPanel(props: ChatHudProps) {
 
 function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnType<typeof useUser>}) {
     const isVisible = mode === 'open';
-    // 履歴の取得と送信のどちらも、チャットを囲んでいるフレームに表示する。
+    // 送信中はフレーム、履歴の取得中は本文だけに表示し、続けて別タブを選べるようにする。
     const loadingScope = useContext(PanelLoadingScope);
     const [filter, setFilter] = useState<ChatKind | null>(null);
     const [timeline, setTimeline] = useState<TimelineItem[]>([]);
     const [helpOpen, setHelpOpen] = useState(false);
     const muted = useUserModeration(s => s.muted);
+    // フォーカス復帰時の同期で集合だけが作り直されても、読んでいる位置を維持する。
+    const mutedKey = [...muted].sort().join(',');
     const ready = useUserModeration(s => !user || (s.ownerId === user.id && s.ready));
     const muteError = useUserModeration(s => s.error);
     // 通常表示・縮小時の最新1件・未読バッジに同じ除外条件を適用する。
@@ -81,6 +62,11 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
     const submission = useRef<AbortController | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
+    const [historyError, setHistoryError] = useState<string | null>(null);
+    const [retry, retryHistory] = useReducer(n => n + 1, 0);
+    const [unreadIds, setUnreadIds] = useState<number[]>([]);
+    const [newDirect, setNewDirect] = useState<number | null>(null);
+    const pending = useRef<{ids: Set<number>; direct: Set<number>} | null>(null);
     const logRef = useRef<HTMLDivElement>(null);
     // 履歴をさかのぼっている間は新着で読んでいる行を押し流さない。
     const followLatest = useRef(true);
@@ -91,15 +77,30 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
         if (log) log.scrollTop = log.scrollHeight;
     }, []);
     // 縮小中も個人の本文を表示するが、開いた窓で自分宛の行が見えてから既読にする。
-    const readIds = useReadDirectMessages(logRef, !!user && ready && isVisible && (!filter || filter === 'direct'));
+    const readIds = useReadDirectMessages(logRef, !!user && ready && !loading && isVisible && (!filter || filter === 'direct'));
     const inputRef = useRef<HTMLInputElement>(null);
     const nextSystemId = useRef(0);
+
+    // 同じ発言が送信結果・配信・履歴に含まれても、本文と未読はIDごとに1件だけ残す。
+    const receiveMessage = useCallback((message: ChatMessage) => {
+        pending.current?.ids.add(message.id);
+        setTimeline(previous => {
+            if (previous.some(row => row.kind === 'message' && row.message.id === message.id)) return previous;
+            const row: TimelineItem = {kind:'message', message};
+            return trimTimeline([...previous, row]);
+        });
+        if (user?.id && message.type === 4 && message.recipient_user_id === user.id) {
+            pending.current?.direct.add(message.id);
+            setUnreadIds(ids => [...new Set([...ids, message.id])].slice(-HISTORY_LIMIT));
+            setNewDirect(message.user_id);
+        }
+    }, [user?.id]);
 
     const {openNotice, openProfile} = useWorldSocial();
     useEffect(() => {
         const guide = (event: Event) => {
             const row: TimelineItem = {kind: 'guide', id: ++nextSystemId.current, text: (event as CustomEvent<string>).detail};
-            setTimeline(previous => [...previous, row].slice(-TIMELINE_LIMIT));
+            setTimeline(previous => trimTimeline([...previous, row]));
         };
         window.addEventListener(DESTINATION_GUIDE, guide);
         const noticeReceived = (event: Event) => {
@@ -107,11 +108,11 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
             if (payload.userId !== user?.id) return;
             const entry: TimelineItem = {kind: 'notice', notice: payload.notice};
             setTimeline(previous => previous.some(row => row.kind === 'notice' && row.notice.id === payload.notice.id)
-                ? previous : [...previous, entry].slice(-TIMELINE_LIMIT));
+                ? previous : trimTimeline([...previous, entry]));
         };
         const messageSent = (event: Event) => {
             const message = (event as CustomEvent<ChatMessage>).detail;
-            if (message.user_id === user?.id) setTimeline(previous => appendMessages(previous, [message]));
+            if (message.user_id === user?.id) receiveMessage(message);
         };
         const showDirect = () => setFilter('direct');
         window.addEventListener(OPEN_DIRECT_CHAT, showDirect);
@@ -123,13 +124,16 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
             window.removeEventListener(LIVE_NOTICE, noticeReceived);
             window.removeEventListener(PROFILE_MESSAGE, messageSent);
         };
-    }, [user?.id]);
+    }, [user?.id, receiveMessage]);
 
-    const unread = received.filter(row => row.kind === 'message' && row.message.unread && !readIds.has(row.message.id)).length;
+    // 「すべて」で本文を読んだ場合も、個人タブを開くまで新着の目印を残す。メール用の既読処理は従来どおり。
+    const unread = ready ? unreadIds.filter(id => !readIds.has(id)).length : 0;
+    const showDirectDot = unread > 0 || (ready && newDirect !== null && !muted.has(newDirect));
+    useEffect(() => {
+        if (filter === 'direct' && isVisible && !loading && !historyError) setNewDirect(null);
+    }, [filter, isVisible, loading, historyError, newDirect]);
     // システム案内は全フィルターで表示し、チャット投稿と同じ場所でスクロールさせる。
-    const visibleTimeline = received.filter(
-        (item) => item.kind !== 'message' || !filter || filter === messageKind(item.message.type),
-    );
+    const visibleTimeline = tabTimeline(received, filter);
 
     useLayoutEffect(() => {
         // 閉じている間は地図をスクロールさせず、再表示時に最新の発言を見せる。
@@ -148,7 +152,7 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
     useLayoutEffect(() => {
         const log = logRef.current;
         if (log && followLatest.current) log.scrollTop = log.scrollHeight;
-    }, [timeline]);
+    }, [timeline, loading]);
 
     useEffect(() => {
         let active = true;
@@ -165,8 +169,7 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
             const current = useUserModeration.getState();
             if (user && current.ownerId === user.id && current.muted.has(message.user_id)) return;
             // 自分の投稿のエコーと初期履歴も同じ一覧にまとめ、縮小中の1件はこの一覧から選ぶ。
-            const unread = message.type === 4 && message.recipient_user_id === user?.id;
-            setTimeline(previous => appendMessages(previous, [{...message, unread}]));
+            receiveMessage(message);
         };
 
         // 公開チャンネルは未ログインでも購読できる。
@@ -187,40 +190,6 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
             });
         }
 
-        const initialize = async () => {
-            setLoading(true);
-            setError(null);
-            setTimeline([]);
-            try {
-                const { data } = await axios.get<ChatHistoryResponse>('/api/chat/messages', {
-                    loadingScope,
-                    signal: controller.signal,
-                });
-                if (!active) return;
-
-                // 履歴は先頭に配置。取得中に届いたイベントはIDで重複排除する。
-                const unreadIds = new Set(data.unread_direct_ids);
-                setTimeline((previous) => {
-                    const existingMessages = previous
-                        .filter((item) => item.kind === 'message')
-                        .map((item) => item.message);
-                    const history = mergeMessages(existingMessages, data.messages.filter(m => matchesChatVillage(m, user?.village_id)).map(message => ({
-                        ...message, unread: message.type === 4 && message.recipient_user_id === user?.id && unreadIds.has(message.id),
-                    })))
-                        .map((message): TimelineItem => ({ kind: 'message', message }));
-                    const localItems = previous.filter((item) => item.kind !== 'message');
-                    return [...history, ...localItems].slice(-TIMELINE_LIMIT);
-                });
-            } catch (err) {
-                if (active) setError(chatError(err));
-            } finally {
-                // 履歴の取得結果にかかわらず、初回案内はヘッダーの「？」だけにする。
-                if (active) setLoading(false);
-            }
-        };
-
-        void initialize();
-
         return () => {
             active = false;
             controller.abort();
@@ -228,7 +197,36 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
             echo.leave('chat.global');
             if (userChannel) echo.leave(userChannel);
         };
-    }, [user?.id, user?.village_id, loadingScope]);
+    }, [user?.id, user?.village_id, receiveMessage]);
+
+    // タブを連打しても、古い応答が後から画面を上書きしない。購読や送信処理は切断しない。
+    useLayoutEffect(() => {
+        if (!ready) return;
+        const controller = new AbortController();
+        const incoming = {ids: new Set<number>(), direct: new Set<number>()};
+        pending.current = incoming;
+        setLoading(true);
+        setHistoryError(null);
+        axios.get<ChatHistoryResponse>('/api/chat/messages', {
+            params: {filter: filter ?? 'all'}, loadingScope: false, signal: controller.signal,
+        }).then(({data}) => {
+            if (controller.signal.aborted) return;
+            const history = data.messages.filter(m => matchesChatVillage(m, user?.village_id));
+            setTimeline(previous => replaceChatHistory(previous, filter, history, incoming.ids));
+            setUnreadIds([...new Set([...data.unread_direct_ids, ...incoming.direct])].slice(-HISTORY_LIMIT));
+        }).catch(err => {
+            if (!controller.signal.aborted) setHistoryError(chatError(err));
+        }).finally(() => {
+            // 履歴の取得結果にかかわらず、初回案内はヘッダーの「？」だけにする。
+            if (controller.signal.aborted) return;
+            pending.current = null;
+            setLoading(false);
+        });
+        return () => {
+            controller.abort();
+            pending.current = null;
+        };
+    }, [filter, ready, mutedKey, retry, user?.village_id]);
 
     const selectRecipient = (person: ChatRecipient) => {
         dispatch({ type: 'address', recipient: person });
@@ -274,7 +272,7 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
             // 自分で送信したときは新しい発言に戻る。配信が先着した場合も同じ。
             followLatest.current = true;
             if (matchesChatVillage(data.message, user?.village_id)) {
-                setTimeline((previous) => appendMessages(previous, [data.message]));
+                receiveMessage(data.message);
             }
             dispatch({ type: 'clear', key });
         } catch (err) {
@@ -310,7 +308,9 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
                 {KINDS.map(kind => <button key={kind} type="button" data-kind={kind} aria-pressed={filter === kind}
                     title={kind === 'normal' ? '位置情報を使って半径5マスの会話に参加' : undefined}
                     onClick={() => setFilter(kind)}>{CHAT_TYPES[kind]}
-                    {kind === 'direct' && unread > 0 && <span className="chat-count" aria-label={`未読${unread}件`}>{unread}</span>}
+                    {kind === 'direct' && showDirectDot && <span className="chat-direct-dot">
+                        <span className="sr-only">{unread ? `未読${unread}件` : '新着あり'}</span>
+                    </span>}
                 </button>)}
             </div>
         }>
@@ -318,11 +318,12 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
                 onScroll={({currentTarget: log}) => {
                     followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 4;
                 }}>
-                {(loading || (!ready && !muteError)) && <p className="text-slate-400">履歴を読み込み中...</p>}
+                {((ready && loading) || (!ready && !muteError)) && <p className="text-slate-400">履歴を読み込み中...</p>}
+                {historyError && <p role="alert">{historyError} <button type="button" className="underline" onClick={retryHistory}>再試行</button></p>}
                 {!ready && muteError && <p role="alert">{muteError}
                     <button type="button" className="underline" onClick={()=>void useUserModeration.getState().refresh()}>再試行</button>
                 </p>}
-                {visibleTimeline.map((item) => {
+                {!loading && visibleTimeline.map((item) => {
                     if (item.kind === 'guide') return <p key={'guide-'+item.id} className="text-amber-900">{item.text}</p>;
                     if (item.kind === 'notice') {
                         return <p key={'notice-'+item.notice.id} className="text-amber-900">
@@ -339,7 +340,7 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
                     // 公開ID不明の旧履歴と、自分自身への返信は操作不可（サーバーも自己DMを拒否）。
                     const canReply = !!user && !isSending && !!replyTextId && replyUserId !== null && replyUserId !== user.id;
                     return (
-                        <div key={message.id} data-incoming-dm={kind === 'direct' && message.recipient_user_id === user?.id ? message.id : undefined}
+                        <div key={message.id} data-incoming-dm={kind === 'direct' && message.recipient_user_id === user?.id && unreadIds.includes(message.id) ? message.id : undefined}
                             className="chat-line" data-kind={kind} data-sent={isSentDirect} title={label}>
                             <ChatPortrait name={partner} url={isSentDirect ? message.recipient_avatar_url : message.sender_avatar_url}/>
                             <div className="min-w-0">

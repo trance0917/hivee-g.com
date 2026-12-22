@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $center_village_id
  * @property int|null $mayor_user_id
  * @property Carbon|null $founded_at
+ * @property Carbon|null $disbands_at
  * @property float $latitude
  * @property float $longitude
  * @property Carbon|null $created_at
@@ -72,6 +73,7 @@ class Village extends Model
             'center_village_id' => 'integer',
             'mayor_user_id' => 'integer',
             'founded_at' => 'datetime',
+            'disbands_at' => 'datetime',
             'name_changed_at' => 'datetime',
             'longitude' => 'float',
         ];
@@ -206,26 +208,37 @@ class Village extends Model
 
     protected function isDevelopable(): Attribute
     {
-        return Attribute::get(fn ($value): ?bool => $value === null ? $this->terrain?->is_developable : (bool) $value);
+        // 地形変更前の「可」が残っていても、固定地形では開村も駐屯もできない。
+        return Attribute::get(fn ($value): ?bool => Terrain::prohibitsSettlement($this->terrain_code)
+            ? false : ($value === null ? $this->terrain?->is_developable : (bool) $value));
     }
 
     /** 周囲6マスへの編入可否。中心の開村可否や通行可否とは独立して上書きする。 */
     protected function isTerritoryEligible(): Attribute
     {
-        return Attribute::get(fn ($value): ?bool => $value === null ? $this->terrain?->is_territory_eligible : (bool) $value);
+        // 中心にできないだけの川などは従来どおり個別指定を優先する。
+        return Attribute::get(fn ($value): ?bool => Terrain::prohibitsSettlement($this->terrain_code)
+            ? false : ($value === null ? $this->terrain?->is_territory_eligible : (bool) $value));
     }
 
     /** 村として所属できるセルに精霊樹がある。地形でも許可が未設定なら false。 */
     public function hasSpiritTree(): bool
     {
         // 開村可能なだけの空き地や、隣の村に編入済みの土地には精霊樹を置かない。
+        // 定期処理が遅れても期限ちょうどから旧村への入村・移籍・新規駐屯を止める。
         return $this->center_village_id !== null && $this->center_village_id === $this->id
-            && $this->is_developable === true;
+            && $this->is_developable === true && (! $this->disbands_at || $this->disbands_at->isFuture());
     }
 
     public function allowsInitialMembership(): bool
     {
         return $this->hasSpiritTree();
+    }
+
+    /** 妖精の駐屯はマス単位。空き地・村の周辺でも開発可能なら使える。廃村処理中の中心は除く。 */
+    public function allowsStationing(): bool
+    {
+        return $this->is_developable === true && (! $this->disbands_at || $this->disbands_at->isFuture());
     }
 
     /**

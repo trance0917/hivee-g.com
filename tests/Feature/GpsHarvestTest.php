@@ -86,6 +86,38 @@ final class GpsHarvestTest extends TestCase
         $this->postJson(self::URL, $this->claim())->assertUnauthorized();
     }
 
+    public function test_first_village_is_required_before_reading_previewing_or_collecting(): void
+    {
+        // プロフィール設定済みでも、村選択中は測位や収穫を開始しない。
+        $owner = User::findOrFail(2);
+        $owner->forceFill(['village_id' => null])->save();
+        $this->actingAs($owner);
+        $this->getJson(self::URL)->assertConflict()->assertJsonPath('message', '先に所属村を選んでください。');
+        $this->postJson(self::PREVIEW, $this->position())->assertConflict();
+        $this->postJson(self::URL, $this->claim())->assertConflict();
+        $this->assertDatabaseCount('gps_harvest_states', 0);
+        $this->assertDatabaseCount('user_hunting_masteries', 0);
+        $this->assertDatabaseCount('user_items', 0);
+
+        // 入村が済めば妖精未所持でも、開発不可の狩場で現地収穫できる。
+        $owner->forceFill(['village_id' => 1])->save();
+        $this->getJson(self::URL)->assertOk()->assertJsonPath('next_available_at', null);
+        $this->postJson(self::PREVIEW, $this->position())->assertOk();
+        $this->postJson(self::URL, $this->claim())->assertOk()->assertJsonPath('last_result.tree_gain_bps', 30);
+    }
+
+    public function test_collect_rechecks_membership_under_lock_before_granting_rewards(): void
+    {
+        // リクエストの認証後に所属が解除されても、古いユーザー情報で確定しない。
+        $this->placeVillageRewards();
+        $this->postJson(self::PREVIEW, $this->position())->assertOk();
+        DB::table('users')->where('id', 1)->update(['village_id' => null]);
+        $this->postJson(self::URL, $this->claim())->assertConflict()->assertJsonPath('message', '先に所属村を選んでください。');
+        $this->assertDatabaseCount('gps_harvest_states', 0);
+        $this->assertDatabaseCount('user_items', 0);
+        $this->assertDatabaseHas('village_gps_drop_items', ['remaining_quantity' => 1]);
+    }
+
     public function test_treasure_moves_only_once_when_a_gps_receipt_is_retried(): void
     {
         // 2候補なら必ず反対側に移り、再送では現在地や抽選結果が変化しない。

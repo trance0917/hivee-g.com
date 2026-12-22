@@ -17,7 +17,7 @@ import {
 } from '@/pages/world/map/config';
 import { addH3Layers, updateSelectedGrid, updateVisibleGrid } from '@/pages/world/map/h3Grid';
 import { addRegisteredHexLayers, attachRegisteredHexLayer, drawVillageCells, DESTINATION_LAYER, RAISED_LAYER } from '@/pages/world/map/registeredHexLayer';
-import { highlightVillage, villageArea, villageChoice } from '../map/villageSelection';
+import { addWorldVillageAreas, drawWorldVillageAreas, highlightVillage, villageArea, villageChoice } from '../map/villageSelection';
 import { travelRouteCamera } from '../map/travelRouteCamera';
 import { routePosition } from '../map/characterTravelTrack';
 import { villageHeight } from '../map/spiritTreeGrowth';
@@ -78,11 +78,12 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
         if (!ready || !map || confirming) return;
         // 確認画面を閉じたときも範囲を再取得し、同時開村で埋まったマスを更新する。
         // 入村後は selection を付けず、地形と精霊樹を通常の一覧に切り替える。
+        // 開村を伴う移籍でも、地図を動かさずに新しい領域と精霊樹を取得する。
         return attachRegisteredHexLayer(map, cells => {
             setViewport({ cells, selecting });
             setFailed(false);
         }, () => setFailed(true), selecting);
-    }, [ready, selecting, confirming, retry]);
+    }, [ready, selecting, confirming, retry, homeHex]);
 
     useEffect(() => {
         const map = mapRef.current;
@@ -136,6 +137,14 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
             if (mapRef.current === map) console.error('[WorldMap] 登録済みマスの描画に失敗', error);
         });
     }, [ready, registered, heights, selecting]);
+    // 入村先の選択には専用の候補色がある。通常の外周は範囲が変わったときだけ作り直す。
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!ready || !map) return;
+        void drawWorldVillageAreas(map, selecting ? emptyCells : registered)?.catch(error => {
+            if (mapRef.current === map) console.error('[WorldMap] 村の範囲の描画に失敗', error);
+        });
+    }, [ready, registered, selecting]);
     const ownedCharacters = useCharacters();
     // 旧村の初期化後は再入村まで妖精に旧セルの参照が残る。候補地図には妖精も駐屯地の光も出さない。
     const characters = selecting ? emptyCharacters : ownedCharacters;
@@ -287,7 +296,7 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
             return;
         }
         if (!cell) onMenu(null);
-        selectVillageOnMap(map, hex, clickLongitude, cell ? cell.is_developable === true : null);
+        selectVillageOnMap(map, hex, clickLongitude, cell ? cell.can_station === true : null);
     });
 
     // 初回はこの座標で地図を生成し、入村確定時は表示中の地図の中心だけを更新する。
@@ -334,6 +343,8 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
             addH3Layers(map);
             // H3選択マスの下に、表示範囲に含まれる登録済みマスを描画する。
             addRegisteredHexLayers(map);
+            // 村の色よりも目的地・所属村・駐屯地の目印を優先する。
+            addWorldVillageAreas(map, DESTINATION_LAYER);
             updateVillageHighlights.current = attachVillageHighlights(map);
             updateVisibleGrid(map);
             const select = ({ activeHex }: { activeHex: string | null }) => {

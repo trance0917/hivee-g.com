@@ -190,10 +190,12 @@ Content-Type: application/json
 | `GET /api/world/villages` | 公開 | 数値 `south, north` は−90〜90、`north > south`。`west, east` は−180〜180。村選択では `selection=1` | 範囲内のマスの配列。日付変更線をまたぐときは `west > east` も可。 |
 | `GET /api/get-registed-villages` | 公開 | なし | 登録村全件の配列。URLの `registed` は実装どおり。範囲取得用の旗・独自品フラグは含まない。 |
 | `GET /api/villages/{hex}` | 認証 | `with_harvest_items?, with_stationed_preview?, with_hunting_mastery?`。必要なものに1を指定 | 村詳細。下記の例と追加項目を参照。 |
-| `GET /api/villages/{hex}/residents` | 認証 | `cursor?` 512文字以内 | `{data:[{id,name,avatar_url,joined_on}],next_cursor}`。入村日は日付またはnull。 |
+| `GET /api/villages/{hex}/residents` | 認証 | `cursor?` 512文字以内 | `{data:[{id,name,avatar_url,joined_on,is_mayor}],next_cursor}`。入村日は日付またはnull。 |
 | `GET /api/villages/{hex}/fairies` | 認証 | `cursor?` 512文字以内 | `{data:[{id,name,level,specialty,home_name,steps}],next_cursor}`。所属村からの距離は同村なら0、不明ならnull。 |
 
-地図は `GET /api/world/villages?south=34.6&north=34.8&west=135.4&east=135.6` のように呼ぶ。配列の各要素は `hex_id, terrain_code, terrain_name, terrain_color, name, can_pass, is_developable, level`。無名なら `name` は空文字。範囲取得は `has_village_items` と、村旗のあるマスだけ `flag_url` も返す。`can_pass` は通行の実効値。通常の地図での `is_developable` は精霊樹がある中心拠点を示す。管理画面の開村条件とは用途が異なる。
+地図は `GET /api/world/villages?south=34.6&north=34.8&west=135.4&east=135.6` のように呼ぶ。配列の各要素は `hex_id, terrain_code, terrain_name, terrain_color, name, can_pass, is_developable, level`。無名なら `name` は空文字。範囲取得は `has_village_items` と、村旗のあるマスだけ `flag_url` も返す。`can_pass` は通行の実効値。通常の範囲取得ではマスごとの駐屯可否 `can_station` も返す。通常の地図での `is_developable` は精霊樹がある中心拠点を示す。管理画面の開村条件とは用途が異なる。
+
+通常の地図では、取得範囲に有効な中心拠点がある村の各マスに `center_hex_id` を付ける。中心では自身の `hex_id`、周囲では所属する村の中心の `hex_id` になる。村に属さない土地、中心が範囲外の土地、廃村期限に達した村では省略する。地図一覧の `can_found` は村選択時だけ返す。通常プレイでは選択中のマスの詳細で取得する。
 
 `selection=1` は村選択専用。`hex_id, terrain_code, terrain_name, terrain_color, name, level, is_developable, has_village_items, center_hex_id, can_found` を返す。`can_pass, flag_url` は省略し、`has_village_items` は常にfalse。開村候補の色は `is_developable` で判定しない。
 
@@ -211,7 +213,7 @@ Content-Type: application/json
 
 ```json
 {
-  "id": 9, "name": "平地", "has_name": false, "level": 1, "can_join": true,
+  "id": 9, "name": "平地", "has_name": false, "level": 1, "can_join": true, "can_station": true, "can_found": false,
   "naming_action": null, "name_version": 0, "flag_url": null, "flag_version": null,
   "residents_count": 0, "stationed_characters_count": 1,
   "stationed_preview": [{ "id": 12, "name": "こはる", "specialty": 2, "level": 10 }],
@@ -220,9 +222,11 @@ Content-Type: application/json
 }
 ```
 
-`center_hex_id, center_name, mayor_name, founded_at, cells, bonus_terrains` も返す。`cells` は中心を先頭にしたH3の配列、`bonus_terrains` は周囲の地形ごとの `{code,name,count,percent}`。`percent` は[相対増加率](GAME_RULES.md#territory-bonus)。`mayor_name` は現村長の表示名で空席ならnull。村に含まれないマスでは中心・村長・開村日時がnull、2つの配列が空になる。
+`center_hex_id, center_name, mayor_name, mayor_user_id, founded_at, disbands_at, cells, bonus_terrains` も返す。`cells` は中心を先頭にしたH3の配列、`bonus_terrains` は周囲の地形ごとの `{code,name,count,percent}`。`percent` は[相対増加率](GAME_RULES.md#territory-bonus)。`mayor_name` と `mayor_user_id` は在籍中の村長の表示名と手帳用ID。空席なら両方null。村に含まれないマスでは中心・村長・開村日時がnull、2つの配列が空になる。
 
-**周囲のマスを開いたとき**、上記の6項目はその土地を持つ村の情報。`id, name, level, can_join, flag_url` や人数・収穫物・理解度はクリックしたマスの情報。中心の村名を表示するときは `center_name` を使う。
+村詳細と入村確認の `disbands_at` は中心の廃村予定日時（ISO 8601、予定なしはnull）。期限以降は旧村への入村・移籍・駐屯を受け付けない。土地解放後は通常の開村条件を再判定する。
+
+**周囲のマスを開いたとき**、上記の村長や領域の項目はその土地を持つ村の情報。`id, name, level, can_join, can_station, can_found, flag_url` や人数・収穫物・理解度はクリックしたマスの情報。中心の村名を表示するときは `center_name` を使う。
 
 詳細の `name` は未命名時に地形名で補う。命名済みかは `has_name`、自分が実行できる操作は `naming_action`（`name`、`rename`、null）で判断する。以下はフラグを付けたときだけ返る。
 
@@ -245,12 +249,12 @@ Content-Type: application/json
 | `POST /api/villages/{hex}/flag` | 設定済 15 | multipartの `flag` と `version`。画像条件は[設定](#settings)を参照 | `{flag_url,flag_version}`。所属村のみ。 |
 | `DELETE /api/villages/{hex}/flag` | 設定済 15 | `version` のみ。`flag` は送らない | `{flag_url:null,flag_version:null}`。 |
 | `GET /api/villages/mayor/successors` | 設定済 30 | なし | `{is_mayor,candidates:[{id,text_id,name,contribution}]}`。現村長だけに後任候補を返す。`id` は固定のユーザーID（整数）、`text_id` は表示用の公開ID。`contribution` は村民手帳と同じ、その村の精霊樹への熟練度貢献（pt）。 |
-| `GET /api/villages/{hex}/transfer` | 設定済 | なし | 移籍可能なら `{origin_id,previous_transfer,cooldown_hours}`。未入村・同村・待機中は409、移籍不可は422。 |
-| `POST /api/villages/{hex}/transfer` | 設定済 15 | 移籍確認の3項目と `reference`、村長は任意で `successor_id`（正整数/null）。元村IDは整数、`previous_transfer` はUUID/null、待機時間は0以上の整数 | 初期データ。所属村、前回の移籍、待機条件が変わっていれば409。移籍先が入村不可なら422。 |
+| `GET /api/villages/{hex}/transfer` | 設定済 | なし | 移籍可能なら `{origin_id,previous_transfer,cooldown_hours}`。開村を伴う場合は `founding_version`（64文字）と `bonus_terrains` も返す。未入村・同村・待機中は409、移籍不可は422。 |
+| `POST /api/villages/{hex}/transfer` | 設定済 15 | 移籍確認の3項目と `reference`。開村時のみ `founding_version` も必須。村長は任意で `successor_id`（正整数/null）。元村IDは整数、`previous_transfer` はUUID/null、待機時間は0以上の整数 | 初期データ。所属村、前回の移籍、待機条件が変わっていれば409。移籍先が入村不可なら422。 |
 
 `selection` は確認だけで土地を確保しない。既存村の周囲を指定しても、応答の `hex_id` は中心のH3になる。`kind: join` ならそのH3で `join`、`kind: found` なら確認した中心のH3と `version` で `found` を呼ぶ。周囲のH3やボーナスは送らない。開村時にはサーバーが隣接表から再取得し、7マスの確保・村長決定・入村を同時に確定する。開村した本人が同じ村長のまま再送した場合は、開村日時や命名待ちを変更しない。
 
-初回入村・移籍・駐屯地変更の確定先は開村済みの中心。周囲の土地や未開村のマスを直接指定しても所属先にできない。移籍が既に確定していて、直近と同じ `reference` と移籍先で再送された場合は、再度移籍せず初期データを返す。
+所属先は既存村か新たに開いた村の中心。開村移籍の確認後に土地が占有されたり地形が変わったりした場合は409。既存村への移籍に自動で切り替えない。移籍が既に確定していて、直近と同じ `reference` と移籍先で再送された場合は、再度移籍せず初期データを返す。
 
 **村名と村旗で `version` の型が異なる。** 村名は詳細の `name_version`（更新時刻の秒数、未設定は0）。村旗は `flag_version`（100文字以内の文字列/null）を両操作で必ず渡す。初回のmultipartでは空文字を送る。村旗は他村なら403、版が古いと409。削除時も本文を送る。Axiosなら `axios.delete(url, { data: { version } })`。
 
@@ -325,7 +329,7 @@ Content-Type: application/json
 
 ### 駐屯地移動と帰還
 
-出発時にサーバーが経路と所要時間を再計算する。帰還時も目的地の駐屯可否を確認する。[到着処理](../app/Services/CharacterArrivals.php)で目的地が存在しないか駐屯不可なら、駐屯地は出発元のまま移動状態を解除する。
+駐屯先は実効 `is_developable` が真のマス。空き地や周囲のマスも対象で、開発不可でも収穫は可能。出発時にサーバーが経路と所要時間を再計算する。帰還時も目的地の駐屯可否を確認する。[到着処理](../app/Services/CharacterArrivals.php)で目的地が存在しないか駐屯不可なら、駐屯地は出発元のまま移動状態を解除する。
 
 `GET /api/villages/{hex}/travel` の `characters[]` は各候補の `id, name, level, specialty, origin_id, steps, seconds, path, unavailable` を歩数順に返す。経路がない場合などは距離・時間・経路がnullになり得る。`unavailable` がnullの候補から選び、提示値をPOSTする。所属村への帰還では `return_home:true` を付けると、確認中の移籍も検出できる。
 
@@ -391,7 +395,7 @@ Content-Type: application/json
 <a id="gps-harvest"></a>
 ## 現地収穫
 
-本人の認証・プロフィール設定が必要。画面は `X-World-User-Id` を送る。サーバーはヘッダーがあり、ログイン中の本人と不一致なら409。測位は2回ともJSON本文に `latitude, longitude, accuracy, measured_at` を数値で送る。精度は0m超100m以内、時刻はUnixミリ秒の整数（60秒前〜30秒先）。
+状態取得・プレビュー・確定には認証、プロフィール設定、所属村の確定が必要。未所属は3つとも409。画面は `X-World-User-Id` を送る。サーバーはヘッダーがあり、ログイン中の本人と不一致なら409。測位は2回ともJSON本文に `latitude, longitude, accuracy, measured_at` を数値で送る。精度は0m超100m以内、時刻はUnixミリ秒の整数（60秒前〜30秒先）。
 
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
@@ -402,7 +406,7 @@ Content-Type: application/json
 [現地収穫の処理](../app/Services/GpsHarvest.php)で解像度8のマスを計算する。測位値不備・マス変更・対象外は422、別の操作で待機中または倉庫満杯なら409、座標変換を実行できない場合は503。直近の成功と同じ受付IDの再送には保存した結果を返す。[抽選ルール](GAME_RULES.md#gps-harvest)
 
 - 収穫の待機時間はマスを移動しても成功時から本人ごとに3時間。プレビューでの `special_items` は現地収穫で入手可能な独自品の `{code,name,category_code,rarity}` のみ。在庫数や抽選の重みは含まない。
-- `last_result` は `name,terrain_name,harvested_at,rewards,personal_gain_bps,tree_gain_bps` を持つ。収穫確定時の所属村で地形ボーナスと精霊樹の加算先を再判定する。未所属でも収穫でき、その場合は `tree_gain_bps:0`。
+- `last_result` は `name,terrain_name,harvested_at,rewards,personal_gain_bps,tree_gain_bps` を持つ。収穫確定時の所属村で地形ボーナスと精霊樹の加算先を再判定する。確定前に所属が解除された場合は付与せず、待ち時間も開始しない。
 
 [村詳細](#map)の村独自枠には `harvest_method` を返す。通常の範囲取得の `has_village_items` はどちらかで入手可能ならtrue。村選択用の `selection=1` では常にfalse。
 
@@ -549,6 +553,7 @@ Content-Type: application/json
 | `GET /api/shop` | 設定済 | なし | `{balance,paid_balance,gachas,products,fairy_offer,bundles,packs,mock_payments,stripe_payments,lots:[{remaining,expires_at}],legacy_paid}` |
 | `POST /api/shop/orders` | 設定済 30 | `reference, kind, code, quantity`。種類に応じて `unit_coins, quote` も必須 | 注文明細1件。Stripeで支払い可能な保留注文には checkout_url を追加。 |
 | `GET /api/shop/orders/{reference}` | 設定済 | パスに注文時のUUID | 自分の注文明細1件。見つからなければ404 |
+| `POST /api/shop/orders/{reference}/verify` | 設定済 12 | パスに注文時のUUID、本文不要 | 本人のStripeコイン注文だけを照合して明細を返す。対象外は404。セッションを新規作成せず、決済URLも返さない |
 | `GET /api/shop/orders` | 設定済 | `kind` 必須。`topup` はコイン購入、`item` はそれ以外すべて。`page?` 1以上 | ID降順20件。`{current_page,data,per_page,next_page_url,prev_page_url,…}`。`data` が明細配列で、総件数は含まない。 |
 | `POST /api/stripe/webhook` | Stripe署名 | 生のイベント本文と `Stripe-Signature` | 受理・処理済み・対象外は204。署名不正400、注文不一致409、署名鍵未設定503。 |
 
@@ -599,6 +604,8 @@ Content-Type: application/json
 
 明細には `product_name, provider, created_at, completed_at`、決済内訳の `amount_jpy, base_coins, bonus_percent, bonus_coins` などがある。`entry.delta` が実際の増減額。割引があるため、数量と単価の積から計算し直さない。
 
+決済から戻ったときの明細がStripeの保留注文なら、`verify` を呼ぶ。保存済みのセッションで支払いを確認し、通知と同じ処理で一度だけ付与する。`can_resume` が真の場合だけ同じ注文の支払いを再開できる。未払いで開いているセッション、またはセッション番号が未保存で注文から23時間未満のときが対象。決済を再開するには本人の操作で元の注文を同じ番号で再送する。
+
 - セットの `bundle_details` は `contents, note, quote`、ガチャの `gacha_details` は `quote, prizes, wins`。`wins` は当選順の品目ID配列で重複し得る。
 - 妖精の購入と単一注文の再照会では、未作成枠があれば `pending_character:{id,slot}`、なければnull。履歴にはこの追加項目はない。
 - 同じ注文を同じ `reference` で再送すると既存の明細を返す。内容の異なる使い回しは409。価格変更、残高不足、在庫上限などは422。変更後の条件を確認してから新たに注文する。
@@ -610,7 +617,7 @@ Content-Type: application/json
 
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
-| `GET /api/chat/messages` | 公開 | なし | `{messages,village_id,unread_direct_ids}`。ミュート中の発言者を除いて直近最大200件を古い順に返す。未読ID配列はこの履歴内の自分宛の未読DMだけ。ゲストは全体のみ。通常は送信時に閲覧資格があった人だけ。所属村なしは `village_id:null`。 |
+| `GET /api/chat/messages` | 公開 | 任意の `filter` は `all`（既定）・`village`・`direct`・`global`・`normal` のいずれか。不正値は422 | `{messages,village_id,unread_direct_ids}`。閲覧権限・ミュート・指定タブで絞ってから最新50件をID昇順で返す。個人は本人の送受信を合わせる。ゲストは全体のみ。通常は送信時に閲覧資格があった人だけ。未読IDはどのタブでも個人の最新50件に含まれる自分宛の未読分。所属村なしは `village_id:null`。 |
 | `GET /api/chat/recipient` | 設定済 60 | `text_id` 半角英数字・`_`・`-` の3〜255文字。先頭の `@` は含めない | `{recipient:{id,name,text_id}}`。自分や見つからない相手は422。 |
 | `PUT /api/chat/location` | 設定済 30 | `location_id`（画面ごとのUUID）、`cell`（解像度8のH3セル） | 204。通常の現在地を更新。最後の登録から75秒で失効。 |
 | `DELETE /api/chat/location` | 設定済 30 | `location_id`（登録時のUUID） | 204。本人の一致する登録を解除。 |
@@ -730,10 +737,11 @@ Content-Type: application/json
 | --- | --- | --- | --- |
 | `GET /settings/api/villages` | 管理 | なし | [登録マス全件](#map)の各要素に中心・周囲の判定と上書き値、保護状態を追加した配列 |
 | `PATCH /settings/api/villages/{hex}/developability` | 管理 | `is_developable` または `is_territory_eligible` のいずれか1項目（真偽値/null） | `hex_id, terrain_code, terrain_name, terrain_color` と下記の設定値 |
-| `PATCH /settings/api/terrains/{terrain}/territory` | 管理 | 地形コードをパスに指定。新しい `is_territory_eligible` と変更前の `expected_is_territory_eligible`（両方とも真偽値） | `{code,name,is_developable,is_territory_eligible}`。ほかの操作で既定値が変わった場合や、既存村の周囲が不可になる場合は409。 |
+| `PATCH /settings/api/terrains/{terrain}/territory` | 管理 | 地形コードをパスに指定。新しい `is_territory_eligible` と変更前の `expected_is_territory_eligible`（両方とも真偽値） | `{code,name,is_developable,is_territory_eligible,settlement_locked}`。ほかの操作で既定値が変わった場合や、既存村の周囲が不可になる場合は409。 |
 | `POST /settings/api/villages` | 管理 | `mode, prefecture_id, terrain_code, villages, neighbors?` | 更新後の管理用の登録村全件 |
 
 - `is_developable` は中心、`is_territory_eligible` は周囲の実効値。各キーに `terrain_` を付けた値が地形の既定値、末尾に `_override` を付けた値がマスの個別設定。個別設定にnullか地形と同じ値を送ると、その項目だけ地形を継承する。
+- [村に含められない6地形](ARCHITECTURE.md#fantasy-terrains)は `settlement_locked=true`。マスのPATCHで中心・周囲を許可する操作と、地形のPATCHで周囲を許可する操作はいずれも409。一括保存でこの6地形に変更すると、マスの通行・中心・周囲の個別設定をすべてnullに戻す。
 - `territory_role` は中心 `center`、周囲 `surrounding`、未占有null。`disable_reason` は村人・駐屯中の妖精・開村済みの中心を保護する理由。周囲として使われているマスは、周囲不可に変更できない。
 - マスのPATCHと一括保存（`mode: save`）は保存時にも判定する。中心・周囲の保護条件に反する変更なら409を返し、`message` に該当のH3セルIDと理由を含める。保護された土地でも、条件を維持する変更は可能。一括保存の拒否時は新規登録や隣接関係を含めて全件中止する。[判定範囲（U-030）](DECISIONS.md#village-disable)
 - 一括操作の `mode` は `save` または `delete`。`prefecture_id` は既存の整数ID、`terrain_code` は既存の地形コード。`villages` は1件以上で、各要素は `hex_id`（32文字以内）、`latitude, longitude`（数値）。削除時にもこれらの入力が必要。

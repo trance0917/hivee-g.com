@@ -1,0 +1,54 @@
+{
+  "airport": {
+    "replacement": "plain",
+    "items": ["skylark_feather", "pipit_tail", "silverwing_dragonfly_wing", "boarding_stub", "airport_pin", "silver_biplane_model", "cloudtop_wind_vane"]
+  },
+  "amusement": {
+    "replacement": "plain",
+    "items": ["ladybird", "swallowtail", "great_purple_emperor", "carousel_postcard", "amusement_ticket", "star_music_box", "starlit_ferris_wheel"]
+  },
+  "castle": {
+    "replacement": "ruin",
+    "items": ["spot_billed_duck_feather", "moat_catfish", "golden_shachi_carp_scale", "paulownia_pod", "crest_roof_tile", "gilded_ogre_tile", "moon_turret_tile"]
+  },
+  "dam": {
+    "replacement": "plain",
+    "items": ["pond_smelt", "rainbow_trout", "cherry_salmon", "dam_card", "black_mica", "reservoir_petrified_wood", "lakebed_treering_stone"]
+  },
+  "hospital": {
+    "replacement": "plain",
+    "items": ["cabbage_white", "white_eye_feather", "moonlamp_cocoon", "field_mint", "chamomile_blossom", "ginseng_root", "sunwarm_glass_bead"]
+  },
+  "landmark": {
+    "replacement": "plain",
+    "items": ["bulbul_feather", "rock_thrush_feather", "kestrel_tail", "lookout_postcard", "copper_lookout_medal", "crystal_tower_miniature", "sunset_kaleidoscope"]
+  },
+  "mall": {
+    "replacement": "plain",
+    "items": ["sparrow_feather", "swallow_tail", "lucky_calico_whisker", "cinnamon_stick", "vanilla_bean", "saffron_thread", "after_hours_carousel"]
+  },
+  "metropolis": {
+    "replacement": "plain",
+    "items": ["pigeon_feather", "pipistrelle_fur", "peregrine_flight_feather", "ginkgo_nut", "rooftop_lime", "rooftop_honeycomb", "citylight_glass"]
+  },
+  "industrial": {
+    "replacement": "plain",
+    "items": ["pill_bug", "wagtail_feather", "soot_gear_moth", "copper_wire_coil", "brass_gear", "ruby_bearing", "spark_bloom_spring"]
+  },
+  "riverside": {
+    "replacement": "plain",
+    "items": ["freshwater_crab", "river_prawn", "kingfisher_feather", "reed", "water_dropwort", "walnut_kernel", "firefly_reed_flute"]
+  },
+  "stadium": {
+    "replacement": "plain",
+    "items": ["field_cricket", "mole_cricket", "turf_crown_katydid", "cheer_goods", "commemorative_ball", "championship_medal", "cheering_leather_ball"]
+  },
+  "station": {
+    "replacement": "plain",
+    "items": ["starling_feather", "pied_wagtail_tail", "silver_watch_cricket", "ticket", "brass_ticket_punch", "enamel_station_sign", "last_train_ticket"]
+  },
+  "university": {
+    "replacement": "plain",
+    "items": ["fruit_fly", "stick_insect", "morpho_wing", "microscope_slide", "quartz_prism", "meteorite_sample", "unknown_constellation_plate"]
+  }
+}

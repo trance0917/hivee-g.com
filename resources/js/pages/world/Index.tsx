@@ -63,8 +63,10 @@ export default function Index() {
     // 端末の現在地と直近の収穫結果は利用中のアカウントの画面でのみ扱う。
     const [gpsOwner, setGpsOwner] = useState<number | null>(null);
     const [gpsReceipt, setGpsReceipt] = useState('');
-    const gpsOpen = user != null && !user.profile_setup_required && gpsOwner === user.id;
-    useEffect(() => { setGpsOwner(null); setGpsReceipt(''); }, [user?.id]);
+    // 入村・開村の確定後にだけ現地収穫を案内する。妖精の所持や遠征状況は問わない。
+    const canUseGpsHarvest = !!user?.village_id && !user.profile_setup_required;
+    const gpsOpen = canUseGpsHarvest && gpsOwner === user.id;
+    useEffect(() => { setGpsOwner(null); setGpsReceipt(''); }, [user?.id, canUseGpsHarvest]);
     // 確定応答が途切れて前回結果から復旧した場合も、地図・村詳細・図鑑を一度だけ再取得する。
     useEffect(() => {
         if (gpsReceipt) window.dispatchEvent(new Event(VILLAGE_STOCK_CHANGED));
@@ -234,7 +236,7 @@ export default function Index() {
                         <TopPanel onLeaveClick={onLeaveClick} profileId={canOpenInventory ? user?.id : undefined} unreadCount={expeditions.unreadCount} onJournalClick={canOpenInventory ? () => openExpedition({kind:'board'}) : undefined}
                             hasActiveTrips={expeditions.trips.some(isMyActiveTrip)}
                             warehouseOverCapacity={warehouse.overCapacity}
-                            onLocalHarvest={user && !user.profile_setup_required ? () => {
+                            onLocalHarvest={canUseGpsHarvest ? () => {
                                 clearFairySelection();
                                 setGpsOwner(user.id);
                             } : undefined}

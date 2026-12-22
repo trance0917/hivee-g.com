@@ -4,7 +4,7 @@ import FairyGlyph from '../FairyGlyph';
 import CharacterName from './CharacterName';
 
 export type StationedFairy = { id: number; name: string; specialty: 1 | 2; level: number };
-type Props = { hex: string; residents: number; stationed: number; ownStationed: string; preview: StationedFairy[] };
+type Props = { hex: string; residents: number | null; stationed: number; ownStationed: string; preview: StationedFairy[] };
 
 function Stat({ label, value, unit, children, expanded, onClick, controls }: {
     label: string; value: number; unit: string; children: ReactNode; expanded: boolean; onClick: () => void; controls: string;
@@ -24,19 +24,19 @@ function Stat({ label, value, unit, children, expanded, onClick, controls }: {
 
 /** 村人と妖精を紋章と件数で区別し、各ボタン全体で一覧を切り替える。 */
 export default function VillageStats({ hex, residents, stationed, ownStationed, preview }: Props) {
-    // 入村可能な村だけで使うため、人数・体数がゼロでも両方の一覧を開ける。
+    // 村の中心では人数がゼロでも一覧を開ける。駐屯だけできるマスは妖精の欄を全幅で表示する。
     const [open, setOpen] = useState<RosterKind | null>(null);
     const listId = useId();
     const toggle = (kind: RosterKind) => setOpen(current => current === kind ? null : kind);
     return <>
         <div className="grid auto-cols-fr grid-flow-col gap-1.5 py-1">
-            <Stat label="村人" value={residents} unit="人" controls={listId} expanded={open === 'residents'} onClick={() => toggle('residents')}>
+            {residents !== null && <Stat label="村人" value={residents} unit="人" controls={listId} expanded={open === 'residents'} onClick={() => toggle('residents')}>
                 <g className="text-[#90653b]">
                     <circle cx="10" cy="8" r="3.2" fill="#f0dbb8" />
                     <path d="M3.5 20v-2a6.5 6.5 0 0 1 13 0v2Z" fill="#f0dbb8" />
                     <path d="M16.5 5.5a2.8 2.8 0 0 1 0 5.5m1 2a5 5 0 0 1 3.5 4.8V20h-2" />
                 </g>
-            </Stat>
+            </Stat>}
             <Stat label="駐屯中の妖精" value={stationed} unit="体" controls={listId} expanded={open === 'fairies'} onClick={() => toggle('fairies')}>
                 <g className="text-[#80628a]" fill="#ece0ef"><FairyGlyph /></g>
             </Stat>

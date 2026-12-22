@@ -96,7 +96,9 @@ Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::c
             'prefectures' => Prefecture::ordered()->get(['id', 'name']),
             // 一括変更でも、選択先の地形を継承した結果が入村不可になるか画面で判定する。
             // 中心拠点と周囲の土地は別々の可否を継承する。
-            'terrains' => Terrain::orderBy('sort_order')->orderBy('code')->get(['code', 'name', 'is_developable', 'is_territory_eligible']),
+            // 開村・編入不可を固定した地形はマス設定、一括変更、地形設定のすべてで区別する。
+            'terrains' => Terrain::orderBy('sort_order')->orderBy('code')
+                ->get(['code', 'name', 'is_developable', 'is_territory_eligible'])->append('settlement_locked'),
         ]);
     })->name('villages');
     // 村ごとの入村設定は Basic 認証と web の CSRF 保護を通す。
