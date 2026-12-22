@@ -171,6 +171,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 | 注文・履歴API | [ShopController](../app/Http/Controllers/Api/ShopController.php) が購入依頼を検証し、ログインユーザー本人の残高・履歴・明細を返す。 |
 | 取引の確定 | [ShopCheckout](../app/Services/ShopCheckout.php) が購入者の行をロックして取引番号を照合し、注文・コイン仕訳・商品購入時の倉庫加算を一括で確定する。 |
 | 決済後の明細 | [ShopModal](../resources/js/pages/world/components/shop/ShopModal.tsx) はStripeの保留注文だけ [本人の注文照合](../app/Http/Controllers/Api/ShopController.php) を呼ぶ。既存セッションを照会し、Webhookと同じ `StripeCheckout::reconcile` で一度だけ確定する。待機中の再取得は明細GETに限定し、画面を閉じると止める。 |
+| 本番の商品登録 | [shop:stripe-coins](../app/Console/Commands/RegisterStripeCoins.php) は販売プランをStripeと照合し、`--apply` と確認入力で不足分だけ登録する。[本番での手順](SHOP.md#hivee本番のコイン商品登録)。本番Checkoutの価格指定は従来どおり。 |
 | 実決済・期限 | [StripeCheckout](../app/Services/StripeCheckout.php) と [ShopWallet](../app/Services/ShopWallet.php) が決済通知、購入単位の残高・配賦、失効を管理。[接続と検証](SHOP.md#stripe接続時の引き継ぎ)。[Hiveeサンドボックス](SHOP.md#hiveeサンドボックスの税込コイン決済)では注文日時と購入条件から登録済みの税込価格を選び、Stripe Taxで計算する。 |
 | 運営 | `Settings/OperationsController` は調査・売上・問い合わせ、`Settings/RewardsController` は配布・宝箱・討伐工房を担当。いずれも既存の管理Basic認証。公開の `/contact` は support_requests に保存し、返信は手動。FAQは `/faq`、メンテナンス画面は `errors/503.blade.php`。 |
 | ガイドと収穫 | `AdventurePanel` をガイド表示時に読み込む。`AdventureRewards` が本人の進捗・受取を確定し、`TreasureChests` は遠征・GPSの収穫確定時に共通の箱を移す。 |

@@ -142,6 +142,16 @@
 - `POST /api/stripe/webhook` に checkout.session.completed / checkout.session.async_payment_succeeded / checkout.session.expired を送る。[署名検証](https://docs.stripe.com/webhooks/signature)用に本文をそのまま渡す。設定反映と定期処理を確認し、`SHOP_STRIPE_ENABLED=true` で受付を有効化する。
 - 本番への切替前に試験用Stripeで成功・取消・再開・通知遅延・再送を通し、一注文一回の付与と表示を照合する。購入履歴と取引履歴は管理画面の「運営・決済」で調査する。売上は本番確定分の総額。手数料・返金・チャージバックの自動反映は未対応。
 
+### Hivee本番のコイン商品登録
+
+[登録コマンド](../app/Console/Commands/RegisterStripeCoins.php) は `APP_ENV=production` と `STRIPE_SECRET_KEY` を使い、接続先がHivee本番であることを照合する。アカウントと商品・デフォルト価格の参照、登録時は商品・価格の作成権限が必要。販売受付が停止中でも実行できる。
+
+1. 本番のプロジェクト直下で `php artisan shop:stripe-coins` を実行する。参照のみで、[販売プラン](../config/shop.php)ごとに税込円と登録状況を表示する。
+2. サンドボックスと同じ商品税コード `txcd_10000000`、単発・日本円・内税、基本数とボーナス数、販売条件を本番でも使うことを確認する。`php artisan shop:stripe-coins --apply` で内容を確認し、登録する場合に限り `yes` と入力する。
+3. 再度 `php artisan shop:stripe-coins` を実行し、全プランに本番Price IDがあることを確認する。最後のJSONは「基本数:税込円:ボーナス数」とPrice IDの対応表。途中で失敗したときも先に登録状況を再確認する。合致する商品は再利用し、同名・同じ基本数・同じ商品IDで重複や条件違いがあれば書き込み前に中止する。既存商品の更新・削除は行わない。
+
+商品登録だけでは本番Checkoutは登録価格に切り替わらない。本番は従来どおり `price_data` を使う。コマンドは販売開始、Stripe Taxの設定変更、決済、コイン付与、Webhookの変更を行わない。[通信を模擬した登録テスト](../tests/Feature/RegisterStripeCoinsTest.php)
+
 ### Hiveeサンドボックスの税込コイン決済
 
 - Hiveeサンドボックスではコイン10商品に[電子サービス一般](https://docs.stripe.com/tax/tax-codes)（`txcd_10000000`）を指定し、単発・日本円・内税の価格を登録した。Stripe Taxのテスト用所在地は大阪市北区梅田（〒530-0001）、有効なテスト登録は日本の標準登録。本番の税区分や登録状況は別途確認する。
