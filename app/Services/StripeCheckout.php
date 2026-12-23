@@ -123,6 +123,8 @@ class StripeCheckout
         $account = (string) $order->user_id;
         $params = [
             'mode' => 'payment', 'locale' => 'ja',
+            // Endive以降は本番の都度価格と登録済み価格の両方で許可する決済手段を指定する。
+            'allowed_payment_method_types' => ['card'],
             'success_url' => $url, 'cancel_url' => $url,
             'client_reference_id' => $order->reference,
             'metadata' => ['hivee_order' => (string) $order->id, 'hivee_user' => $account],
@@ -133,7 +135,6 @@ class StripeCheckout
         if ($price !== null) {
             // 登録済みの税込JPY価格を使用し、購入地の通貨への変換で金額照合が崩れないようにする。
             return $params + [
-                'allowed_payment_method_types' => ['card'],
                 'line_items' => [['quantity' => 1, 'price' => $price]],
                 'automatic_tax' => ['enabled' => true],
                 'adaptive_pricing' => ['enabled' => false],
@@ -142,7 +143,6 @@ class StripeCheckout
 
         // 商品登録後も従来の注文パラメータを維持し、再送時の表示は注文時の数量から組み立てる。
         return $params + [
-            'payment_method_types' => ['card'],
             'line_items' => [['quantity' => 1, 'price_data' => [
                 'currency' => 'jpy', 'unit_amount' => $order->amount_jpy,
                 'product_data' => ShopCatalog::coinProduct($order->base_coins, $order->bonus_coins),

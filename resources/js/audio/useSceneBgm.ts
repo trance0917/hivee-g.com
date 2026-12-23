@@ -1,14 +1,17 @@
 import { useEffect, useRef } from 'react';
+import { useBgmPreference } from './bgmPreference';
 
 // 登録するのは曲名だけ。音源の取得はシーンがその曲を指定したときに始まる。
 type BgmTrack = 'bgm-1' | 'bgm-2' | 'bgm-3' | 'bgm-4' | 'bgm-5';
 
 /** シーン側で曲名を指定する。曲名の変更で切り替え、null または画面離脱で停止する。 */
 export function useSceneBgm(track: BgmTrack | null) {
+    const enabled = useBgmPreference(state => state.enabled);
     const playerRef = useRef<HTMLAudioElement | null>(null);
 
     useEffect(() => {
-        if (!track) return;
+        // OFFにしたら再生と自動再生待ちを両方解除し、次の操作で曲が再開しないようにする。
+        if (!enabled || !track) return;
 
         const player = playerRef.current ??= new Audio();
         player.loop = true;
@@ -35,5 +38,5 @@ export function useSceneBgm(track: BgmTrack | null) {
             player.removeAttribute('src');
             player.load(); // 離脱・曲変更時には、前の曲のストリーミングも止める。
         };
-    }, [track]);
+    }, [track, enabled]);
 }

@@ -69,6 +69,7 @@ final class StripeCheckoutTest extends TestCase
                 $params = $this->parameters($order);
                 $this->assertSame('payment', $params['mode']);
                 $this->assertSame(['card'], $params['allowed_payment_method_types']);
+                $this->assertArrayNotHasKey('payment_method_types', $params);
                 $this->assertTrue($params['automatic_tax']['enabled']);
                 $this->assertFalse($params['adaptive_pricing']['enabled']);
                 $this->assertSame($order->reference, $params['client_reference_id']);
@@ -137,6 +138,9 @@ final class StripeCheckoutTest extends TestCase
         $order->stripe_live = $live;
 
         $params = $this->parameters($order);
+        // 本番の都度価格もEndiveで廃止された指定を送らず、カードだけを許可する。
+        $this->assertArrayNotHasKey('payment_method_types', $params);
+        $this->assertSame(['card'], $params['allowed_payment_method_types']);
         $line = $params['line_items'][0];
         $this->assertArrayNotHasKey('price', $line);
         $this->assertSame('jpy', $line['price_data']['currency']);

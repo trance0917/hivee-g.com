@@ -1,5 +1,6 @@
 import axios from 'axios';
 import {useState, type FormEvent} from 'react';
+import {useBgmPreference} from '@/audio/bgmPreference';
 import ThumbnailEditor from '@/components/ThumbnailEditor';
 import {useCharacters, useInitialDataStore, useUser} from '@/stores/useInitialDataStore';
 import {toHalfWidthId} from '@/validation/publicId';
@@ -10,7 +11,7 @@ import ProfileAvatar from './ProfileAvatar';
 import NotificationOptions from './NotificationOptions';
 import MutedUsers from './MutedUsers';
 
-const sections = {profile:'プロフィール', fairies:'妖精のプロフィール', notifications:'通知設定', muted:'ミュート一覧'} as const;
+const sections = {profile:'プロフィール', fairies:'妖精のプロフィール', notifications:'通知設定', bgm:'BGM', muted:'ミュート一覧'} as const;
 type Section = keyof typeof sections;
 const inputStyle = 'block mt-1 w-full rounded border border-amber-800/30 bg-white text-base';
 const profileInputStyle = `${inputStyle} px-3 py-2`;
@@ -21,6 +22,24 @@ function changeHint(changed: boolean, days: number, availableAt?: string | null)
     const locked = until && until.getTime() > Date.now();
     const message = locked ? until.toLocaleString('ja-JP', {timeZone: 'Asia/Tokyo'}) + '（日本時間）まで変更できません。' : '変更すると、その後' + days + '日間は再変更できません。';
     return <p className="mt-1 text-sm text-amber-800" role="status">{message}</p>;
+}
+
+// 音楽だけをその場で切り替える。プロフィールの保存操作や効果音とは独立させる。
+function BgmOptions() {
+    const {enabled, setEnabled} = useBgmPreference();
+    return <>
+        <button type="button" role="switch" aria-checked={enabled} onClick={() => setEnabled(!enabled)}
+            className="flex min-h-12 w-full items-center justify-between gap-3 rounded border border-amber-800/30 bg-white/40 px-3 py-2">
+            BGMを再生
+            <span aria-hidden="true" className="flex items-center gap-2 font-bold">
+                {enabled ? 'ON' : 'OFF'}
+                <span className={`flex h-6 w-11 items-center rounded-full p-0.5 ${enabled ? 'justify-end bg-emerald-800' : 'bg-stone-500'}`}>
+                    <span className="size-5 rounded-full bg-white shadow-sm"/>
+                </span>
+            </span>
+        </button>
+        <p className="mt-2 text-xs text-stone-600">設定はこのブラウザに保存されます。効果音はそのまま鳴ります。</p>
+    </>;
 }
 
 export default function WorldSettings({close}: {close:()=>void}) {
@@ -97,8 +116,10 @@ export default function WorldSettings({close}: {close:()=>void}) {
         </nav>
         {section === 'profile' && <ProfileAvatar/>}
         {/* ミュートの解除は個別に反映し、アカウント切替時は解除結果に含まれる名前も破棄する。 */}
-        {section === 'muted' ? <MutedUsers key={user.id} owner={user.id}/>
-            : section === 'notifications' ? <NotificationOptions owner={user.id}/> : <form onSubmit={save} className="space-y-3">
+        {section === 'muted' && <MutedUsers key={user.id} owner={user.id}/>}
+        {section === 'notifications' && <NotificationOptions owner={user.id}/>}
+        {section === 'bgm' && <BgmOptions/>}
+        {(section === 'profile' || section === 'fairies') && <form onSubmit={save} className="space-y-3">
             {section === 'profile' ? <>
                 <label className="block">ユーザー名<input required className={profileInputStyle} value={name} onChange={e=>setName(e.target.value)}/></label>
                 {changeHint(nameChanged, 14, user.name_change_available_at)}

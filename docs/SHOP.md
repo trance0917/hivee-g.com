@@ -136,6 +136,10 @@
 
 ## Stripe接続時の引き継ぎ
 
+Checkoutの作成時は価格の指定方法にかかわらず `allowed_payment_method_types = ['card']` を使う。旧指定の `payment_method_types` は[Stripe API 2026-09-30.endive以降の変更](https://docs.stripe.com/changelog/endive/2026-09-30/remove-payment-method-types-checkout-sessions)によりHTTP 400で拒否される。
+
+「お支払いはまだ完了していません」と表示されたら、[Stripeの本番ログ](https://dashboard.stripe.com/workbench/logs)で `POST /v1/checkout/sessions` の取引番号と応答を確認する。旧指定で作成を拒否され、セッションも支払いもないことを確認できた注文は、修正反映後に「ショップに戻る」からプランを選び直す。[同じ注文の再送](https://docs.stripe.com/api/idempotent_requests)では過去のエラーが返る場合がある。通信断などで決済状況が不明なときは、新規購入を案内せず元の注文を照合する。
+
 [StripeCheckout](../app/Services/StripeCheckout.php) は注文を pending で先に保存し、取引ごとに同じ冪等キーを使用してロックの外で決済を開始する。既存セッションがあれば照会する。戻りURLのGETでは付与しない。署名確認済みWebhook、明細表示時の自動照合、本人が支払いを再開したときのStripe照会で同じ確定処理を使い、注文・購入者・モード・金額・円建て・支払い済み状態・外部決済番号を照合する。途中離脱しても通知で確定する。[Stripeの決済確定ガイド](https://docs.stripe.com/checkout/fulfillment)
 
 - `composer install`、差分migration、フロントの再ビルドが必要。接続先に合わせて `APP_URL`、`STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET` を設定する。本番はHTTPSと本番鍵を使う。試験環境と本番の鍵・通知先を混ぜない。
