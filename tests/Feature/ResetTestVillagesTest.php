@@ -31,9 +31,10 @@ final class ResetTestVillagesTest extends TestCase
             INSERT INTO village_neighbors VALUES ('a', 'b');
             CREATE TABLE users (
                 id INTEGER PRIMARY KEY, village_id INTEGER REFERENCES villages(id), village_joined_at TEXT,
-                village_transfer_available_at TEXT, village_transfer_token TEXT, village_naming_pending INTEGER
+                village_transfer_available_at TEXT, village_transfer_token TEXT, village_naming_pending INTEGER,
+                village_journey TEXT
             );
-            INSERT INTO users VALUES (1, 8, '2026-12-10', '2026-12-11', 'test', 1);
+            INSERT INTO users VALUES (1, 8, '2026-12-10', '2026-12-11', 'test', 1, NULL);
             CREATE TABLE characters (
                 id INTEGER PRIMARY KEY, user_id INTEGER, village_id INTEGER NOT NULL REFERENCES villages(id),
                 level INTEGER, stationed_at TEXT, destination_village_id INTEGER, arrives_at TEXT,

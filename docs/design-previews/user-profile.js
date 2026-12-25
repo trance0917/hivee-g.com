@@ -65,8 +65,9 @@ document.querySelectorAll('[data-list]').forEach(button => button.addEventListen
   renderConnections();
 }));
 const fairies = [
+  // 真珠の見本にはアコヤ真珠の移動先である浅瀬の採集レアの画像を使う。
   { name: 'つむぎ', level: 18, grade: 3, kind: 'gatherer', gear: {
-    weapon: ['芽吹きの杖', 'equipment/bud_staff'], amulet: ['真珠のお守り', 'harvest/akoya_pearl'] } },
+    weapon: ['芽吹きの杖', 'equipment/bud_staff'], amulet: ['真珠のお守り', 'harvest/hijiki'] } },
   { name: 'あかね', level: 12, grade: 3, kind: 'hunter', gear: { weapon: ['若枝の弓', 'equipment/twig_bow'] } },
   { name: 'みどり', level: 5, grade: 1, kind: 'gatherer', gear: { weapon: ['若葉の鎌', 'equipment/leaf_sickle'] } }
 ];

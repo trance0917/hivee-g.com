@@ -1,0 +1,167 @@
+{
+  "magatama": {
+    "terrain_code": "shrine", "specialty": 2, "rarity": "super_rare",
+    "before": {"name": "翡翠の勾玉", "description": "なめらかな緑の石を、ゆるく曲がった形に磨いてある。"},
+    "after": {"name": "御神木の樹脂", "description": "御神木の幹ににじむ金色の樹脂。温めると境内の杉の香りが立つ。"}
+  },
+  "hemp_mooring_rope": {
+    "terrain_code": "port", "specialty": 2, "rarity": "normal",
+    "before": {"name": "麻の係留ロープ", "description": "太い麻糸をより合わせた、潮の香りのする綱。"},
+    "after": {"name": "天然の海塩", "description": "波しぶきが岩のくぼみに残した、粗く白い塩の粒。"}
+  },
+  "blue_glass_float": {
+    "terrain_code": "port", "specialty": 2, "rarity": "rare",
+    "before": {"name": "青いガラス浮き", "description": "日の光を青く透かす、漁網につける丸い浮き。"},
+    "after": {"name": "ルリガイの殻", "description": "泡に乗って海を漂う貝の殻。薄い紫が渦の中心へ向かって深まる。"}
+  },
+  "brass_sextant": {
+    "terrain_code": "port", "specialty": 2, "rarity": "super_rare",
+    "before": {"name": "真鍮の六分儀", "description": "海の上で天体の高さを測る、目盛りつきの航海道具。"},
+    "after": {"name": "海藍石の原石", "description": "港の岩場で見つかる透き通った結晶。朝の海のように淡く青い。"}
+  },
+  "jomon_potsherd": {
+    "terrain_code": "ruin", "specialty": 2, "rarity": "normal",
+    "before": {"name": "縄文土器の欠片", "description": "焼き締めた土の表面に、縄を転がした跡が残る。"},
+    "after": {"name": "赤粘土", "description": "遺跡の土の下に眠っていた赤い粘土。水を含むとなめらかに伸びる。"}
+  },
+  "obsidian_arrowhead": {
+    "terrain_code": "ruin", "specialty": 2, "rarity": "rare",
+    "before": {"name": "黒曜石の鏃", "description": "黒い石を細かく打ち欠いて作った、古い石器。"},
+    "after": {"name": "黒曜石の原石", "description": "割れ口に貝殻のような波紋が浮かぶ、黒い天然ガラス。"}
+  },
+  "clay_doll": {
+    "terrain_code": "ruin", "specialty": 2, "rarity": "super_rare",
+    "before": {"name": "遮光器土偶", "description": "大きな目と刻み模様が特徴の、土で作られた人形。"},
+    "after": {"name": "古代獣の骨", "description": "石室の奥に残る大きな骨。表面には見慣れない獣の歯形がある。"}
+  },
+  "bridge_rivet": {
+    "terrain_code": "bridge", "specialty": 2, "rarity": "normal",
+    "before": {"name": "橋桁の鉄鋲", "description": "橋を長く支えた、頭が丸く盛り上がった鉄の留め具。"},
+    "after": {"name": "砂鉄", "description": "橋脚の根元にたまった黒い砂。磁石を近づけると一斉に立ち上がる。"}
+  },
+  "bronze_bridge_finial": {
+    "terrain_code": "bridge", "specialty": 2, "rarity": "super_rare",
+    "before": {"name": "青銅の擬宝珠", "description": "古い欄干を飾っていた、玉ねぎ形の青銅の金具。"},
+    "after": {"name": "孔雀石", "description": "川底で磨かれた緑の石。濃淡のある縞が孔雀の尾のように広がる。"}
+  },
+  "hardtack": {
+    "terrain_code": "base", "specialty": 2, "rarity": "normal",
+    "before": {"name": "乾パン", "description": "小さく堅く焼き上げた、長旅に携える保存食。"},
+    "after": {"name": "野ニンジン", "description": "野原の土に深く根を張る。細い根には力強い香りが詰まっている。"}
+  },
+  "aluminum_mess_tin": {
+    "terrain_code": "base", "specialty": 2, "rarity": "rare",
+    "before": {"name": "アルミの飯盒", "description": "火にかけた跡が底に残る、軽い金属の炊事道具。"},
+    "after": {"name": "野生のタマネギ", "description": "草むらに隠れた小さな玉。火を通すとほのかな甘みが引き立つ。"}
+  },
+  "brass_compass": {
+    "terrain_code": "base", "specialty": 2, "rarity": "super_rare",
+    "before": {"name": "真鍮の方位磁針", "description": "丸い蓋を開けると、細い針がゆっくり北を指す。"},
+    "after": {"name": "リンドウの根", "description": "青紫の花の下に、細い根が束になって伸びている。強い苦みがある。"}
+  },
+  "rusty_iron_nail": {
+    "terrain_code": "abandoned", "specialty": 2, "rarity": "normal",
+    "before": {"name": "錆びた鉄釘", "description": "赤くさびた表面に、かつて木を留めた跡が残る。"},
+    "after": {"name": "井戸の清水", "description": "古い石組みの井戸からくんだ水。真夏でも指先が冷えるほど冷たい。"}
+  },
+  "indigo_hand_towel": {
+    "terrain_code": "abandoned", "specialty": 2, "rarity": "rare",
+    "before": {"name": "藍染めの手ぬぐい", "description": "日に焼けても、折り目の内側には深い藍が残っている。"},
+    "after": {"name": "藍の生葉", "description": "かつての染め場に今も茂る藍の葉。もむと指先に青い色が残る。"}
+  },
+  "clock_spring_barrel": {
+    "terrain_code": "abandoned", "specialty": 2, "rarity": "super_rare",
+    "before": {"name": "振り子時計の香箱", "description": "ゼンマイを収めていた、振り子時計の小さな金属の筒。"},
+    "after": {"name": "百年樹の樹脂", "description": "廃村を見守る古木で固まった樹脂。琥珀色の奥に小さな気泡が並ぶ。"}
+  },
+  "marimo": {
+    "terrain_code": "lake", "specialty": 2, "rarity": "rare",
+    "before": {"name": "マリモ", "description": "浅い湖底を波に揺られて育った、手触りのやわらかな緑の玉。"},
+    "after": {"name": "蒸留水", "description": "湖から立ちのぼった水蒸気が、冷えた岩肌で再びしずくになったもの。"}
+  },
+  "four_seasons_flower": {
+    "terrain_code": "park", "specialty": null, "rarity": "epic",
+    "before": {"name": "四季咲きの押し花", "description": "春は桜、夏はアジサイ、秋はキンモクセイ、冬はツバキに姿を変える。"},
+    "after": {"name": "四季咲きの花弁", "description": "一枚の花びらが、春は桜、夏はアジサイ、秋はキンモクセイ、冬はツバキに姿を変える。"}
+  },
+  "white_fox_bell_rope": {
+    "terrain_code": "shrine", "specialty": null, "rarity": "epic",
+    "before": {"name": "白狐の鈴緒", "description": "風もないのにひとりでに揺れ、白狐が通ったときだけ鈴の音がする。"},
+    "after": {"name": "鈴鳴りの神麻", "description": "境内に生える白銀の麻。白狐がそばを通ると、茎の奥で鈴の音がする。"}
+  },
+  "lighthouse_keeper_lantern": {
+    "terrain_code": "port", "specialty": null, "rarity": "epic",
+    "before": {"name": "灯台守の光彩堂", "description": "消えかけた灯台の光を一筋だけ閉じ込めた、小さなガラスの灯籠。"},
+    "after": {"name": "灯潮の夜光貝", "description": "潮が満ちる夜、貝殻の内側に灯台と同じ速さで光が巡る。"}
+  },
+  "dawn_star_chart": {
+    "terrain_code": "ruin", "specialty": null, "rarity": "epic",
+    "before": {"name": "夜明けの星盤", "description": "朝日にかざすと、欠けた盤面に古い星図の続きが浮かぶ。"},
+    "after": {"name": "星紋の隕鉄", "description": "古い祭壇に埋もれていた隕鉄。朝日にかざすと星座の模様が浮かぶ。"}
+  },
+  "beacon_lens": {
+    "terrain_code": "base", "specialty": null, "rarity": "epic",
+    "before": {"name": "烽火灯のレンズ", "description": "古い見張り台の信号灯に使われた硝子。夕日を通すと遠くに赤い点を結ぶ。"},
+    "after": {"name": "烽火草の種", "description": "夕暮れに赤く灯る小さな種。ひと粒が光ると、遠くの仲間も次々に灯る。"}
+  },
+  "homecoming_lamp": {
+    "terrain_code": "abandoned", "specialty": null, "rarity": "epic",
+    "before": {"name": "帰りを待つ軒灯", "description": "住む人が去った家の小さな灯り。日暮れに、誰かを迎えるように灯る。"},
+    "after": {"name": "帰魂草の花", "description": "人の去った家の軒下に咲く。懐かしい声がすると、花の芯に灯がともる。"}
+  },
+  "hadal_compass": {
+    "terrain_code": "trench", "specialty": null, "rarity": "epic",
+    "before": {"name": "奈落の羅針盤", "description": "真北を指さず、海でいちばん深い裂け目に針を向ける。"},
+    "after": {"name": "奈落の磁鉄鉱", "description": "海溝の底に眠る黒い鉱石。近くの砂鉄が、深い裂け目の方角に並ぶ。"}
+  },
+  "skywind_ring": {
+    "terrain_code": "sacred-peak", "specialty": null, "rarity": "epic",
+    "before": {"name": "天風の宝輪", "description": "輪の中を雲がゆっくり流れる。風がやむと、房だけが空を指す。"},
+    "after": {"name": "天風の霊芝", "description": "雲より高い岩棚に生える霊芝。笠の縁に山頂を巡る風が渦巻いている。"}
+  },
+  "dawn_chalice": {
+    "terrain_code": "sanctuary", "specialty": null, "rarity": "epic",
+    "before": {"name": "暁の聖杯", "description": "毎朝、最初の朝日を一滴ずつ受け止める。杯の底はいつも夜明けの色をしている。"},
+    "after": {"name": "暁の聖露", "description": "聖樹の葉先で最初の朝日を受けた一滴。夜になっても夜明けの色を宿す。"}
+  },
+  "harvest_chime": {
+    "terrain_code": "great-farm", "specialty": null, "rarity": "epic",
+    "before": {"name": "豊穣の鈴", "description": "黄金の麦穂を刻んだ鈴。豊作の年には、畑を渡る風だけで鳴り出す。"},
+    "after": {"name": "豊穣の黄金蜜", "description": "豊作の年にだけ採れる黄金色の蜜。ひとさじに麦畑を渡る風の香りが宿る。"}
+  },
+  "moonlit_lake_mirror": {
+    "terrain_code": "lake", "specialty": null, "rarity": "epic",
+    "before": {"name": "湖月の手鏡", "description": "どこで覗いても、故郷の湖に浮かぶ三日月が映る。指で触れると鏡の中に波紋が広がる。"},
+    "after": {"name": "湖月の真珠", "description": "湖底で育った白い真珠。どの角度から眺めても、故郷の湖の三日月が映る。"}
+  },
+  "requiem_censer": {
+    "terrain_code": "cemetery", "specialty": null, "rarity": "epic",
+    "before": {"name": "鎮魂の香炉", "description": "大切な人を思い浮かべると、青い煙がその人の好きだった花の形を結ぶ。"},
+    "after": {"name": "鎮魂の香木", "description": "墓地の古木から落ちた香木。大切な人を思い浮かべると、その人の好きだった花が香る。"}
+  },
+  "stream_frog": {
+    "terrain_code": "hotspring", "specialty": 1, "rarity": "rare",
+    "before": {"name": "カジカガエル", "description": "渓流の石にまぎれて、澄んだ声で鳴く小柄なカエル。"},
+    "after": {"name": "カジカガエルの皮", "description": "渓流の小石にそっくりな斑点が並ぶ、薄くしなやかな皮。"}
+  },
+  "house_gecko": {
+    "terrain_code": "ruin", "specialty": 1, "rarity": "normal",
+    "before": {"name": "ニホンヤモリ", "description": "石壁にぴたりと張りつき、夜に小さな虫を追う。"},
+    "after": {"name": "ヤモリの尻尾", "description": "遺跡の石壁に残された細い尻尾。先まで小さな鱗に覆われている。"}
+  },
+  "white_rabbit": {
+    "terrain_code": "snowfield", "specialty": 1, "rarity": "rare",
+    "before": {"name": "白うさぎ", "description": "雪にまぎれる白い毛並み。新雪に足跡を残していく。"},
+    "after": {"name": "白うさぎの毛皮", "description": "雪原の白うさぎの毛皮。細かい綿毛の層が空気を含み、指先を温める。"}
+  },
+  "field_quail": {
+    "terrain_code": "great-farm", "specialty": 1, "rarity": "normal",
+    "before": {"name": "ウズラ", "description": "麦畑の間を駆け抜ける小鳥。まだら模様が土の色によくなじむ。"},
+    "after": {"name": "ウズラ肉", "description": "麦畑で育ったウズラの肉。小ぶりの身に濃い旨みが詰まっている。"}
+  },
+  "soul_guide_owl": {
+    "terrain_code": "cemetery", "specialty": 1, "rarity": "super_rare",
+    "before": {"name": "魂送りの白梟", "description": "迷った魂を見つけると、首の鈴を一度だけ鳴らして道を教える。"},
+    "after": {"name": "魂送りの白梟の羽", "description": "魂を見送った白梟が残す純白の羽。道に迷うと帰る方角へふわりと傾く。"}
+  }
+}

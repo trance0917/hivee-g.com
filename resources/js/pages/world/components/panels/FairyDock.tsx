@@ -49,7 +49,7 @@ function activity({ fairy, trip, raid }: Entry) {
     if (fairy.arrives_at || fairy.destination_village_id) {
         return { label: '移動中', gem: 'blue', end: fairy.arrives_at ? Date.parse(fairy.arrives_at) : undefined };
     }
-    return { label: '待機中', gem: 'green' };
+    return { label: '待機中', gem: 'green', end: undefined };
 }
 
 // 開いたカードだけで時刻を更新する。期限を過ぎてもサーバーが確定するまで待機中には戻さない。
@@ -127,6 +127,8 @@ function FairyCard({ entry, actions }: { entry: Entry; actions: FairyDockProps }
 }
 
 export default function FairyDock(props: FairyDockProps) {
+    const player = useUser();
+    const transfer = player?.village_journey;
     const { trips, fairyPanel, onFairyPanel, cancelPick, onShop, onReturnHome } = props;
     const fairies: Companion[] = useCharacters();
     const deployments = useBossBoard(s => s.active);
@@ -136,7 +138,7 @@ export default function FairyDock(props: FairyDockProps) {
     const entries = fairies.map(fairy => ({
         fairy, trip: activeTripFor(trips, fairy.id), raid: deployments.find(r => r.character_id === fairy.id),
     }));
-    const selected = entries.find(entry => entry.fairy.id === fairyPanel?.fairyId);
+    const selected = transfer ? undefined : entries.find(entry => entry.fairy.id === fairyPanel?.fairyId);
     const selectedId = selected?.fairy.id;
     const many = entries.length > 3;
 
@@ -155,6 +157,14 @@ export default function FairyDock(props: FairyDockProps) {
     function page(direction: number) {
         if (row.current) row.current.scrollBy({ left: direction * row.current.clientWidth });
     }
+    // 全員が同行している間は個別の顔・操作を隠し、本人の経路を開く共通ボタンに替える。
+    if (transfer) return <aside className="fairy-dock" aria-label="所属村の移籍">
+        <button type="button" className="pointer-events-auto rounded-lg border border-amber-400 bg-amber-50/95 px-4 py-2 shadow-md"
+            onClick={()=>props.onShowFairy?.(-1)}>
+            <strong className="block max-w-48 truncate">{player.village?.display_name}へ移籍中</strong>
+            <Remaining end={transfer.end*1000} offset={props.clockOffset ?? 0}/>　<span className="underline">経路</span>
+        </button>
+    </aside>;
     if (!entries.length) return null;
 
     return <aside className="fairy-dock" aria-label="妖精の操作">

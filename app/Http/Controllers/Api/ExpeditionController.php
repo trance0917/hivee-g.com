@@ -14,6 +14,7 @@ use App\Services\ExpeditionBooking;
 use App\Services\ExpeditionClock;
 use App\Services\CharacterBag;
 use App\Services\ExpeditionRules;
+use App\Services\FairyRange;
 use App\Services\ExpeditionSupplies;
 use App\Services\HarvestDropCalculator;
 use App\Services\TravelBonuses;
@@ -163,6 +164,9 @@ final class ExpeditionController extends Controller
         $routes = $village->terrain?->harvestSlots()->count() === 7 ? $booking->journeys($village, $fairies->pluck('village_id')->unique()->all(), $bonuses) : [];
         $options = [];
         $fullFairies = [];
+        $outOfRange = [];
+        // 妖精ごとの駐屯地が異なっても参照する精霊樹は本人の所属村の1本。
+        $treeLevel = $owner->village?->level ?? 0;
         foreach ($fairies as $fairy) {
             $legs = $routes[$fairy->village_id] ?? null;
             if (! $legs) {
@@ -172,6 +176,13 @@ final class ExpeditionController extends Controller
                 'specialty' => $fairy->specialty->value, 'origin' => $fairy->stayVillage->hex_id,
                 'steps' => $legs['out']['steps']];
             $effects = WeaponEffects::active($fairy);
+            // 候補を選ぶ段階で、本人の駐屯地から届かない狩場を除外する。
+            $range = FairyRange::limit($fairy->level, $effects, true, $treeLevel);
+            if ($legs['out']['distance'] > $range) {
+                $outOfRange[] = $candidate + ['distance' => $legs['out']['distance'], 'range' => $range];
+                continue;
+            }
+            $candidate += ['distance' => $legs['out']['distance'], 'range' => $range];
             $bag = $bags->bagLoad($fairy, $effects);
             if ($bag['full']) {
                 $fullFairies[] = $candidate + ['bag' => ['weight' => $bag['weight'], 'capacity' => $bag['capacity']]];
@@ -195,6 +206,7 @@ final class ExpeditionController extends Controller
         return ['destination' => $village->display_name, 'fairies' => collect($options)->sortBy('steps')->values(),
             'terrain_name' => $village->terrain?->name, 'terrain_bonus_percent' => $terrainBonus,
             'full_fairies' => $fullFairies,
+            'out_of_range' => $outOfRange,
             'busy_fairies' => $busy->values()->map(fn ($fairy) => ['id' => $fairy->id, 'name' => $fairy->name,
                 'specialty' => $fairy->specialty->value, 'level' => $fairy->level]),
             'solo_preparation_seconds' => config('harvest.solo_preparation_seconds'),

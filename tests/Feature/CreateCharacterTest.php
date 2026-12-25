@@ -55,6 +55,10 @@ class CreateCharacterTest extends TestCase
         (require database_path('migrations/2026_12_10_030000_track_profile_changes.php'))->up();
         // 本人の初期データに自己紹介が含まれるため、本番と同じ列定義で確認する。
         (require database_path('migrations/2026_12_19_020000_add_bio_to_users.php'))->up();
+        // 音設定はログイン直後から初期データに含める。未回答のNULLも実際の差分migrationで確認する。
+        (require database_path('migrations/2026_12_25_230000_add_audio_preferences_to_users.php'))->up();
+        // 本人と妖精の移籍経路を初期データで照合する。
+        (require database_path('migrations/2026_12_26_050000_add_village_journey_to_users.php'))->up();
         // 村名のフォールバックと初期滞在村を、異なる2つのセルで検証する。
         Schema::create('terrains', function (Blueprint $table) {
             $table->integer('sort_order')->default(0);
@@ -158,6 +162,70 @@ class CreateCharacterTest extends TestCase
         Schema::create('character_equipment', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('item_id'); $t->unsignedBigInteger('character_id'); $t->string('slot_code');
         });
+    }
+
+    public function test_audio_preferences_survive_profile_setup_and_another_login(): void
+    {
+        $url = '/api/world/settings/audio';
+        $owner = (new User(['name' => '']))->forceFill(['text_id' => null]);
+        $owner->save();
+        $identity = ['expected_user_id' => $owner->id];
+        $off = ['bgm' => false, 'effects' => false];
+        $music = ['bgm' => true, 'effects' => false];
+
+        // SNSのプロフィール入力前でも選択でき、両方OFFは未回答と区別する。
+        $this->actingAs($owner)->getJson('/api/initial-data')->assertOk()
+            ->assertJsonPath('user.id', $owner->id)->assertJsonPath('user.profile_setup_required', true)
+            ->assertJsonStructure(['user' => ['audio_preferences']])->assertJsonPath('user.audio_preferences', null);
+        $this->putJson($url, $identity + $off + ['initial' => true])->assertOk()
+            ->assertExactJson(['user_id' => $owner->id, 'audio_preferences' => $off]);
+        $this->postJson('/api/profile/setup', ['name' => '花子', 'text_id' => 'hana_123'])->assertOk()
+            ->assertJsonPath('user.audio_preferences', $off);
+
+        // 別端末に残っていた初回画面の回答は拒否し、明示的な設定変更だけを受け付ける。
+        $this->putJson($url, $identity + $music + ['initial' => true])->assertConflict()
+            ->assertExactJson(['user_id' => $owner->id, 'audio_preferences' => $off]);
+        $this->assertSame($off, $owner->fresh()->audio_preferences);
+        $this->putJson($url, $identity + $music)->assertOk()
+            ->assertExactJson(['user_id' => $owner->id, 'audio_preferences' => $music]);
+        $this->assertArrayNotHasKey('audio_preferences', $owner->fresh()->toArray());
+        $this->actingAs($owner->fresh())->getJson('/api/initial-data')->assertOk()
+            ->assertJsonPath('user.audio_preferences', $music);
+        $this->putJson($url, $identity + ['bgm' => false, 'effects' => true])->assertOk();
+        $this->getJson('/api/initial-data')->assertJsonPath('user.audio_preferences.bgm', false)
+            ->assertJsonPath('user.audio_preferences.effects', true);
+    }
+
+    public function test_audio_preferences_reject_guests_account_switches_and_ambiguous_answers(): void
+    {
+        $url = '/api/world/settings/audio';
+        $owner = User::create(['name' => '春']);
+        $other = User::create(['name' => '秋']);
+        $choices = ['bgm' => true, 'effects' => true];
+        $payload = ['expected_user_id' => $owner->id] + $choices;
+
+        // 他アカウントの画面が残っていても、認証中の本人・画面の持ち主のどちらにも書き込まない。
+        $this->putJson($url, $payload)->assertUnauthorized();
+        $this->actingAs($other)->putJson($url, $payload)->assertForbidden();
+        $this->actingAs($owner)->putJson($url, $choices)->assertUnprocessable()->assertJsonValidationErrors('expected_user_id');
+        $this->putJson($url, ['expected_user_id' => (string) $owner->id] + $choices)
+            ->assertUnprocessable()->assertJsonValidationErrors('expected_user_id');
+        $this->putJson($url, ['expected_user_id' => $owner->id])->assertUnprocessable()->assertJsonValidationErrors(['bgm', 'effects']);
+        $this->putJson($url, ['bgm' => 'false', 'effects' => 1, 'initial' => 'true'] + $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors(['bgm', 'effects', 'initial']);
+        $this->assertNull($owner->fresh()->audio_preferences);
+        $this->assertNull($other->fresh()->audio_preferences);
+
+        // 余分なユーザーIDには依存せず、本人の音設定だけを変更する。
+        $this->putJson($url, $payload + ['user_id' => $other->id])->assertOk();
+        $this->assertSame($choices, $owner->fresh()->audio_preferences);
+        $this->actingAs($other)->getJson('/api/initial-data')->assertOk()->assertJsonPath('user.audio_preferences', null);
+
+        // 形式が崩れた設定では初回選択が409で止まらず、両方OFFで保存し直せる。
+        $other->audio_preferences = ['bgm' => 'true', 'effects' => true];
+        $other->save();
+        $this->putJson($url, ['expected_user_id' => $other->id, 'initial' => true, 'bgm' => false, 'effects' => false])
+            ->assertOk()->assertJsonPath('audio_preferences', ['bgm' => false, 'effects' => false]);
     }
 
     public function test_first_social_login_requires_profile_setup_and_can_resume_before_joining(): void
@@ -307,7 +375,8 @@ class CreateCharacterTest extends TestCase
         (require database_path('migrations/2026_12_20_030000_add_shop_settlement.php'))->up();
         (require database_path('migrations/2026_12_07_090000_create_shop_gachas.php'))->up();
         (require database_path('migrations/2026_12_05_030000_allow_pending_fairy_selection.php'))->up();
-        config(['shop.mock_payments' => true]);
+        // テスト時に開発環境のStripe設定を引き継がない。
+        config(['shop.mock_payments' => true, 'shop.stripe.enabled' => false, 'shop.stripe.sandbox_catalog_from' => null]);
         $this->postJson('/api/shop/orders', ['reference' => (string) \Illuminate\Support\Str::uuid(), 'kind' => 'topup', 'code' => '1000', 'quantity' => 1])->assertOk();
         $purchase = ['reference' => (string) \Illuminate\Support\Str::uuid(), 'kind' => 'fairy', 'code' => 'fairy-slot-2', 'quantity' => 1, 'unit_coins' => 600];
         $id = $this->postJson('/api/shop/orders', $purchase)->assertOk()->assertJsonPath('pending_character.slot', 2)->json('pending_character.id');
@@ -512,6 +581,7 @@ class CreateCharacterTest extends TestCase
 
     public function test_skipping_consumes_the_invitation_even_after_the_last_resident_transfers(): void
     {
+        $this->connectTransferVillages();
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
         $village = '/api/villages/882e60eaa3fffff';
         $other = '/api/villages/882e60eaa1fffff';
@@ -688,6 +758,7 @@ class CreateCharacterTest extends TestCase
 
     public function test_transfers_require_confirmation_of_current_membership_and_respect_the_exact_deadline(): void
     {
+        $this->connectTransferVillages();
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
         $home = '/api/villages/882e60eaa1fffff';
         $away = '/api/villages/882e60eaa3fffff';
@@ -715,6 +786,7 @@ class CreateCharacterTest extends TestCase
         $this->assertEquals($joined, $owner->fresh()->village_joined_at);
         $this->getJson($home.'/transfer')->assertConflict()->assertJsonPath('message', '移動できません。あと3時間滞在する必要があります。');
         $back = ['reference' => (string) \Illuminate\Support\Str::uuid(), 'previous_transfer' => $input['reference'],
+            'path' => array_reverse($quote['path']), 'seconds' => $quote['seconds'],
             'origin_id' => 9, 'cooldown_hours' => 3];
         $this->travelTo($joined->copy()->addHours(3)->subSecond());
         $this->postJson($home.'/transfer', $back)->assertConflict();
@@ -725,8 +797,18 @@ class CreateCharacterTest extends TestCase
         $this->postJson($away.'/transfer', $input)->assertConflict();
     }
 
-    public function test_arrivals_at_or_before_transfer_unload_at_the_old_home_and_later_arrivals_keep_their_bag(): void
+    // テストの村は互いに孤立しているため、移籍テストでのみ往復経路を用意する。
+    private function connectTransferVillages(string $from = '882e60eaa1fffff', string $to = '882e60eaa3fffff'): void
     {
+        DB::table('village_neighbors')->insert([
+            ['hex_id' => $from, 'neighbor_hex_id' => $to],
+            ['hex_id' => $to, 'neighbor_hex_id' => $from],
+        ]);
+    }
+
+    public function test_transfer_waits_for_everyone_and_moves_the_party_once_after_unloading(): void
+    {
+        $this->connectTransferVillages();
         DB::table('item_categories')->insert(['id' => 1, 'code' => 'equipment', 'name' => '装備品']);
         DB::table('items')->insert(['id' => 1, 'category_id' => 1, 'code' => 'ring', 'name' => '指輪', 'unit_weight' => 1]);
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
@@ -741,15 +823,27 @@ class CreateCharacterTest extends TestCase
         config(['village.transfer_cooldown_hours' => 0]);
         $this->actingAs($owner);
         $url = '/api/villages/882e60eaa3fffff/transfer';
-        $quote = $this->getJson($url)->assertOk()->json();
-        $this->postJson($url, $quote + ['reference' => (string) \Illuminate\Support\Str::uuid()])->assertOk();
-        $this->assertNull($owner->fresh()->village_transfer_available_at);
+        $this->getJson($url)->assertConflict();
         $this->assertDatabaseHas('equipment_instances', ['id' => 1, 'carrier_id' => null]);
         $this->assertDatabaseHas('characters', ['slot' => 2, 'destination_village_id' => 8]);
         $this->travel(1)->second();
         $this->assertSame(1, \App\Services\CharacterArrivals::settle($owner->id));
         $this->assertDatabaseHas('characters', ['slot' => 2, 'village_id' => 8, 'destination_village_id' => null]);
-        $this->assertDatabaseHas('equipment_instances', ['id' => 2, 'carrier_id' => 2]);
+        $this->assertDatabaseHas('equipment_instances', ['id' => 2, 'carrier_id' => null]);
+        $quote = $this->getJson($url)->assertOk()->assertJsonPath('seconds', 10)->json()
+            + ['reference' => (string) \Illuminate\Support\Str::uuid()];
+        $this->postJson($url, array_replace($quote, ['seconds' => 1]))->assertConflict();
+        $response = $this->postJson($url, $quote)->assertOk()->assertJsonPath('user.village_id', 9)
+            ->assertJsonPath('user.village_journey.path', $quote['path'])->assertJsonPath('characters.0.destination_village_id', 9)
+            ->assertJsonPath('characters.1.destination_village_id', 9);
+        $this->assertNull($owner->fresh()->village_transfer_available_at);
+        $this->travel(9)->seconds();
+        $this->postJson($url, $quote)->assertOk()->assertJsonPath('user.village_journey', $response->json('user.village_journey'));
+        $this->getJson('/api/villages/882e60eaa1fffff/transfer')->assertConflict();
+        $this->travel(1)->second();
+        $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('user.village_journey', null)
+            ->assertJsonPath('characters.0.village_id', 9)->assertJsonPath('characters.1.village_id', 9)
+            ->assertJsonPath('characters.1.destination_village_id', null);
     }
 
     public function test_join_rechecks_terrain_permission_after_preview(): void
@@ -1453,7 +1547,14 @@ class CreateCharacterTest extends TestCase
         $owner = User::create(['name' => '旅人']);
         $this->actingAs($owner)->postJson('/api/villages/882e60eaa1fffff/join')->assertOk();
         $id = $this->postJson('/api/characters', ['name' => '小春', 'specialty' => 1])->assertOk()->json('characters.0.id');
+        // DB上でつないでもH3上の173マスは縮まらない。遠方への強制出発も拒否する。
         DB::table('village_neighbors')->insert(['hex_id' => '882e60eaa1fffff', 'neighbor_hex_id' => self::CENTER_A]);
+        $url = '/api/villages/'.self::CENTER_A.'/travel';
+        $far = $this->getJson($url)->assertOk()->assertJsonPath('characters.0.distance', 173)
+            ->assertJsonPath('characters.0.range', 3)->json('characters.0');
+        $this->postJson($url.'/'.$id, $far)->assertUnprocessable();
+        DB::table('villages')->where('id', 8)->update(['hex_id' => '882e6105e7fffff']);
+        DB::table('village_neighbors')->where('hex_id', '882e60eaa1fffff')->update(['hex_id' => '882e6105e7fffff']);
         $center = Village::where('hex_id', self::CENTER_A)->firstOrFail();
         $outer = Village::where('hex_id', self::RING_A[0])->firstOrFail();
         // 空き地へ移動し、その後そこに村ができても周囲の開発可能なマスへ移動できる。
@@ -1550,7 +1651,7 @@ class CreateCharacterTest extends TestCase
         $detour = [$from, 'test11', 'test12', $to];
         // 村のないマスでも can_pass が有効なら経路の途中として通れる。
         DB::table('villages')->whereIn('id', [11, 12])->update(['is_developable' => false]);
-        $this->assertSame(['steps' => 3, 'seconds' => 30, 'path' => $detour], $routes->toDestination(9, [8])[8]);
+        $this->assertSame(['steps' => 3, 'seconds' => 30, 'path' => $detour, 'distance' => 1], $routes->toDestination(9, [8])[8]);
         $this->assertSame([], $routes->toDestination(8, [9]));
 
         $owner = User::create(['name' => '旅人']);
@@ -1578,7 +1679,7 @@ class CreateCharacterTest extends TestCase
 
         // 泥地経由も30秒になったら、同じ所要時間のうち短い2マス経路を採用する。
         DB::table('terrains')->where('code', 'mud')->update(['movement_cost' => 2]);
-        $this->assertSame(['steps' => 2, 'seconds' => 30, 'path' => [$from, 'test10', $to]], $routes->toDestination(9, [8])[8]);
+        $this->assertSame(['steps' => 2, 'seconds' => 30, 'path' => [$from, 'test10', $to], 'distance' => 1], $routes->toDestination(9, [8])[8]);
     }
 
     public function test_village_counts_and_rosters_switch_at_arrival_and_preserve_the_scheduled_time(): void

@@ -162,6 +162,11 @@
 .world-top-menu .world-top-guide > button::after { content: 'ガイド'; }
 .world-top-menu .world-top-signals { top: 17px; right: 14px; }
 
+/* 持ち物と遠征手帳も並ぶタブレットでは、村名が隠れないよう左右の余白を詰める。 */
+@media (48rem <= width < 56rem) {
+    .world-top-actions > li > button { padding: 0 7px; gap: 4px; }
+}
+
 /* 小型端末でも所属村・測位・通知・メニューはスクロールなしで操作できる。 */
 @media (width < 48rem) {
     .world-top { gap: 6px; font-size: 13px; }
@@ -173,11 +178,34 @@
     .world-top-tools { gap: 3px; }
     .world-top-menu[open] { font-size: 15px; }
 }
+/* 現地収穫とショップのラベルを残し、地図を覆う高さと44pxのタップ範囲を維持する。 */
+@media (width < 32rem) {
+    .world-top-actions > li > button {
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        padding: 0 6px;
+        font-size: 12px;
+        line-height: 1.2;
+    }
+    .world-top-village > button:first-child {
+        display: grid;
+        grid-auto-flow: column;
+        grid-template-rows: auto auto;
+        align-content: center;
+        gap: 0 4px;
+        line-height: 1.2;
+        text-align: left;
+    }
+    .world-top-village img { grid-row: span 2; }
+}
 @media (width < 23rem) {
     .world-top-village img { display: none; }
     .world-top-village > button:first-child { padding-left: 8px; }
 }
 @media (width < 21rem) {
     .world-top-village span { display: none; }
-    .world-top-actions > li > button { padding: 0 5px; }
+    /* 320pxでも文字が飾り枠に触れず、村名の先頭が見えるようにする。 */
+    .world-top-village > button:first-child { padding: 0 2px 0 6px; }
+    .world-top-actions > li > button { padding: 0 4px; letter-spacing: -.04em; }
 }

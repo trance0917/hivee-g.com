@@ -64,6 +64,39 @@ final class WorldSettingsController extends Controller
         return $initialData($request);
     }
 
+    public function updateAudio(Request $request): JsonResponse
+    {
+        // 未送信の項目や文字列を音の許可と解釈せず、常に2つの選択をまとめて保存する。
+        $data = $request->validate([
+            'expected_user_id' => ['required', 'integer:strict', 'min:1'],
+            'bgm' => ['required', 'boolean:strict'],
+            'effects' => ['required', 'boolean:strict'],
+            'initial' => ['sometimes', 'boolean:strict'],
+        ]);
+
+        // 別タブでログイン先を変更した場合に、以前の画面から新しいアカウントへ保存させない。
+        $ownerId = $request->user()->id;
+        abort_unless($data['expected_user_id'] === $ownerId, 403, 'ログイン中のアカウントが変わりました。');
+
+        return DB::transaction(function () use ($ownerId, $data) {
+            $user = User::query()->lockForUpdate()->findOrFail($ownerId);
+            // 複数の端末で初回画面を開いた場合は、先に確定した選択を後から上書きしない。
+            // 片方が欠けた値や文字列は画面と同じく未回答扱いとし、再選択で復旧できるようにする。
+            $saved = $user->audio_preferences;
+            $conflict = ($data['initial'] ?? false)
+                && is_bool($saved['bgm'] ?? null) && is_bool($saved['effects'] ?? null);
+            if (! $conflict) {
+                $user->audio_preferences = ['bgm' => $data['bgm'], 'effects' => $data['effects']];
+                $user->save();
+            }
+
+            return response()->json([
+                'user_id' => $ownerId,
+                'audio_preferences' => $user->audio_preferences,
+            ], $conflict ? 409 : 200)->header('Cache-Control', 'private, no-store');
+        }, 3);
+    }
+
     public function notifications(Request $request): JsonResponse
     {
         return $this->preferencesResponse($request->user()->fresh());

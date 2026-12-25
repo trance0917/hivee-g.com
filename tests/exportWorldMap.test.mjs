@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { latLngToCell, gridDisk } from 'h3-js';
@@ -12,20 +13,46 @@ const cells = gridDisk(center, 1).map((hex_id, id) => ({
 }));
 const exportMap = rows => mapPayload([{code:'plain',name:'平地'}], rows, [{id:27,name:'大阪府'}]);
 
+// 旧画像の削除から新画像の登録まで未制作を許容していた素材も、画像が揃ったので全点を対象に戻す。
+// 制作済みの画像は従来の品目も含めて、透過・サイズ・形式を実ファイルで検証する。
+const artworkDir = new URL('../public/assets/images/items/harvest/', import.meta.url);
+const images = new Set(readdirSync(artworkDir));
+const read = name => readFileSync(new URL('../database/data/' + name, import.meta.url), 'utf8');
+const materials = JSON.parse(read('2026_12_25_harvest_materials.json'));
+const original = JSON.parse(read('2026_11_30_terrain_harvest.json'));
+const epicSql = read('2026_12_01_terrain_epics.sql');
+const epics = new Map([...epicSql
+    .matchAll(/UPDATE terrains SET epic_item_id = \(SELECT id FROM items WHERE code = '([^']+)'\)\s+WHERE code = '([^']+)'/g)]
+    .map(([, item, terrain]) => [terrain, item]));
+const first = JSON.parse(read('2026_12_22_retired_terrains.json'));
+const extra = JSON.parse(read('2026_12_22_retired_service_area.json'));
+const retired = {...first, ...extra};
+
+function checkHarvestImage(code) {
+    const file = code + '.webp';
+    assert.ok(images.has(file), code);
+    const data = readFileSync(new URL(file, artworkDir));
+    // 旧地形の一部はロスレスWebP。幅・高さは各14ビット、続く1ビットが透過フラグ。
+    if (data.toString('ascii', 8, 16) === 'WEBPVP8L') {
+        assert.equal(data[20], 0x2f, code);
+        const bits = data.readUInt32LE(21);
+        assert.ok(bits & 0x10000000, code);
+        assert.equal((bits & 0x3fff) + 1, 256, code);
+        assert.equal(((bits >>> 14) & 0x3fff) + 1, 256, code);
+        return;
+    }
+    assert.equal(data.toString('ascii', 8, 16), 'WEBPVP8X', code);
+    assert.ok(data[20] & 0x10, code);
+    assert.equal(data.readUIntLE(24, 3) + 1, 256, code);
+    assert.equal(data.readUIntLE(27, 3) + 1, 256, code);
+}
+
 test('廃止した14地形の再出力を防ぎ、通常品とエピックの画像を残す地形と照合する', () => {
     // 新規構築で使う旧初期データと差分を突き合わせ、他地形の画像の巻き込みを検出する。
-    const read = name => readFileSync(new URL('../database/data/' + name, import.meta.url), 'utf8');
-    const original = JSON.parse(read('2026_11_30_terrain_harvest.json'));
-    const epics = new Map([...read('2026_12_01_terrain_epics.sql')
-        .matchAll(/UPDATE terrains SET epic_item_id = \(SELECT id FROM items WHERE code = '([^']+)'\)\s+WHERE code = '([^']+)'/g)]
-        .map(([, item, terrain]) => [terrain, item]));
     // 既に実行された13地形分を変更せず、追加分だけを次のマイグレーションで取り除く。
-    const first = JSON.parse(read('2026_12_22_retired_terrains.json'));
-    const extra = JSON.parse(read('2026_12_22_retired_service_area.json'));
     assert.deepEqual(Object.keys(extra), ['service-area']);
     assert.equal(Object.keys(first).length, 13);
-    const retired = {...first, ...extra};
-    const images = new Set(readdirSync(new URL('../public/assets/images/items/harvest/', import.meta.url)));
+    assert.equal(Object.keys(materials).length, 33);
     const oldCodes = 'airport amusement castle dam hospital landmark mall metropolis industrial riverside stadium station university service-area'.split(' ');
     assert.deepEqual(Object.keys(retired).sort(), oldCodes.sort());
     for (const [code, entry] of Object.entries(original)) {
@@ -38,7 +65,8 @@ test('廃止した14地形の再出力を防ぎ、通常品とエピックの画
             assert.throws(() => mapPayload([{code}], cells, []), /廃止前/);
         }
         for (const item of codes) {
-            assert.equal(images.has(item + '.webp'), !oldCodes.includes(code), item);
+            if (oldCodes.includes(code)) assert.equal(images.has(item + '.webp'), false, item);
+            else checkHarvestImage(item);
         }
     }
     assert.equal(new Set(Object.values(retired).flatMap(row => row.items)).size, 98);
@@ -48,6 +76,83 @@ test('廃止した14地形の再出力を防ぎ、通常品とエピックの画
     assert.equal(convert('緑地').villages.length, 7);
 });
 
+// 旧地形の削除と8地形の追加を反映し、変更前の品名と画像ファイルの照合に同じ通常収穫枠を使う。
+function activeHarvestItems() {
+    const epicNames = new Map([...epicSql.matchAll(/^SELECT '([^']+)', '([^']+)',/gm)]
+        .map(([, code, name]) => [code, name]));
+    const catalog = {
+        ...original,
+        ...JSON.parse(read('2026_12_22_fantasy_terrains.json')),
+        ...JSON.parse(read('2026_12_22_lake_terrain.json')),
+        ...JSON.parse(read('2026_12_22_cemetery_terrain.json')),
+    };
+    const items = [];
+    for (const [terrain, {harvest}] of Object.entries(catalog)) {
+        if (Object.hasOwn(retired, terrain)) continue;
+        const epic = harvest.epic ?? {code:epics.get(terrain), name:epicNames.get(epics.get(terrain))};
+        for (const item of [...Object.values(harvest.hunter), ...Object.values(harvest.gatherer), epic]) {
+            items.push({terrain, code:item.code ?? item.item_id, name:item.name});
+        }
+    }
+    return items;
+}
+
+test('素材変更後の全32地形で224枠の品目コード・品名に重複がない', () => {
+    // 雪原など両方の差分に登場する枠では、先に適用した差分の新名称を次の差分の旧名称として照合する。
+    const changes = JSON.parse(read('2026_12_26_harvest_materials.json'));
+    // 海と渓谷は42枠の差分を経て、さらに今回の6枠で変更する。
+    const followup = JSON.parse(read('2026_12_26_harvest_materials_followup.json'));
+    assert.deepEqual(Object.fromEntries(Object.entries(followup).map(([code, item]) => [code, item.after.name])), {
+        mugwort:'麦', akebi:'ヨモギ', pale_chub:'魚卵', red_seabream:'フィッシュオイル', stonefly:'イワナ', char:'鷲の爪',
+    });
+    // 神社と山は採集ノーマルの2枠だけを差し替え、ひらがなの「しいたけ」も表記を固定する。
+    const gathering = JSON.parse(read('2026_12_26_shrine_mountain_harvest.json'));
+    assert.deepEqual(Object.fromEntries(Object.entries(gathering).map(([code, item]) =>
+        [code, [item.terrain_code, item.specialty, item.rarity, item.after.name]])), {
+        sakaki_leaf:['shrine', 2, 'normal', 'タケノコ'], bracken:['mountain', 2, 'normal', 'しいたけ'],
+    });
+    // 同じ素材が地形・系統・レア度をまたぐ場合も、移動後の16枠を個別に照合する。
+    const latest = JSON.parse(read('2026_12_26_terrain_materials_and_epics.json'));
+    assert.deepEqual(Object.fromEntries(Object.entries(latest).map(([code, item]) => [code, item.after.name])), {
+        osmanthus_blossom:'竹', oga_lotus_seed:'キンモクセイの花',
+        pale_chub:'タナゴ', sika_antler:'鹿の皮', giant_stag_beetle:'シカの落ち角',
+        flowering_fern:'山椒', lingonberry:'ゼンマイ', pyrite_cube:'石炭', tiger_prawn:'フグ',
+        akoya_pearl:'牡蠣', hijiki:'アコヤ真珠', cloudberry:'ベニテングタケ', snow_lotus_blossom:'ワライタケ',
+        skywind_ring:'ミスリル', scarlet_briar:'ツキヨタケ', harvest_chime:'ローヤルゼリー',
+    });
+    const revisions = [changes, followup, gathering, latest];
+    const codes = new Set(), names = new Set();
+    for (const {terrain, code, name} of activeHarvestItems()) {
+        let after = materials[code]?.after.name ?? name;
+        for (const diff of revisions) {
+            if (!diff[code]) continue;
+            assert.equal(diff[code].terrain_code, terrain, code);
+            assert.equal(diff[code].before.name, after, code);
+            after = diff[code].after.name;
+        }
+        assert.ok(after && !names.has(after), terrain + '・' + after);
+        names.add(after);
+        codes.add(code);
+    }
+    for (const diff of revisions) {
+        for (const code of Object.keys(diff)) assert.ok(codes.has(code), code);
+    }
+    assert.equal(codes.size, 32 * 7);
+    assert.equal(names.size, 32 * 7);
+});
+
+test('全地形の収穫品224点で同じ画像を二重登録していない', () => {
+    // ファイル名だけを変えて既存の画像を二重登録した場合も検出する。
+    const artwork = new Map();
+    for (const {code} of activeHarvestItems()) {
+        const data = readFileSync(new URL(code + '.webp', artworkDir));
+        const hash = createHash('sha256').update(data).digest('hex');
+        assert.ok(!artwork.has(hash), code + ' と ' + artwork.get(hash) + ' の画像が同じ');
+        artwork.set(hash, code);
+    }
+    assert.equal(artwork.size, 32 * 7);
+});
+
 // 各地形の全7枠に対して、公開ディレクトリにある画像そのものを検査する。
 function checkHarvestImages(harvest, codes) {
     for (const group of [harvest.hunter, harvest.gatherer]) {
@@ -55,15 +160,11 @@ function checkHarvestImages(harvest, codes) {
     }
     for (const item of [...Object.values(harvest.hunter), ...Object.values(harvest.gatherer), harvest.epic]) {
         codes.add(item.code);
-        const data = readFileSync(new URL('../public/assets/images/items/harvest/' + item.code + '.webp', import.meta.url));
-        assert.equal(data.toString('ascii', 8, 16), 'WEBPVP8X', item.code);
-        assert.ok(data[20] & 0x10, item.code);
-        assert.equal(data.readUIntLE(24, 3) + 1, 256, item.code);
-        assert.equal(data.readUIntLE(27, 3) + 1, 256, item.code);
+        checkHarvestImage(item.code);
     }
 }
 
-test('6地形は通行可・開村不可・編入不可。全42品に256pxの透過WebPがある', () => {
+test('6地形は通行可・開村不可・編入不可。全42品の画像を素材差し替えと照合する', () => {
     // ゲーム内の画像パスと同じ品目コードで、画像の重複・欠落・規格違いを検出する。
     const catalog = JSON.parse(readFileSync(new URL('../database/data/2026_12_22_fantasy_terrains.json', import.meta.url)));
     assert.deepEqual(Object.keys(catalog).sort(), ['cave','demon-realm','great-farm','sacred-peak','sanctuary','trench']);

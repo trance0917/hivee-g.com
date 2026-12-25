@@ -1,4 +1,4 @@
-// public/assets/sound/effect/ のファイル名（拡張子を除く）。登録した短い音を起動時に先読みする。
+// public/assets/sound/effect/ のファイル名（拡張子を除く）。登録した短い音を効果音ONのときだけ先読みする。
 const effectNames = ['click-1', 'click-2'] as const;
 type EffectName = (typeof effectNames)[number];
 
@@ -56,10 +56,16 @@ export async function playSoundEffect(name: EffectName) {
     if (context === audio) playing.delete(name);
 }
 
-/** ゲームSPAの起動時に一度だけ登録する。画像などボタンの子要素を押しても親の指定が効く。 */
+/** 効果音を有効にした期間に一度だけ登録する。画像などボタンの子要素を押しても親の指定が効く。 */
 export function installSoundEffects() {
     if (typeof AudioContext === 'undefined') return;
-    const audio = new AudioContext();
+    // 端末側でWeb Audioを利用できない場合も、ゲームは無音で続行できる。
+    let audio: AudioContext;
+    try {
+        audio = new AudioContext();
+    } catch {
+        return;
+    }
     context = audio;
     for (const name of effectNames) void loadEffect(audio, name);
 

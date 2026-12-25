@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Item;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,22 @@ final class LoginBonus
 
     public function status(int $owner): array
     {
-        return $this->today($owner, null);
+        $status = $this->today($owner, null);
+        if ($status['received']) {
+            return $status;
+        }
+
+        // 表示用の効果はロック解放後に当日の候補だけに付ける。照合用の版・履歴・カレンダーには含めない。
+        $items = Item::with('category:id,code')->whereIn('id', array_column($status['items'], 'id'))
+            ->get(['id', 'category_id', 'code', 'description'])->keyBy('id');
+        LoginBonusEffects::load($items);
+        foreach ($status['items'] as $index => $reward) {
+            $item = $items->get($reward['id']);
+            $status['items'][$index]['effects'] = $item ? LoginBonusEffects::describe($item) : [];
+            $status['items'][$index]['description'] = $item?->description;
+        }
+
+        return $status;
     }
 
     /** @param array{date:string, offer_token:string, item_ids:list<int>} $selection */

@@ -1,0 +1,12 @@
+{
+  "sakaki_leaf": {
+    "terrain_code": "shrine", "specialty": 2, "rarity": "normal",
+    "before": {"name":"サカキの葉","description":"深緑でつやがあり、枝から一枚ずつきれいに開く。"},
+    "after": {"name":"タケノコ","description":"社の裏の竹林で、土から少しだけ顔を出した若い竹。幾重もの皮の下に、柔らかな白い身が詰まっている。"}
+  },
+  "bracken": {
+    "terrain_code": "mountain", "specialty": 2, "rarity": "normal",
+    "before": {"name":"ワラビ","description":"先端をくるりと巻いた、山の斜面の若芽。"},
+    "after": {"name":"しいたけ","description":"山の倒木に生えた肉厚なきのこ。茶色い傘の裏に、白いひだが幾筋も並んでいる。"}
+  }
+}

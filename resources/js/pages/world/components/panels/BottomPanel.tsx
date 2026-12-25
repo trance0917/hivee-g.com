@@ -69,7 +69,11 @@ export default function BottomPanel(props: FairyDockProps) {
     return (
         <>
             {/* 旧仕様では村情報はチャットの上に表示し、下部パネルを閉じたら一緒に隠す。今は村の選択だけに連動。 */}
-            <HexInfoPanel trips={props.trips} />
+            <HexInfoPanel trips={props.trips} onOpenFairy={fairyId => {
+                // 顔を押したときと同じく行き先選択を解除し、村の窓を右下の操作カードに切り替える。
+                props.cancelPick();
+                props.onFairyPanel({ kind: 'actions', fairyId });
+            }} />
             {/* 左側：チャット。フレームごと隠してもChatPanelはマウントしたままなので、受信・下書き・フィルターを維持する。 */}
             <div hidden={coverChat}>
                 <ChatPanel mode={coverChat ? 'hidden' : chat} onModeChange={changeChat} />

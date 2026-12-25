@@ -107,6 +107,7 @@ console.log(data.name, data.stationed_characters_count, data.stationed_preview);
 {
   "user": {
     "id": 42, "name": "若葉", "text_id": "wakaba", "profile_setup_required": false,
+    "audio_preferences": { "bgm": true, "effects": false },
     "bio": "夜に遊んでいます。合同収穫に誘ってください！",
     "village_id": 8, "village_naming_pending": false,
     "village": { "id": 8, "hex_id": "882e60eaa1fffff", "display_name": "風の村", "level": 3 }
@@ -123,6 +124,7 @@ console.log(data.name, data.stationed_characters_count, data.stationed_preview);
 ```
 
 - `user` は上記に加え `avatar_url, has_custom_avatar, name_change_available_at, text_id_change_available_at` を持つ。未所属なら `village_id, village` はnull。所属村には `latitude, longitude, name_changed_at, exp, exp_progress_percent` も含む。
+- 本人の `audio_preferences` は未回答ならnull。両方OFFなら `{"bgm":false,"effects":false}`。プロフィール入力前にも取得できる。他のユーザーには公開しない。
 - `characters[]` は選択確定済みの妖精をスロット順で返す。`specialty` は1が狩猟系、2が採集系。累計 `exp`、画像の `avatar_url`（未設定はnull）、移動用の `departed_at, travel_path, travel_offsets?`、滞在村の緯度経度、移動先の `id, hex_id, display_name` も参照できる。重量上限は装備補正込み。品目明細は[妖精詳細](#fairies)で取得する。
 - `travel_path` は両端を含むH3配列。`travel_offsets` は短縮がある移動で、各区間の終端までの累積時間を片道の所要時間に対する割合で返す。例は2区間の `[0.2, 1]` で、全体の20%で中間点、100%で到着する。省略時は均等に進む。
 - `profile_setup_required` が真なら初回設定。ユーザーの所属村と妖精の駐屯地は別々に扱う。
@@ -144,6 +146,7 @@ console.log(data.name, data.stationed_characters_count, data.stationed_preview);
 | --- | --- | --- | --- |
 | `GET /api/profile/setup/text-id` | 認証 60 | `text_id` | `{available: boolean}`。設定済みは409。予約はしない。 |
 | `POST /api/profile/setup` | 認証 15 | `name, text_id` | 初期データ。設定済みへの有効な再送は上書きしない。 |
+| `PUT /api/world/settings/audio` | 認証 60 | `expected_user_id`（本人の整数ID）、`bgm, effects`（真偽値）、`initial?`（初回はtrue） | `{user_id, audio_preferences:{bgm,effects}}`。ID不一致は403。初回選択が別端末で確定済みなら既存の設定を同じ形式で返し409とする。 |
 | `PUT /api/world/settings/profile` | 設定済 60 | `name?, text_id?, bio?` のうち1項目以上。`bio` は150文字以内、空文字・nullで削除、省略時は維持 | 初期データに `user.bio` を含む。再変更制限は名前14日、ID30日。自己紹介はいつでも変更できる。重複・期間内・文字数超過は422。 |
 | `POST /api/world/settings/profile/avatar` | 設定済 60 | multipartの `avatar` | 初期データ。新しい `user.avatar_url` を使う。 |
 | `DELETE /api/world/settings/profile/avatar` | 設定済 60 | なし | 初期データ。既定画像に戻る。 |
@@ -249,8 +252,8 @@ Content-Type: application/json
 | `POST /api/villages/{hex}/flag` | 設定済 15 | multipartの `flag` と `version`。画像条件は[設定](#settings)を参照 | `{flag_url,flag_version}`。所属村のみ。 |
 | `DELETE /api/villages/{hex}/flag` | 設定済 15 | `version` のみ。`flag` は送らない | `{flag_url:null,flag_version:null}`。 |
 | `GET /api/villages/mayor/successors` | 設定済 30 | なし | `{is_mayor,candidates:[{id,text_id,name,contribution}]}`。現村長だけに後任候補を返す。`id` は固定のユーザーID（整数）、`text_id` は表示用の公開ID。`contribution` は村民手帳と同じ、その村の精霊樹への熟練度貢献（pt）。 |
-| `GET /api/villages/{hex}/transfer` | 設定済 | なし | 移籍可能なら `{origin_id,previous_transfer,cooldown_hours}`。開村を伴う場合は `founding_version`（64文字）と `bonus_terrains` も返す。未入村・同村・待機中は409、移籍不可は422。 |
-| `POST /api/villages/{hex}/transfer` | 設定済 15 | 移籍確認の3項目と `reference`。開村時のみ `founding_version` も必須。村長は任意で `successor_id`（正整数/null）。元村IDは整数、`previous_transfer` はUUID/null、待機時間は0以上の整数 | 初期データ。所属村、前回の移籍、待機条件が変わっていれば409。移籍先が入村不可なら422。 |
+| `GET /api/villages/{hex}/transfer` | 設定済 | なし | 移籍可能なら `{origin_id,previous_transfer,cooldown_hours,seconds,path}`。開村を伴う場合は `founding_version`（64文字）と `bonus_terrains` も返す。未入村・同村・待機中は409、移籍不可は422。 |
+| `POST /api/villages/{hex}/transfer` | 設定済 15 | 移籍確認の5項目と `reference`。開村時のみ `founding_version` も必須。村長は任意で `successor_id`（正整数/null）。元村IDは整数、`previous_transfer` はUUID/null、待機時間は0以上の整数 | 初期データ。所属村、前回の移籍、待機条件が変わっていれば409。移籍先が入村不可なら422。 |
 
 `selection` は確認だけで土地を確保しない。既存村の周囲を指定しても、応答の `hex_id` は中心のH3になる。`kind: join` ならそのH3で `join`、`kind: found` なら確認した中心のH3と `version` で `found` を呼ぶ。周囲のH3やボーナスは送らない。開村時にはサーバーが隣接表から再取得し、7マスの確保・村長決定・入村を同時に確定する。開村した本人が同じ村長のまま再送した場合は、開村日時や命名待ちを変更しない。
 
@@ -264,13 +267,15 @@ Content-Type: application/json
 
 村長は移籍または `POST /account/withdraw` で、選んだ候補の `id` を `successor_id`（正整数）に指定できる。公開IDが変わっても指名相手は変わらない。省略またはnullなら[村への貢献度をもとに後任を決める](VILLAGE_PROGRESSION.md#village-mayor)。村長以外による指名や、本人・転出済み・退会済みの人の指名は `successor_id` の入力エラーになる。指名が無効なときは自動選出へ切り替えず、後任を選び直す。
 
+移籍には全妖精が所属村で待機していることが必要。出発時に新しい村へ所属が切り替わる。移動中の本人の初期データには `user.village_journey:{path,offsets,start,end}` が入る。時刻はUNIX秒、区間ごとの進捗比率 `offsets` は省略時にnull、移動終了後は旅程自体がnull。
+
 移籍はプレビューの値を変えずに、同じ移籍先へ送る。例の168は固定値ではない。
 
 ```http
 POST /api/villages/882e60eaa3fffff/transfer
 Content-Type: application/json
 
-{"origin_id":8,"previous_transfer":null,"cooldown_hours":168,"reference":"29e05f61-e868-4caa-a351-9fa4096e09db"}
+{"origin_id":8,"previous_transfer":null,"cooldown_hours":168,"seconds":10,"path":["882e60eaa1fffff","882e60eaa3fffff"],"reference":"29e05f61-e868-4caa-a351-9fa4096e09db"}
 ```
 
 [命名条件](../app/Models/Village.php) · [村旗](../app/Http/Controllers/Api/VillageFlagController.php) · [移籍](../app/Http/Controllers/Api/VillageTransferController.php)
@@ -282,12 +287,14 @@ Content-Type: application/json
 | --- | --- | --- | --- |
 | `GET /api/villages/{hex}/spirit-tree` | 設定済 | なし | `{name,level,is_home,achievements}`。所属村のみ `exp,level_start,next_exp,preferences,goal` を追加。次のレベルがなければ `next_exp:null`。 |
 | `GET /api/villages/{hex}/spirit-tree/history` | 設定済 | `filter?` は `milestones`（既定）、`offerings`、`all`。自分の奉納は `mine=1`。続きは `before?` に正の整数 | `{events,next_before}`。ID降順で最大20件。次回は `next_before` を `before` に渡す。末尾はnull。 |
-| `GET /api/villages/{hex}/spirit-tree/offerings` | 設定済・所属村 | なし | `{previous_transfer,enabled,exp,remaining_exp,next_milestone,goals,preferences,items}`。各品に `item_id,code,category,source,name,rarity,available,preferred,percent,unit_exp`。奉納可能数 `available` は整数文字列。 |
-| `POST /api/villages/{hex}/spirit-tree/offerings` | 設定済 15・所属村 | `reference` はUUID。`previous_transfer` と `next_milestone` は候補取得時の値。重複のない `items:[{item_id,quantity,unit_exp}]` を1〜50種類、各1〜9,999個 | `{ok:true,total_exp,tree_exp,quantity,before_level,after_level,usage:{used,capacity}}` |
+| `GET /api/villages/{hex}/spirit-tree/offerings` | 設定済・所属村 | なし | `{previous_transfer,enabled,exp,remaining_exp,next_milestone,goals,preferences,items,blessings:{lands,rewards}}`。各品に `item_id,code,category,source,name,rarity,available,preferred,percent,unit_exp`。奉納可能数 `available` は整数文字列。 |
+| `POST /api/villages/{hex}/spirit-tree/offerings` | 設定済 15・所属村 | `reference` はUUID。`previous_transfer` と `next_milestone` は候補取得時の値。重複のない `items:[{item_id,quantity,unit_exp}]` を1〜50種類、各1〜9,999個 | `{ok:true,total_exp,tree_exp,quantity,before_level,after_level,usage:{used,capacity},blessings:{received,gifts}}` |
 
 - **本人の功績**　`achievements` は対象村への熟練度貢献 `mastery`（pt）、奉納回数 `count`、総個数 `quantity`、奉納EXP `total_exp`。移籍後も自分の通算値を取得できる。
 - **歴史**　他村では節目だけを取得できる。`mine=1` は `filter` にかかわらず自分の奉納だけを返すため、移籍後に旧村で使うと403。各行は `id,kind,importance,before_level,after_level,created_at`。節目は `level_up`（重要度2）、奉納は `offering`（重要度1）。奉納には `name,quantity,total_exp,tree_exp,items` を追加する。周囲6マス・未開村など精霊樹がないマスの詳細・歴史は404。村外からの奉納履歴の取得や新規奉納は403。
 - **好み**　`preferences` は全村共通の配列で、各要素は `{item_id,code,name,rarity,category,percent,ends_at}`。対象がなければ `[]`。候補品の `percent` は通常100、好みの3品は120、特別枠の1品は150。`unit_exp` は補正済みの単価で、確認した値をそのまま渡す。
+- **祝福**　`lands` は地形ごとのマス数・累計・配布済み段階。`rewards` は設定済み・未設定の全段階。奉納後に `received`（今回の祝福）と `gifts`（累計報酬）を返す。同じ受付番号の再送では抽選・付与を繰り返さない。管理用の `GET /settings/blessings` と `PUT /settings/blessings/{threshold}` はBasic認証下。更新には `{"items":[{"item_id":12,"quantity":3},{"item_id":34,"quantity":4}],"coins":100}` のように両項目を送る。最大50種類、各1〜999個、同一品目の重複不可。無償コインは0〜1,000,000枚の整数。空配列と0の組み合わせで未設定に戻す。JSONでの保存成功は `{"ok":true}`。
+- **報酬の内訳**　`rewards[]` は `{threshold,items:[{item_id,name,quantity}],coins}`。`gifts[]` は達成した祝福名 `blessing` とコード `code` を加えた受取時点の明細。旧版の再送では品目ID・祝福コードを省略する。
 - **成長条件**　所属村の `goal` は次の5刻みのLvで必要な `{level,target_exp,rows:[{source,rarity,required,offered}]}`、条件がなければnull。奉納画面では `next_milestone` が次の節目、`goals` は条件がある未到達の節目をLv順に返す。判定用の `source` は収穫物が `harvest`、ボス素材が `boss`。画像分類の `category` とは別。
 - **成長上限**　`remaining_exp` は最高レベルまでの残りEXP。0でも `enabled:true` なら奉納できる。本人の功績に全額の `total_exp` を記録し、精霊樹には実際の増分 `tree_exp` を加算する。Lv100なら `tree_exp:0`。
 - **確認と再送**　`enabled` が真のときだけ確定できる。移籍トークンの不一致、在庫不足、単価変更などで409なら候補を再取得する。通信断で結果が不明な場合は同じ `reference`、村、明細で再送する。確定済みなら以前の結果と現在の倉庫使用量を返す。別の村や明細へのUUIDの流用は409。
@@ -302,9 +309,9 @@ Content-Type: application/json
 | `POST /api/characters` | 設定済 15 | `name, specialty`（1または2）、`character_id?`（正の整数） | 初期データ。IDなしは初回作成。購入後は `pending_character.id` を指定し確定する。未入村で初回作成は409、他人の枠は404。 |
 | `GET /api/characters/{character}/details` | 設定済 | なし | 本人所有の確定済み妖精の詳細。該当しなければ404。 |
 | `POST /api/characters/{character}/eagle-collection` | 設定済 | `reference` | **204**。駐屯中かつ空でないバッグが対象。籠持ちの大鷲を1羽消費して全量を倉庫へ。移動・遠征中、空などは409。 |
-| `GET /api/characters/{character}/destinations` | 設定済 30 | `mode` は `harvest`（収穫）か `station`（駐屯） | `{hexes: string[]}`。出発不可は409。満杯でも駐屯地移動は可能。 |
+| `GET /api/characters/{character}/destinations` | 設定済 30 | `mode` は `harvest`（収穫）か `station`（駐屯） | `{hexes: string[], range: number}`。出発不可は409。満杯でも駐屯地移動は可能。 |
 | `GET /api/villages/{hex}/travel` | 設定済 15 | なし | `{village_name,characters[]}`。駐屯不可は422。 |
-| `POST /api/villages/{hex}/travel/{character}` | 設定済 15 | `origin_id` は数値の駐屯地ID、`seconds` は0以上の整数。`path?` は順序付き配列、`return_home?` は真偽値 | 初期データ。本人の妖精が見つからなければ404。未所属、出発地・秒数・指定経路の不一致、移動中、帰還先と所属村の不一致は409。駐屯不可・経路なしは422。 |
+| `POST /api/villages/{hex}/travel/{character}` | 設定済 15 | `origin_id` は数値の駐屯地ID、`seconds` は0以上の整数。`path?` は順序付き配列、`return_home?` は真偽値 | 初期データ。本人の妖精が見つからなければ404。未所属、出発地・秒数・指定経路の不一致、移動中、帰還先と所属村の不一致は409。駐屯不可・範囲外・経路なしは422。 |
 
 ### 妖精詳細の例
 
@@ -318,7 +325,7 @@ Content-Type: application/json
   "bag": {
     "weight": 40, "capacity": 127, "full": false,
     "items": [{
-      "item_id": 32, "instance_id": null, "code": "mugwort", "name": "ヨモギ",
+      "item_id": 32, "instance_id": null, "code": "mugwort", "name": "麦",
       "category": "material", "rarity": "normal", "quantity": 4, "unit_weight": 10
     }]
   }
@@ -331,7 +338,9 @@ Content-Type: application/json
 
 駐屯先は実効 `is_developable` が真のマス。空き地や周囲のマスも対象で、開発不可でも収穫は可能。出発時にサーバーが経路と所要時間を再計算する。帰還時も目的地の駐屯可否を確認する。[到着処理](../app/Services/CharacterArrivals.php)で目的地が存在しないか駐屯不可なら、駐屯地は出発元のまま移動状態を解除する。
 
-`GET /api/villages/{hex}/travel` の `characters[]` は各候補の `id, name, level, specialty, origin_id, steps, seconds, path, unavailable` を歩数順に返す。経路がない場合などは距離・時間・経路がnullになり得る。`unavailable` がnullの候補から選び、提示値をPOSTする。所属村への帰還では `return_home:true` を付けると、確認中の移籍も検出できる。
+駐屯は現在地からの `distance` と所属村からの `home_distance` が両方とも `range` 以下（所属村への帰還を除く）。収穫と討伐は現在の駐屯地からの `distance` のみを使い、所属村の精霊樹Lv5ごとに `range` が1増える。収穫の範囲外候補は `out_of_range`、討伐も距離と上限を提示する。
+
+`GET /api/villages/{hex}/travel` の `characters[]` は各候補の `id, name, level, specialty, origin_id, steps, distance, home_distance, range, seconds, path, unavailable` を歩数順に返す。経路がない場合などは距離・時間・経路がnullになり得る。`unavailable` がnullの候補から選び、提示値をPOSTする。所属村への帰還では `return_home:true` を付けると、確認中の移籍も検出できる。
 
 `seconds` は[進入先ごとの短縮](GAME_RULES.md#travel-discount)と妖精の速度を反映した片道秒数。収穫・討伐の往復も同じ短縮をそれぞれの進行方向に適用する。短縮率の送信は不要。駐屯移動の確認後に理解度が上がり、秒数や経路が変わった場合は409で再選択を求める。
 
@@ -514,6 +523,7 @@ Content-Type: application/json
 `POST /api/world/login-bonus/claim` に、照会時の `date`（YYYY-MM-DD）、`offer_token`（64文字）、`item_ids`（選んだ品目IDの整数配列）を渡す。選択数の過不足・重複・候補外は422。当日未照会・日付や提示内容の変更は409で再照会する。同じ日にすでに確定していれば元の明細を返し、再付与しない。
 
 - 両APIで `date` は日本時間の日付、`day` は通算日数。`received` が偽なら `items` は当日の候補、`select_count` は選ぶ種類数、`rewards` は空配列。確定後は `items` と `rewards` は受取品、`offer_token` は null。`tomorrow` は次のログイン日の候補。
+- 未受取の当日候補（照会応答直下の `items[]`）には、1個あたりの効果・使用条件を並べた `effects: string[]` と `description: string | null` を付ける。効果が空なら説明文を表示する。どちらも表示専用で、受取明細やカレンダーには含めない。
 - `calendar[]` は当日を含む50日区切りの先頭から100日分。51日目なら51〜150日目。各要素は `day, received, items, select_count`。過去の未受取日は候補なし・選択数0。受領済みは当時の明細を返す。`items, rewards, tomorrow` の各要素は `id, code, name, category, rarity, quantity`。
 - `server_now` と `next_reset_at` の差が次の確認までの時間。画面で別の50日を見ても、当日の品名は変わらない。
 
@@ -541,7 +551,17 @@ Content-Type: application/json
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
 | `GET /api/adventure` | 設定済 | なし | `steps` は項目名と達成フラグの組、`day` は日本日付、`rewards` は初回・帰着・奉納・未受取の配布（先頭50件）、`recipes` は討伐工房の完成品・必要数・使用可能数。 |
-| `POST /api/adventure/claim` | 設定済 30 | `key` は一覧で受け取った識別子 | 204。受取済みの再送も204。未達成・別人・日付の違う未受取分は409。 |
+| `POST /api/adventure/claim` | 設定済 30 | `key` は一覧で受け取った識別子 | 204。受取済みの再送も204。未達成・別人・配布前・期限切れ・日付の違う未受取分は409。 |
+
+運営配布では `key` が配布回ごとのUUID。追加項目は `message`、無償分の `coins`、`items[]`（`item_id, name, code, category, rarity, quantity`）、`available_at`、`expires_at`（日本時間の日時、無期限なら null）。単一品目の互換欄 `item, item_id, quantity` は0種類・複数種類で null、null、0。付与内容と個数はサーバーが再照合する。
+
+管理用の `/settings/gifts` はBasic認証、更新はCSRF保護。GETで一覧（`state=active|done|stopped`）、`GET /settings/gifts/recipients?q=...` は候補を最大10人返す。POSTは以下のとおり。
+
+| パス | 主な入力 |
+| --- | --- |
+| `/settings/gifts` | `reference`（再送用UUID）、`title, message, coins, items[{item_id,quantity}]`、`audience`（one は user_id、all は confirm_all 必須）、`mode`（now / once / weekly）。予約の `starts_at` と任意の `expires_at` は日本時間の YYYY-MM-DDTHH:mm、毎週の `last_on` は任意の YYYY-MM-DD。JSON成功時204。 |
+| `/settings/gifts/templates` | `name` とタイトル・メッセージ・無償コイン・アイテム。201で `name,contents` を返す。重複名は422。 |
+| `/settings/gifts/{id}/stop` | 予約や今後の繰り返しを停止し、一覧へ戻る。 |
 
 報酬は `{key,label,item,item_id,quantity,ready,claimed}`。製作は既存の `POST /api/workshop/crafts` を使用する。遠征・GPS収穫の結果は宝箱発見時だけ報酬行に `treasure`（箱名）が付く。配置候補と次の位置は返さない。
 
@@ -572,7 +592,8 @@ Content-Type: application/json
 
 一覧で参照できる主な値は次のとおり。
 
-- `products[]` は `id, code, name, description, category, rarity, price, filter, weapon, image, owned_quantity, bulk_offer`。まとめ買いがあるときの `bulk_offer` は `{size,regular_price,price}`。`regular_price` とその隣の `price` はそれぞれ1セットの通常総額と割引総額。
+- `products[]` は `id, code, name, description, category, rarity, price, filter, weapon, boss_effect, image, owned_quantity, bulk_offer`。まとめ買いがあるときの `bulk_offer` は `{size,regular_price,price}`。`regular_price` とその隣の `price` はそれぞれ1セットの通常総額と割引総額。
+- [ボス討伐用品](SHOP.md#boss-supplies)は `category=consumable`、`filter=boss`。`boss_effect` は単品・まとめ買い共通の1個あたりの効果（例「攻撃回数＋2回」）。対象外の商品は null。
 - `fairy_offer` は `slot, code, price, reason`。`packs[]` は `code, amount_jpy, base_coins, bonus_percent, bonus_coins`。
 - `bundles[]` と `gachas[]` は `code, name, price, starts_on, ends_on, days_left, quote` を持つ。セット品には `note, image, purchase_limit, remaining, contents` がある。`contents[]` は `id, code, name, category, rarity, quantity`。
 - ガチャの `code` は数字の文字列。`prizes[]` は `id, code, name, category, rarity, chance_bp`。合計10000で、`chance_bp:125` は1.25％。

@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\ShopCoinEntry;
 use App\Models\User;
+use App\Services\Bosses\Catalog as BossCatalog;
+use App\Services\Bosses\Dispatch;
 use App\Services\ShopCheckout;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +111,13 @@ class ShopCheckoutTest extends TestCase
         $this->postJson($url.'/verify')->assertOk()->assertJsonPath('can_resume', true)
             ->assertJsonMissingPath('checkout_url')->assertJsonMissingPath('provider_reference');
 
+        // ブラウザで戻って同じプランを選ぶと、保存済みのセッションを再取得して決済画面に戻る。
+        $this->postJson(self::URL, $intent)->assertOk()->assertJsonPath('checkout_url', $stripe->fixture['url'])
+            ->assertJsonPath('reference', $intent['reference']);
+        $this->assertSame([null, 'cs_test_return', 'cs_test_return'], $stripe->sessions);
+        $this->assertDatabaseCount('shop_orders', 1);
+        $this->assertDatabaseCount('shop_coin_entries', 0);
+
         // 入金待ちの段階では再開も付与も行わず、金額が異なる応答は拒否する。
         $stripe->fixture['status'] = 'complete';
         $this->postJson($url.'/verify')->assertOk()->assertJsonPath('status', 'pending')->assertJsonMissingPath('can_resume');
@@ -122,7 +131,9 @@ class ShopCheckoutTest extends TestCase
             ->assertJsonPath('entry.delta', 39062)->assertJsonMissingPath('can_resume');
         $stripe->reconcile($stripe->fixture);
         $this->postJson($url.'/verify')->assertOk()->assertJsonPath('entry.balance_after', 39062);
-        $this->assertSame([null, 'cs_test_return', 'cs_test_return', 'cs_test_return', 'cs_test_return'], $stripe->sessions);
+        // 完了後に古い購入ボタンから再送されても、支払い画面を再発行しない。
+        $this->postJson(self::URL, $intent)->assertOk()->assertJsonPath('status', 'completed')->assertJsonMissingPath('checkout_url');
+        $this->assertSame([null, ...array_fill(0, 5, 'cs_test_return')], $stripe->sessions);
         $this->assertDatabaseCount('shop_coin_entries', 1);
         $this->assertDatabaseCount('shop_coin_lots', 1);
     }
@@ -429,6 +440,51 @@ class ShopCheckoutTest extends TestCase
     private function fairy(int $slot, int $price): array
     {
         return ['reference' => (string) Str::uuid(), 'kind' => 'fairy', 'code' => "fairy-slot-{$slot}", 'unit_coins' => $price, 'quantity' => 1];
+    }
+
+    public function test_boss_supplies_have_single_and_bulk_prices_and_arrive_in_dispatch_inventory(): void
+    {
+        // 討伐側は遠征で予約された在庫を除く。購入先の倉庫と派遣画面の在庫を通して確認する。
+        Schema::table('user_items', fn (Blueprint $t) => $t->unsignedInteger('reserved_quantity')->default(0));
+        DB::table('item_categories')->insert(['code' => 'other', 'name' => 'その他']);
+        $categories = DB::table('item_categories')->pluck('id', 'code');
+        foreach (BossCatalog::goods() as $code => [$name, $category, $rarity, $description]) {
+            DB::table('items')->insert(compact('code', 'name', 'rarity', 'description') + ['category_id' => $categories[$category]]);
+        }
+        $migration = require database_path('migrations/2026_12_22_060000_initialize_boss_supply_prices.php');
+        $migration->up();
+        // 素材に単価があっても、販売候補にないものは一覧・購入から除外する。
+        DB::table('items')->where('code', 'boss_tomori_0')->update(['shop_price_coins' => 10]);
+        $products = collect($this->getJson('/api/shop')->assertOk()->json('products'))->keyBy('code');
+        $this->assertFalse($products->has('boss_tomori_0'));
+        $this->assertCount(16, $products->where('filter', 'boss'));
+        foreach (BossCatalog::supplies() as $code => $supply) {
+            $price = ($supply['kind'] === 'heal' ? [10, 15, 30, 50] : [30, 50, 80])[$supply['tier']];
+            $product = $products[$code];
+            $this->assertSame('consumable', $product['category']);
+            $this->assertSame('boss', $product['filter']);
+            $this->assertSame($supply['label'], $product['boss_effect']);
+            $this->assertSame($price, $product['price']);
+            $this->assertSame(['size' => 10, 'regular_price' => 10 * $price, 'price' => 9 * $price], $product['bulk_offer']);
+            $this->assertFileExists(public_path($product['image']));
+        }
+
+        $this->postJson(self::URL, $this->topup())->assertOk();
+        $single = ['reference' => (string) Str::uuid(), 'kind' => 'item', 'code' => 'boss_heal_30', 'unit_coins' => 10, 'quantity' => 1];
+        $this->postJson(self::URL, array_replace($single, ['code' => 'boss_tomori_0']))->assertUnprocessable();
+        $this->postJson(self::URL, $single)->assertOk()->assertJsonPath('entry.delta', -10);
+        $bulk = ['reference' => (string) Str::uuid(), 'kind' => 'bulk', 'code' => 'boss_wing_2', 'unit_coins' => 50, 'quantity' => 10];
+        $this->postJson(self::URL, $bulk)->assertOk()->assertJsonPath('entry.delta', -450);
+        $this->postJson(self::URL, $bulk)->assertOk()->assertJsonPath('entry.balance_after', 1640);
+        $stock = collect(app(Dispatch::class)->inventory(1))->keyBy('code');
+        $this->assertSame(1, $stock['boss_heal_30']['count']);
+        $this->assertSame(10, $stock['boss_wing_2']['count']);
+
+        // 価格の再初期化でも管理者の改定を維持し、古い見積もりでは再購入させない。
+        DB::table('items')->where('code', 'boss_wing_2')->update(['shop_price_coins' => 55]);
+        $migration->up();
+        $this->getJson('/api/shop')->assertOk()->assertJsonFragment(['code' => 'boss_wing_2', 'price' => 55]);
+        $this->postJson(self::URL, array_replace($bulk, ['reference' => (string) Str::uuid()]))->assertUnprocessable();
     }
 
     public function test_bulk_offers_follow_single_prices_and_deliver_ten_items_per_pack(): void

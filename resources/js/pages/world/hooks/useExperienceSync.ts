@@ -21,6 +21,9 @@ export function useExperienceSync() {
             const times = useInitialDataStore.getState().characters
                 .filter(character => character.arrives_at)
                 .map(character => Date.parse(character.arrives_at)).filter(Number.isFinite);
+            // 妖精が未作成のユーザーも移籍先に着いたら表示を更新する。
+            const journey = useInitialDataStore.getState().user?.village_journey;
+            if (journey) times.push(journey.end * 1000);
             if (times.length) {
                 const delay = Math.min(...times) - Date.now() + 200;
                 arrivalTimer = window.setTimeout(refresh, Math.min(2147483647, Math.max(1500, delay)));

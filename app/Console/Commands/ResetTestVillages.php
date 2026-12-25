@@ -128,6 +128,8 @@ final class ResetTestVillages extends Command
         DB::table('users')->whereIntegerInRaw('id', $owners)->update([
             'village_id' => null, 'village_joined_at' => null, 'village_naming_pending' => false,
             'village_transfer_available_at' => null, 'village_transfer_token' => null,
+            // 再入村で旧移籍の経路を復元しない。
+            'village_journey' => null,
         ]);
         $updated = DB::table('villages')->whereIntegerInRaw('id', $ids)->whereColumn('center_village_id', 'id')
             ->whereNull('founded_at')->update([

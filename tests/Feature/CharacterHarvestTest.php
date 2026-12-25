@@ -43,7 +43,8 @@ final class CharacterHarvestTest extends TestCase
         $this->assertEqualsCanonicalizing(['away','home','sea'], $this->getJson($url.'harvest')->assertOk()->json('hexes'));
         $this->assertEqualsCanonicalizing(['away','oneway'], $this->getJson($url.'station')->assertOk()->json('hexes'));
         DB::table('villages')->where('hex_id','away')->update(['is_developable'=>false]);
-        $this->getJson($url.'station')->assertOk()->assertExactJson(['hexes'=>['oneway']]);
+        // 選択可能なマスと一緒に、現在の装備を含む範囲も返す。
+        $this->getJson($url.'station')->assertOk()->assertExactJson(['hexes'=>['oneway'], 'range'=>3]);
         $this->assertContains('away', $this->getJson($url.'harvest')->assertOk()->json('hexes'));
         DB::table('characters')->where('id',1)->update(['destination_village_id'=>2]);
         $this->getJson($url.'station')->assertConflict();
@@ -53,6 +54,104 @@ final class CharacterHarvestTest extends TestCase
     private function item(string $code): int
     {
         return (int) DB::table('items')->where('code', $code)->value('id');
+    }
+
+    public function test_hunting_range_is_checked_by_destination_options_and_booking(): void
+    {
+        // Lv1は3マス、Lv2は4マス。当該妖精だけを対象に確認する。
+        $away = $this->fourCellsAway();
+        $url = '/api/villages/'.$away.'/expeditions';
+        $destinations = '/api/characters/1/destinations?mode=harvest';
+        $this->assertNotContains($away, $this->getJson($destinations)->assertOk()->json('hexes'));
+        $this->getJson($url)->assertOk()->assertJsonPath('out_of_range.0.distance', 4)->assertJsonPath('out_of_range.0.range', 3);
+        $this->postJson($url, $this->booking())->assertUnprocessable();
+        DB::table('characters')->where('id', 1)->update(['level' => 2]);
+        $this->assertContains($away, $this->getJson($destinations)->assertOk()->json('hexes'));
+        $this->postJson($url, $this->booking())->assertOk();
+    }
+
+    public function test_range_uses_level_breakpoints_and_equipment_per_activity(): void
+    {
+        $range = \App\Services\FairyRange::class;
+        foreach ([1=>[3,3], 2=>[4,4], 3=>[5,6], 5=>[8,8], 15=>[20,22], 50=>[62,68]] as $level => [$station,$hunt]) {
+            $this->assertSame($station, $range::limit($level, collect(), false));
+            $this->assertSame($hunt, $range::limit($level, collect(), true));
+        }
+        $effects = collect([['stat_code'=>'hunting_range', 'operation'=>'add', 'value'=>3],
+            ['stat_code'=>'station_range', 'operation'=>'add', 'value'=>2]]);
+        $this->assertSame(5, $range::limit(1, $effects, false));
+        $this->assertSame(6, $range::limit(1, $effects, true));
+        // 同じ妖精でも精霊樹Lv5・10で狩場だけが伸びる。
+        foreach ([4=>6, 5=>7, 9=>7, 10=>8] as $treeLevel => $expected) {
+            $this->assertSame(5, $range::limit(1, $effects, false, $treeLevel));
+            $this->assertSame($expected, $range::limit(1, $effects, true, $treeLevel));
+        }
+    }
+
+    public function test_station_hopping_cannot_extend_home_radius_but_hunting_can_reach_past_it(): void
+    {
+        // 所属村→3マス地点に駐屯済み。隣の4マス地点は狩場にできるが、中継して駐屯できない。
+        $away = $this->fourCellsAway();
+        $base = '882e600aebfffff';
+        DB::table('villages')->insert(['id'=>3, 'name'=>'中継地', 'hex_id'=>$base, 'terrain_code'=>'plain']);
+        DB::table('village_neighbors')->insert([
+            ['hex_id'=>$base, 'neighbor_hex_id'=>$away], ['hex_id'=>$away, 'neighbor_hex_id'=>$base],
+        ]);
+        DB::table('characters')->where('id', 1)->update(['village_id'=>3]);
+        $url = '/api/villages/'.$away.'/travel';
+        $select = '/api/characters/1/destinations?mode=';
+        $this->assertNotContains($away, $this->getJson($select.'station')->assertOk()->json('hexes'));
+        $this->assertContains($away, $this->getJson($select.'harvest')->assertOk()->json('hexes'));
+        $row = collect($this->getJson($url)->assertOk()->json('characters'))->firstWhere('id', 1);
+        $this->assertSame(1, $row['distance']);
+        $this->assertSame(4, $row['home_distance']);
+        $this->assertStringContainsString('所属村', $row['unavailable']);
+        $this->postJson($url.'/1', ['origin_id'=>3, 'seconds'=>$row['seconds']])->assertUnprocessable();
+        DB::table('characters')->where('id', 1)->update(['level'=>2]);
+        $this->assertContains($away, $this->getJson($select.'station')->assertOk()->json('hexes'));
+        $allowed = collect($this->getJson($url)->assertOk()->json('characters'))->firstWhere('id', 1);
+        $this->assertNull($allowed['unavailable']);
+    }
+
+    public function test_level_24_fairy_can_station_at_30_but_not_31_cells_from_home(): void
+    {
+        // Lv24の上限は2＋24＋4。29マス目から移動しても所属村の半径は30のまま。
+        $this->fourCellsAway();
+        $base = '882e60ccadfffff';
+        $edge = '882e60cddbfffff';
+        $outside = '882e60cdd9fffff';
+        foreach ([$base, $edge, $outside] as $index => $hex) {
+            DB::table('villages')->insert(['id'=>3+$index, 'name'=>'境界'.$index, 'hex_id'=>$hex, 'terrain_code'=>'plain']);
+        }
+        DB::table('village_neighbors')->insert([
+            ['hex_id'=>$base, 'neighbor_hex_id'=>$edge], ['hex_id'=>$edge, 'neighbor_hex_id'=>$outside],
+        ]);
+        DB::table('characters')->where('id', 1)->update(['level'=>24, 'village_id'=>3]);
+        $this->getJson('/api/characters/1/destinations?mode=station')->assertOk()
+            ->assertJsonPath('range', 30)->assertJsonPath('hexes', [$edge]);
+        $this->getJson('/api/villages/'.$edge.'/travel')->assertOk()
+            ->assertJsonPath('characters.0.home_distance', 30)->assertJsonPath('characters.0.unavailable', null);
+        $this->getJson('/api/villages/'.$outside.'/travel')->assertOk()
+            ->assertJsonPath('characters.0.home_distance', 31)->assertJsonPath('characters.0.distance', 2);
+    }
+
+    public function test_home_tree_expands_harvest_from_another_station_and_not_stationing(): void
+    {
+        // 所属村と別の駐屯地。駐屯先の高いLvは加算しない。
+        $away = $this->fourCellsAway();
+        DB::table('villages')->insert(['id'=>3, 'name'=>'所属村', 'hex_id'=>'882e600aa9fffff', 'terrain_code'=>'plain', 'level'=>4, 'center_village_id'=>3]);
+        DB::table('villages')->where('id', 1)->update(['level'=>50]);
+        DB::table('users')->where('id', 1)->update(['village_id'=>3]);
+        $this->actingAs(User::findOrFail(1));
+        $select = '/api/characters/1/destinations?mode=';
+        $this->getJson($select.'harvest')->assertOk()->assertJsonPath('range', 3);
+        DB::table('villages')->where('id', 3)->update(['level'=>5]);
+        $this->actingAs(User::findOrFail(1));
+        $this->getJson($select.'station')->assertOk()->assertJsonPath('range', 3);
+        $this->assertContains($away, $this->getJson($select.'harvest')->assertOk()->assertJsonPath('range', 4)->json('hexes'));
+        $url = '/api/villages/'.$away.'/expeditions';
+        $this->getJson($url)->assertOk()->assertJsonPath('fairies.0.range', 4);
+        $this->postJson($url, $this->booking())->assertOk();
     }
 
     private function booking(int $fairy = 1, ?string $supply = null, string $mode = 'solo'): array

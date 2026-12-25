@@ -125,4 +125,23 @@ trait WorldFixture
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 09:00:00', 'UTC'));
         $this->actingAs(User::findOrFail(1));
     }
+
+    /** 既存の経路を1辺のままにし、H3の直線距離だけ4マスにして両者の取り違えを検出する。 */
+    private function fourCellsAway(): string
+    {
+        // 最小の遠征用スキーマにも、行動範囲を決める精霊樹のLvを用意する。
+        if (!Schema::hasColumn('villages', 'level')) {
+            Schema::table('villages', fn (Blueprint $t) => $t->unsignedInteger('level')->default(1));
+        }
+        // h3-js の gridPathCells で中継地点も取得できる実在の解像度8マスを使用。
+        $home = '882e600aa1fffff';
+        $away = '882e600ac5fffff';
+        DB::table('villages')->where('id', 1)->update(['hex_id' => $home]);
+        DB::table('villages')->where('id', 2)->update(['hex_id' => $away]);
+        foreach (['hex_id', 'neighbor_hex_id'] as $column) {
+            DB::table('village_neighbors')->where($column, 'home')->update([$column => $home]);
+            DB::table('village_neighbors')->where($column, 'away')->update([$column => $away]);
+        }
+        return $away;
+    }
 }

@@ -18,6 +18,8 @@ trait VillageSuccessionScenarios
     {
         // 入村テストの地図に、廃村処理が参照する記録を追加する。
         $this->prepareLand();
+        // 移籍と村長交代の確認には通行できる経路が必要。
+        $this->connectTransferVillages(self::RING_A[0], '882e60eaa3fffff');
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
         foreach (['spirit_tree_events', 'spirit_tree_progress'] as $table) {
             Schema::create($table, fn (Blueprint $t) => $t->unsignedBigInteger('village_id'));
@@ -124,6 +126,7 @@ trait VillageSuccessionScenarios
 
     public function test_only_the_mayor_can_nominate_an_active_resident_and_otherwise_mastery_decides(): void
     {
+        $this->connectTransferVillages();
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
         $home = '/api/villages/882e60eaa1fffff';
         $away = '/api/villages/882e60eaa3fffff';

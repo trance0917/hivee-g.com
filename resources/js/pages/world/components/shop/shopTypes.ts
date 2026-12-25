@@ -20,6 +20,8 @@ export type Product = {
     weapon: WeaponInfo | null;
     category: 'equipment' | 'consumable' | 'other';
     filter: string;
+    // 討伐用品は単品・10個セットともに1個分の効果を表示する。
+    boss_effect: string | null;
     price: number;
     owned_quantity: number;
     bulk_offer: BulkOffer | null;
@@ -80,10 +82,27 @@ export function finishOrderReview(key: string, reference: string, confirmed: str
     if (pendingIntent(key)?.reference === reference) sessionStorage.removeItem(key);
 }
 
-export function pendingIntent(key: string): Intent | null {
+// 決済先URLを受け取った注文だけを、通信が途切れて成否不明の注文と区別する。URL自体は保存しない。
+export type PendingIntent = Intent & { checkoutOpened?: boolean };
+
+export function pendingIntent(key: string): PendingIntent | null {
     try {
         return JSON.parse(sessionStorage.getItem(key) ?? 'null');
     } catch {
         return null;
     }
+}
+
+// ブラウザで戻ったときだけプランを復元する。決済後の戻りURLや履歴は従来どおり明細を表示する。
+export function canRestoreCheckout(receiptRef: string | null, pending: PendingIntent | null, order: Order) {
+    return !receiptRef && pending?.checkoutOpened === true && pending.kind === 'topup'
+        && order.reference === pending.reference && order.kind === 'topup' && order.provider === 'stripe'
+        && order.status === 'pending' && order.can_resume === true;
+}
+
+// 別プランを選んだ場合や販売条件が変わった場合には、古い金額の決済へ進めない。
+export function matchesCheckout(pack: Pack, order: Order | null) {
+    return order !== null && pack.code === order.product_code && pack.amount_jpy === order.amount_jpy
+        && pack.base_coins === order.base_coins && pack.bonus_coins === order.bonus_coins
+        && pack.bonus_percent === order.bonus_percent;
 }

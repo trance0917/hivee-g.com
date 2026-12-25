@@ -42,6 +42,8 @@ final class SpiritTreeTest extends TestCase
             $t->timestamps();
         });
         (require database_path('migrations/2026_12_19_010000_create_spirit_tree_events.php'))->up();
+        (require database_path('migrations/2026_12_26_051000_create_terrain_blessings.php'))->up();
+        (require database_path('migrations/2026_12_26_070000_expand_blessing_rewards.php'))->up();
 
         // 共通の遠征試験では米が全グレードを兼ねている。奉納の試験では品目に別々の単価を持たせる。
         $this->rice = DB::table('items')->where('code', 'rice')->sole()->id;
@@ -82,6 +84,120 @@ final class SpiritTreeTest extends TestCase
         $this->postJson(self::OFFER, $this->offer())->assertUnauthorized();
     }
 
+    public function test_blessings_include_the_center_use_terrain_weights_and_do_not_allow_reoffering(): void
+    {
+        // 中心の平地、墓2、平地1、農地1、川2。7枚の票を確認し、乱数のばらつきに依存しない。
+        foreach (['grave' => '墓', 'farm' => '農地', 'river' => '川'] as $code => $name) {
+            DB::table('terrains')->insert(compact('code', 'name'));
+            DB::table('items')->insert(['code' => 'blessing_'.$code, 'name' => $name.'の祝福', 'category_id' => 1]);
+        }
+        foreach (['grave', 'grave', 'plain', 'farm', 'river', 'river'] as $n => $terrain) {
+            DB::table('villages')->insert(['hex_id' => 'land'.$n, 'name' => '土地', 'terrain_code' => $terrain, 'center_village_id' => 1]);
+        }
+        $lands = collect($this->getJson(self::OFFER)->assertOk()->json('blessings.lands'))->pluck('cells', 'code');
+        $this->assertEquals(['blessing_grave' => 2, 'blessing_plain' => 2, 'blessing_farm' => 1, 'blessing_river' => 2], $lands->all());
+        DB::table('items')->where('id', $this->rice)->update(['rarity' => 'epic']);
+        DB::table('items')->where('id', $this->reed)->update(['rarity' => 'super_rare']);
+        WarehouseStock::change(1, $this->rice, 2);
+        WarehouseStock::change(1, $this->reed, 3);
+        $payload = $this->offer(2);
+        $payload['items'][0]['unit_exp'] = 300;
+        $payload['items'][] = ['item_id' => $this->reed, 'quantity' => 3, 'unit_exp' => 100];
+        $result = $this->postJson(self::OFFER, $payload)->assertOk()->json('blessings');
+        $this->assertSame(26, array_sum(array_column($result['received'], 'quantity')));
+        $this->assertSame($result, $this->postJson(self::OFFER, $payload)->assertOk()->json('blessings'));
+        $this->assertSame(26, WarehouseStock::used(1));
+        $this->getJson(self::OFFER)->assertJsonCount(0, 'items');
+        $this->assertSame(26, DB::table('user_blessings')->sum('total'));
+    }
+
+    public function test_missing_rewards_are_granted_once_after_configuration_even_if_stock_is_gone(): void
+    {
+        // 報酬が後から決まっても、最初の達成を失わず同じ段階を二重に渡さない。
+        DB::table('items')->where('id', $this->rice)->update(['rarity' => 'epic']);
+        WarehouseStock::change(1, $this->rice, 5);
+        $payload = $this->offer(3);
+        $payload['items'][0]['unit_exp'] = 300;
+        $this->postJson(self::OFFER, $payload)->assertOk()->assertJsonCount(0, 'blessings.gifts');
+        $material = DB::table('items')->where('code', 'blessing_plain')->value('id');
+        WarehouseStock::change(1, $material, -30);
+        $url = '/settings/blessings';
+        $this->withoutVite();
+        config(['settings.username' => 'admin', 'settings.password' => 'secret']);
+        $this->get($url)->assertUnauthorized();
+        $this->withBasicAuth('admin', 'secret')->get($url)->assertOk()->assertSee('祝福の累計報酬');
+        foreach ([10,30] as $threshold) {
+            $this->put($url.'/'.$threshold, ['coins' => 0, 'items' => [['item_id' => $this->reed, 'quantity' => 2]]])->assertRedirect();
+        }
+        $this->put($url.'/11', ['coins' => 0, 'items' => []])->assertNotFound();
+        $this->putJson($url.'/50', ['coins' => 0, 'items' => [['item_id' => $this->reed, 'quantity' => 0]]])->assertUnprocessable();
+        foreach ([2, 0] as $gifts) {
+            $payload['reference'] = (string) Str::uuid();
+            $payload['items'][0]['quantity'] = 1;
+            $this->postJson(self::OFFER, $payload)->assertOk()->assertJsonCount($gifts, 'blessings.gifts');
+        }
+        $this->assertDatabaseHas('user_items', ['user_id' => 1, 'item_id' => $this->reed, 'quantity' => 4]);
+        $this->getJson(self::OFFER)->assertJsonPath('blessings.lands.0.total', 50)
+            ->assertJsonPath('blessings.lands.0.awarded', [10,30]);
+    }
+
+    public function test_blessing_bundle_and_coins_only_are_granted_once_per_milestone(): void
+    {
+        // 同時達成は各段階の明細を残し、無償コインだけを合算して記帳する。
+        foreach (['2026_12_05_020000_create_shop_transactions', '2026_12_07_090000_create_shop_gachas',
+            '2026_12_20_030000_add_shop_settlement'] as $file) {
+            (require database_path("migrations/$file.php"))->up();
+        }
+        config(['settings.username' => 'admin', 'settings.password' => 'secret']);
+        $this->withBasicAuth('admin', 'secret');
+        $url = '/settings/blessings/';
+        $bundle = ['coins' => 100, 'items' => [
+            ['item_id' => $this->reed, 'quantity' => 3], ['item_id' => $this->rice, 'quantity' => 4],
+        ]];
+        $this->putJson($url.'10', $bundle)->assertOk();
+        $this->putJson($url.'30', ['coins' => 25, 'items' => []])->assertOk();
+        foreach ([
+            ['coins' => -1], ['coins' => 1000001], ['coins' => 1.5],
+            ['items' => array_fill(0, 2, $bundle['items'][0])],
+            ['items' => [['item_id' => 999999, 'quantity' => 1]]],
+        ] as $invalid) {
+            $this->putJson($url.'10', $invalid + $bundle)->assertUnprocessable();
+        }
+        $this->getJson(self::OFFER)->assertOk()->assertJsonPath('blessings.rewards.0.coins', 100)
+            ->assertJsonPath('blessings.rewards.0.items.0.item_id', $this->reed)
+            ->assertJsonPath('blessings.rewards.0.items.1.quantity', 4);
+        DB::table('items')->where('id', $this->rice)->update(['rarity' => 'epic']);
+        WarehouseStock::change(1, $this->rice, 3);
+        $payload = $this->offer(3);
+        $payload['items'][0]['unit_exp'] = 300;
+        $receipt = $this->postJson(self::OFFER, $payload)->assertOk()->assertJsonCount(2, 'blessings.gifts')
+            ->assertJsonCount(2, 'blessings.gifts.0.items')->assertJsonPath('blessings.gifts.0.coins', 100)
+            ->assertJsonPath('blessings.gifts.1.coins', 25)->json('blessings');
+        $this->putJson($url.'10', ['coins' => 0, 'items' => []])->assertOk();
+        $this->assertDatabaseMissing('blessing_reward_items', ['threshold' => 10]);
+        $this->postJson(self::OFFER, $payload)->assertOk()->assertJsonPath('blessings', $receipt);
+        $this->putJson($url.'10', $bundle)->assertOk();
+        $payload['reference'] = (string) Str::uuid();
+        $payload['items'][0]['quantity'] = 1;
+        $this->postJson(self::OFFER, $payload)->assertOk()->assertJsonCount(0, 'blessings.gifts');
+        $this->assertDatabaseHas('user_items', ['user_id'=>1, 'item_id'=>$this->rice, 'quantity'=>3]);
+        $this->assertDatabaseHas('user_items', ['user_id'=>1, 'item_id'=>$this->reed, 'quantity'=>3]);
+        $this->assertDatabaseCount('shop_coin_entries', 1);
+        $this->assertDatabaseHas('shop_coin_entries', ['user_id'=>1, 'delta'=>125, 'balance_after'=>125, 'paid_balance_after'=>0]);
+        $this->assertDatabaseCount('shop_coin_lots', 0);
+    }
+
+    public function test_blessing_upgrade_preserves_the_old_item_and_quantity(): void
+    {
+        // 旧設定がある状態で差分マイグレーションを往復しても内容を維持する。
+        $migration = require database_path('migrations/2026_12_26_070000_expand_blessing_rewards.php');
+        $migration->down();
+        DB::table('blessing_rewards')->where('threshold', 100)->update(['item_id'=>$this->reed, 'quantity'=>7]);
+        $migration->up();
+        $this->assertDatabaseHas('blessing_reward_items', ['threshold'=>100, 'item_id'=>$this->reed, 'quantity'=>7]);
+        $this->assertDatabaseHas('blessing_rewards', ['threshold'=>100, 'coins'=>0]);
+    }
+
     public function test_reservations_and_ineligible_items_cannot_be_offered(): void
     {
         WarehouseStock::change(1, $this->rice, 4);
@@ -110,10 +226,14 @@ final class SpiritTreeTest extends TestCase
 
         // 47 × 10 + 30 でちょうどLv2。通信切断による再送でも、消費・EXP・村人への通知は一度だけ。
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $this->postJson(self::OFFER, $payload)->assertOk()->assertJson([
+            $result = $this->postJson(self::OFFER, $payload)->assertOk()->assertJson([
                 'ok' => true, 'total_exp' => 500, 'tree_exp' => 500, 'quantity' => 48, 'before_level' => 1, 'after_level' => 2,
-                'usage' => ['used' => 2, 'capacity' => 200],
+                'usage' => ['capacity' => 200],
             ]);
+            // 再送時に抽選をやり直さず、倉庫の残量にも同じ祝福だけを含める。
+            $first ??= $result->json('blessings');
+            $this->assertSame($first, $result->json('blessings'));
+            $this->assertSame(2 + array_sum(array_column($first['received'], 'quantity')), $result->json('usage.used'));
         }
         $payload['items'][0]['quantity'] = 46;
         $this->postJson(self::OFFER, $payload)->assertConflict();
@@ -301,7 +421,7 @@ final class SpiritTreeTest extends TestCase
         ]);
         $next = $this->getJson(self::HOME)->assertOk()->assertJsonPath('exp', 2600)->assertJsonPath('goal.level', 10);
         $this->assertSame([0, 0], array_column($next->json('goal.rows'), 'offered'));
-        $this->assertSame(1, WarehouseStock::used(2));
+        $this->assertSame(1, $this->withoutBlessings(2));
     }
 
     public function test_large_offering_does_not_skip_a_later_configured_milestone(): void
@@ -323,7 +443,7 @@ final class SpiritTreeTest extends TestCase
         $payload['reference'] = (string) Str::uuid();
         $payload['items'][0]['quantity'] = 1;
         $this->postJson(self::OFFER, $payload)->assertConflict();
-        $this->assertSame(1, WarehouseStock::used(1));
+        $this->assertSame(301, WarehouseStock::used(1)); // 残り1個とエピック30個分の祝福。
         $payload['next_milestone'] = 10;
         $this->postJson(self::OFFER, $payload)->assertOk()->assertJsonPath('after_level', 10);
     }
@@ -353,7 +473,7 @@ final class SpiritTreeTest extends TestCase
             ->assertJsonPath('events.1.tree_exp', 5)->assertJsonPath('events.1.total_exp', 20);
         $this->getJson(self::HISTORY)->assertOk()->assertJsonCount(1, 'events');
         $this->assertSame(2, DB::table('notifications')->where('notification_type', Notification::TYPE_VILLAGE_LEVEL)->count());
-        $this->assertSame(0, WarehouseStock::used(1));
+        $this->assertSame(0, $this->withoutBlessings(1));
     }
 
     public function test_five_day_preferences_are_shared_across_villages_without_duplicate_materials(): void
@@ -415,6 +535,11 @@ final class SpiritTreeTest extends TestCase
         $oldQuote['items'][0]['unit_exp'] = 12;
         $this->postJson(self::OFFER, $oldQuote)->assertOk()->assertJsonPath('total_exp', 12);
         $this->assertDatabaseHas('villages', ['id' => 1, 'exp' => 32]);
-        $this->assertSame(0, WarehouseStock::used(1));
+        $this->assertSame(0, $this->withoutBlessings(1));
+    }
+
+    private function withoutBlessings(int $owner): int
+    {
+        return WarehouseStock::used($owner) - DB::table('user_blessings')->where('user_id', $owner)->sum('total');
     }
 }

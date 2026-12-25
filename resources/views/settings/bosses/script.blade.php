@@ -84,9 +84,11 @@
                     button.disabled = selected.has(String(item.id));
                     const portrait = sample.querySelector('.portrait').cloneNode(true);
                     const img = portrait.querySelector('img');
-                    img.hidden = false;
+                    // 未制作の画像には複製元の絵を残さず、品名と等級で選べるようにする。
+                    img.hidden = !item.image;
                     img.loading = 'lazy';
-                    img.src = '/assets/images/items/' + encodeURIComponent(item.category) + '/' + encodeURIComponent(item.code) + '.webp';
+                    if (item.image) img.src = item.image;
+                    else img.removeAttribute('src');
                     portrait.querySelector('span').textContent = item.name;
                     portrait.querySelector('small').textContent = labels.get(item.rarity);
                     button.append(...portrait.childNodes);

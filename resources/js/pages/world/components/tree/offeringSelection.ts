@@ -10,6 +10,12 @@ export type OfferingItem = {
 // 未所持の好みも一覧の上で案内できるよう、倉庫残数とは独立して受け取る。
 type Preference = Pick<OfferingItem, 'item_id'|'code'|'category'|'name'|'rarity'> & {ends_at:string; percent:120|150};
 export type OfferingStock = {
+    // 土地の内訳は現在の村、累計と受領済みの段階は本人のもの。
+    blessings:{
+        lands:{code:string; name:string; cells:number; total:number; awarded:number[]}[];
+        // 品目と無償コインは同じ段階に併記できる。
+        rewards:{threshold:number; coins:number; items:{item_id:number; name:string; quantity:number}[]}[];
+    };
     previous_transfer:string|null; enabled:boolean; remaining_exp:number; preferences:Preference[]; items:OfferingItem[];
     exp:number; next_milestone:number; goals:TreeGoal[];
 };

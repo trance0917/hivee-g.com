@@ -15,18 +15,23 @@ class InitialDataController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         // 発言・所属村の主体はユーザー。操作中の単一妖精という概念はなくす。
-        $user = User::select(['id', 'text_id', 'village_id', 'village_naming_pending', 'name', 'avatar', 'bio', 'name_changed_at', 'text_id_changed_at'])
+        $user = User::select(['id', 'text_id', 'village_id', 'village_naming_pending', 'name', 'avatar', 'bio', 'name_changed_at', 'text_id_changed_at', 'audio_preferences'])
             // 地図の初期位置にはユーザーの所属村の座標を使う。入村直後にも同じ形式で返す。
             // 強調するセルは座標から推測せず、所属村のH3 IDで特定する。
             ->with(['village:id,hex_id,name,name_changed_at,terrain_code,latitude,longitude,level,exp', 'village.terrain:code,name'])
             ->selectAccessor(['avatar_url'])
+            ->addSelect('village_journey')
             ->find($request->user()?->id)
             ?->makeHidden(['avatar'])
             ->append('profile_setup_required');
 
         if ($user) {
             // プロフィール設定を再度開いたときに保存済みの文章を復元する。
-            $user->makeVisible('bio');
+            // 初回ログインでは音の選択が済むまでNULLを返す。入村や妖精作成後にも本人の選択を維持する。
+            $user->makeVisible(['bio', 'audio_preferences']);
+            // 本人に進行中の経路だけを返す。到着後や村民手帳には残さない。
+            $user->village_journey = $user->activeJourney();
+            $user->makeVisible('village_journey');
             $user->makeHidden(['name_changed_at', 'text_id_changed_at']);
             $user->setAttribute('has_custom_avatar', (bool) $user->avatar);
             foreach (array_keys(User::PROFILE_CHANGE_DAYS) as $field) {
@@ -78,6 +83,6 @@ class InitialDataController extends Controller
             'user' => $user,
             'pending_character' => $pending?->only('id', 'slot'),
             'characters' => $characters,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 }

@@ -114,12 +114,17 @@ export default function TopPanel({ onHomeVillageClick, onLocalHarvest, onShopCli
 
     return <nav className="world-top" aria-label="ワールドメニュー">
         {onHomeVillageClick && <HomeVillage onOpen={onHomeVillageClick} />}
-        {(onLocalHarvest || (wide && (onInventoryClick || onJournalClick))) &&
+        {(onLocalHarvest || onShopClick || (wide && (onInventoryClick || onJournalClick))) &&
             <ul className="world-top-actions">
                 {/* 現地収穫は妖精を選ばずに開く。スマホでも最初に見える位置に置く。 */}
                 {onLocalHarvest && <MenuButton label="現地収穫" onClick={onLocalHarvest} icon={<Icon>
                     <path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 1 1 16 0Z"/>
                     <path d="M8 14c2-4 4-4 7-7M9 12c-1-4 2-5 7-6 0 5-2 8-7 6Z"/>
+                </Icon>}/>}
+                {/* ショップは画面幅にかかわらず、現地収穫の隣から直接開く。 */}
+                {onShopClick && <MenuButton label="ショップ" onClick={onShopClick} icon={<Icon>
+                    <path d="M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM9 10l1-6m5 6-1-6"/>
+                    <path d="M5 13v8h14v-8M10 21v-5h4v5"/>
                 </Icon>}/>}
                 {wide && shortcuts}
             </ul>}
@@ -148,7 +153,6 @@ export default function TopPanel({ onHomeVillageClick, onLocalHarvest, onShopCli
                     icon={<Icon><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="9" r="2.5"/><path d="M8 16a4 4 0 0 1 8 0M2.5 7H5m-2.5 5H5m-2.5 5H5"/></Icon>}/>}
                 {onFairiesClick && <MenuButton label="妖精" title="妖精の詳細" onClick={choose(onFairiesClick)} icon={<Icon><FairyGlyph/></Icon>}/>}
                 {onCollectionClick && <MenuButton label="図鑑" title="アイテム図鑑" onClick={choose(onCollectionClick)} icon={<Icon><path d="M12 6C9 4 5 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1"/></Icon>}/>}
-                {onShopClick && <MenuButton label="ショップ" onClick={choose(onShopClick)} icon={<Icon><path d="M3 10 5 4h14l2 6v2a3 3 0 0 1-4.5 2.5 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 3 12zM5 15v6h14v-6M9 4l-1 6m7-6 1 6"/></Icon>}/>}
                 {onSettingsClick && <MenuButton label="設定" onClick={choose(onSettingsClick)} icon={<Icon>
                     <path d="m9.5 4 .7-2h3.6l.7 2 1.8 1 2.2-.4 1.9 3.1-1.4 1.7v2.2l1.4 1.8-1.9 3.1-2.2-.4-1.8 1-.7 2h-3.6l-.7-2-1.8-1-2.2.4-1.9-3.1L5 11.6V9.4L3.6 7.7l1.9-3.1 2.2.4z" transform="translate(0 1.5)"/>
                     <circle cx="12" cy="12" r="3.2"/>

@@ -18,7 +18,8 @@
 <small>{{ $o->kind === 'bulk' ? '通常単価' : '単価' }} {{ number_format($o->unit_coins) }} コイン　数量 {{ $o->quantity }}</small>
 @endif
 <small>{{ $o->reference }}</small><small>{{ $o->payment_intent }} {{ $o->provider_reference }}</small></td>
-<td style="min-width:100px">{{ $o->amount_jpy ? number_format($o->amount_jpy).'円' : '—' }}<small>{{ $o->provider==='stripe' ? ($o->stripe_live ? 'Stripe 本番' : 'Stripe テスト') : $o->provider }}</small></td>
+{{-- 配布の無償コインは売上・購入分と区別する。 --}}
+<td style="min-width:100px">{{ $o->amount_jpy ? number_format($o->amount_jpy).'円' : '—' }}<small>{{ $o->kind === 'gift' ? '運営配布' : ($o->provider==='stripe' ? ($o->stripe_live ? 'Stripe 本番' : 'Stripe テスト') : $o->provider) }}</small></td>
 <td style="min-width:145px">@if($o->delta === null) — @else
 {{ sprintf('%+d',$o->delta) }}
 <small>残高 {{ number_format($o->balance_after - $o->delta) }} → {{ number_format($o->balance_after) }}</small>

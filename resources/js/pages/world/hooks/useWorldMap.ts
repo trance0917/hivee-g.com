@@ -70,7 +70,9 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
     const registered = viewport?.selecting === selecting ? viewport.cells : emptyCells;
     const updateVillageHighlights = useRef<ReturnType<typeof attachVillageHighlights> | null>(null);
     const { registerMap, homeCenter, ready } = useWorldMapController();
-    const home = useUser()?.village;
+    const player = useUser();
+    const home = player?.village;
+    const journey = player?.village_journey;
     const homeHex: string | null = home?.hex_id ?? null;
     const homeLevel: number | undefined = home?.level;
     useEffect(() => {
@@ -194,7 +196,8 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
     useEffect(()=>{
         if(ready && userId && homeHex && mapRef.current && !destinationMode)return attachBossPins(mapRef.current,bossMarkers.current);
     },[ready,userId,homeHex,destinationMode]);
-    const stationed = useMemo(() => mapCharacters(characters, trips, deployed), [characters, trips, deployed]);
+    const stationed = useMemo(() => mapCharacters(characters, trips, deployed, journey, player?.name),
+        [characters, trips, deployed, journey, player?.name]);
     const expedition = trips.find(t => t.state !== 'done' && t.members.some(m => m.mine && m.id === mapFairy && !m.settled_at));
     const member = expedition?.members.find(m => m.id === mapFairy);
     const route = member?.route ?? (member?.host ? expedition?.route : null);
@@ -206,8 +209,10 @@ export function useWorldMap(container: RefObject<HTMLDivElement | null>, { onMen
         // 地形によって速さが変わるので、実際に歩いた地点までを帰路として表示する。
         ? leg.path.slice(0, Math.ceil(routePosition(leg.reverseFrom, leg.path.length - 1, leg.offsets)) + 1).reverse()
         : leg?.path ?? (raid ? [raid.hexId] : []);
-    const path = raid ? bossPath.join(',') : (returning ? route?.back : route?.out)?.path.join(',');
-    const visibleFairy = !selecting && !cellSelectionLocked && (expedition || raid) ? mapFairy : null;
+    // 移籍も討伐と同じ地図操作で開閉し、到着時に線と吹き出しを片付ける。
+    const transfer = stationed.find(f => f.id === mapFairy && f.activity?.phase === 'transferring');
+    const path = transfer ? transfer.trip?.path.join(',') : raid ? bossPath.join(',') : (returning ? route?.back : route?.out)?.path.join(',');
+    const visibleFairy = !selecting && !cellSelectionLocked && (expedition || raid || transfer) ? mapFairy : null;
     useEffect(() => {
         if (mapFairy !== null && visibleFairy === null) onMapFairy(null);
     }, [mapFairy, visibleFairy, onMapFairy]);

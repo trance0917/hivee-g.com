@@ -58,6 +58,8 @@ final class ExpeditionBooking
                 // 討伐中も村IDは出発地を指すため、別途派遣中かを確認する。
                 && ! $fairy->boss_sortie_id && ! $fairy->harvest_expedition_id, 409, 'この妖精は出発できません。');
             $effects = WeaponEffects::active($fairy);
+            // 合同でも参加者それぞれの所属村の精霊樹を参照する。
+            $range = FairyRange::limit($fairy->level, $effects, true, $owner->village?->level ?? 0);
             abort_if($this->bags->bagLoad($fairy, $effects)['full'], 409, 'カバンがいっぱいです。');
             // 主催の往路は本人のみ。便乗する場合は、その時点の参加者に本人を足す。
             $candidate = ['level' => $fairy->level, 'specialty' => $fairy->specialty->value,
@@ -72,6 +74,8 @@ final class ExpeditionBooking
                 abort_if($trip->target_id === $fairy->village_id, 422, '駐屯地での収穫は単独のみです。');
                 $route = $this->journeys($trip->target, [$fairy->village_id], $bonuses)[$fairy->village_id] ?? null;
                 abort_unless($route, 422, '往復できる経路がありません。');
+                // 便乗でも主催者のレベルや装備で本人の範囲を広げない。
+                abort_if($route['out']['distance'] > $range, 422, '収穫できる範囲を超えています。');
                 $party = ExpeditionRules::party($trip->members)->push($candidate);
                 $route['out'] = ExpeditionRules::partyLeg($route['out'], $party);
                 $arrival = $now->copy()->addSeconds($route['out']['seconds']);
@@ -87,6 +91,7 @@ final class ExpeditionBooking
                 abort_unless($target->terrain?->harvestSlots()->count() === 7, 422, 'このマスには収穫品が設定されていません。');
                 $route = $this->journeys($target, [$fairy->village_id], $bonuses)[$fairy->village_id] ?? null;
                 abort_unless($route, 422, '往復できる経路がありません。');
+                abort_if($route['out']['distance'] > $range, 422, '収穫できる範囲を超えています。');
                 $group = $data['mode'] === 'group';
                 $departure = $group ? $now->copy()->addMinutes($data['minutes'] ?? 5)
                     : $now->copy()->addSeconds(config('harvest.solo_preparation_seconds'));

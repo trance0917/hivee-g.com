@@ -32,7 +32,8 @@ final class AdventureTest extends TestCase
         foreach (['2026_12_19_010000_create_spirit_tree_events', '2026_12_20_050000_create_operations_and_rewards',
             '2026_12_20_060000_seed_spirit_recipes', '2026_12_05_020000_create_shop_transactions',
             // ガチャ導入時の有料残高列を含む取引台帳で照会する。
-            '2026_12_07_090000_create_shop_gachas', '2026_12_20_030000_add_shop_settlement'] as $file) {
+            '2026_12_07_090000_create_shop_gachas', '2026_12_20_030000_add_shop_settlement',
+            '2026_12_26_010000_schedule_operator_gifts'] as $file) {
             (require database_path("migrations/$file.php"))->up();
         }
     }
@@ -125,6 +126,173 @@ final class AdventureTest extends TestCase
         $this->get('/settings/sales')->assertOk()->assertSee('160円')->assertDontSee('480円')->assertDontSee('800円');
         $this->get('/settings/purchases?q=cs_case_2')->assertOk()->assertSee('試験プラン2')->assertDontSee('試験プラン0');
         $this->get('/settings/ledger?user=1')->assertOk()->assertSee('試験プラン0')->assertSee('試験プラン1');
+    }
+
+    private function giftPayload(): array
+    {
+        return ['reference' => (string) Str::uuid(), 'title' => '週末の応援', 'message' => '冒険を楽しんでね',
+            'audience' => 'one', 'user_id' => 1, 'coins' => 100, 'items' => [
+                ['item_id' => Item::where('code', 'rice')->value('id'), 'quantity' => 3],
+                ['item_id' => Item::where('code', 'twig_bow')->value('id'), 'quantity' => 2],
+            ]];
+    }
+
+    public function test_mixed_present_is_one_receipt_and_never_changes_paid_coins_or_sales(): void
+    {
+        $payload = $this->giftPayload();
+        $this->postJson('/settings/gifts', $payload)->assertUnauthorized();
+        $this->withBasicAuth('operator', 'fixture');
+        $this->getJson('/settings/gifts/recipients?q=%231')->assertOk()->assertJsonCount(1)->assertJsonPath('0.name', '所有者');
+        $this->postJson('/settings/gifts', $payload)->assertNoContent();
+        $this->postJson('/settings/gifts', $payload)->assertNoContent();
+        $this->postJson('/settings/gifts', ['coins'=>200] + $payload)->assertConflict();
+        $this->assertDatabaseCount('operator_gift_deliveries', 1);
+        $this->assertDatabaseCount('operator_gift_items', 2);
+        $this->getJson('/api/adventure')->assertOk()->assertJsonPath('rewards.3.message', '冒険を楽しんでね')
+            ->assertJsonPath('rewards.3.coins', 100)->assertJsonCount(2, 'rewards.3.items');
+        $this->assertDatabaseCount('shop_coin_entries', 0);
+        $key = $payload['reference'];
+        for ($i = 0; $i < 2; $i++) {
+            $this->postJson('/api/adventure/claim', compact('key'))->assertNoContent();
+        }
+        $this->assertDatabaseCount('player_reward_claims', 1);
+        $this->assertDatabaseHas('user_items', ['user_id'=>1, 'item_id'=>$payload['items'][0]['item_id'], 'quantity'=>3]);
+        $this->assertSame(2, DB::table('equipment_instances')->where('user_id', 1)->where('item_id', $payload['items'][1]['item_id'])->count());
+        $this->assertDatabaseCount('shop_coin_entries', 1);
+        $this->assertDatabaseHas('shop_coin_entries', ['balance_after'=>100, 'paid_balance_after'=>0, 'delta'=>100]);
+        $this->assertDatabaseCount('shop_coin_lots', 0);
+        $this->getJson('/api/adventure')->assertJsonCount(3, 'rewards');
+        $this->get('/settings/ledger')->assertOk()->assertSee('無償コイン・週末の応援');
+        $this->get('/settings/purchases')->assertOk()->assertDontSee('無償コイン・週末の応援');
+    }
+
+    public function test_failed_coin_credit_rolls_back_entire_present_and_retry_preserves_paid_balance(): void
+    {
+        // 既存の有料残高を残し、受取処理の最後の仕訳だけを意図的に失敗させる。
+        $order = DB::table('shop_orders')->insertGetId(['user_id'=>1, 'reference'=>(string) Str::uuid(), 'kind'=>'topup',
+            'provider'=>'mock', 'status'=>'completed', 'product_code'=>'100', 'product_name'=>'100コイン',
+            'quantity'=>1, 'created_at'=>now(), 'completed_at'=>now()]);
+        DB::table('shop_coin_entries')->insert(['user_id'=>1, 'order_id'=>$order, 'delta'=>100,
+            'balance_after'=>100, 'paid_balance_after'=>100, 'created_at'=>now()]);
+        $payload = $this->giftPayload();
+        $this->withBasicAuth('operator', 'fixture')->postJson('/settings/gifts', $payload)->assertNoContent();
+        DB::unprepared("CREATE TRIGGER fail_gift BEFORE INSERT ON shop_coin_entries BEGIN SELECT RAISE(ABORT, 'test'); END");
+        $key = $payload['reference'];
+        $this->postJson('/api/adventure/claim', compact('key'))->assertServerError();
+        $this->assertDatabaseCount('shop_orders', 1);
+        $this->assertDatabaseCount('player_reward_claims', 0);
+        $this->assertDatabaseMissing('user_items', ['user_id'=>1,'item_id'=>$payload['items'][0]['item_id']]);
+        $this->assertDatabaseMissing('equipment_instances', ['user_id'=>1,'item_id'=>$payload['items'][1]['item_id']]);
+        DB::unprepared('DROP TRIGGER fail_gift');
+        $this->postJson('/api/adventure/claim', compact('key'))->assertNoContent();
+        $this->assertDatabaseHas('shop_coin_entries', ['balance_after'=>200, 'paid_balance_after'=>100]);
+        $this->assertDatabaseCount('player_reward_claims', 1);
+    }
+
+    public function test_upgrade_preserves_old_gift_references_and_claims(): void
+    {
+        // 旧版の配布・受取がある状態から実際の差分を適用する。
+        $migration = require database_path('migrations/2026_12_26_010000_schedule_operator_gifts.php');
+        $migration->down();
+        $key = (string) Str::uuid();
+        $line = ['item_id'=>Item::where('code', 'rice')->value('id'), 'quantity'=>5, 'created_at'=>now()];
+        DB::table('operator_gifts')->insert(['reference'=>$key, 'title'=>'旧配布', 'last_user_id'=>2]+$line);
+        DB::table('player_reward_claims')->insert(['user_id'=>1, 'reward_key'=>$key]+$line);
+        $migration->up();
+        $this->getJson('/api/adventure')->assertJsonCount(3, 'rewards');
+        $this->actingAs(User::findOrFail(2))->getJson('/api/adventure')->assertJsonPath('rewards.3.key', $key)
+            ->assertJsonPath('rewards.3.items.0.quantity', 5);
+        $this->postJson('/api/adventure/claim', compact('key'))->assertNoContent();
+        $this->assertDatabaseCount('player_reward_claims', 2);
+    }
+
+    public function test_one_time_coin_gift_recovers_after_delay_and_checks_original_cutoff_and_expiry(): void
+    {
+        $this->withBasicAuth('operator', 'fixture');
+        $this->travelTo(now()->setTime(8, 50));
+        $payload = ['audience'=>'all', 'confirm_all'=>true, 'mode'=>'once', 'items'=>[],
+            'starts_at'=>now()->format('Y-m-d').'T09:00', 'expires_at'=>now()->format('Y-m-d').'T09:30'] + $this->giftPayload();
+        $key = $payload['reference'];
+        $this->postJson('/settings/gifts', $payload)->assertNoContent();
+        $clock = app(\App\Services\OperatorGifts::class);
+        $clock->runDue();
+        $this->assertDatabaseCount('operator_gift_deliveries', 0);
+        $this->postJson('/api/adventure/claim', compact('key'))->assertConflict();
+        $this->travel(15)->minutes();
+        DB::table('users')->insert(['id'=>3, 'name'=>'遅れて登録', 'village_id'=>1, 'created_at'=>now()]);
+        $clock->runDue();
+        $clock->runDue();
+        $this->assertDatabaseCount('operator_gift_deliveries', 1);
+        $this->actingAs(User::findOrFail(3))->postJson('/api/adventure/claim', compact('key'))->assertConflict();
+        $this->actingAs(User::findOrFail(1))->postJson('/api/adventure/claim', compact('key'))->assertNoContent();
+        $this->assertDatabaseHas('shop_coin_entries', ['balance_after'=>100, 'paid_balance_after'=>0]);
+        $this->travelTo(now()->setTime(9, 30));
+        $this->actingAs(User::findOrFail(2))->getJson('/api/adventure')->assertJsonCount(3, 'rewards');
+        $this->postJson('/api/adventure/claim', compact('key'))->assertConflict();
+        $this->assertDatabaseCount('player_reward_claims', 1);
+    }
+
+    public function test_weekly_runs_have_independent_receipts_deadlines_and_an_inclusive_end_date(): void
+    {
+        $this->withBasicAuth('operator', 'fixture');
+        $start = now()->addDay()->setTime(9, 0);
+        $payload = ['mode'=>'weekly', 'starts_at'=>$start->format('Y-m-d\TH:i'),
+            'last_on'=>$start->copy()->addWeek()->toDateString(), 'expires_at'=>$start->copy()->addDays(2)->format('Y-m-d\TH:i')] + $this->giftPayload();
+        $this->postJson('/settings/gifts', $payload)->assertNoContent();
+        $clock = app(\App\Services\OperatorGifts::class);
+        foreach ([0, 1] as $week) {
+            $this->travelTo($start->copy()->addWeeks($week));
+            $clock->runDue();
+            $clock->runDue();
+            $reward = $this->getJson('/api/adventure')->assertOk()->json('rewards.3');
+            $this->assertSame(now()->addDays(2)->toDateTimeString(), $reward['expires_at']);
+            $this->postJson('/api/adventure/claim', ['key'=>$reward['key']])->assertNoContent();
+            $this->get('/settings/gifts')->assertOk()->assertSee('毎週');
+        }
+        $this->travel(7)->days();
+        $clock->runDue();
+        $this->assertDatabaseCount('operator_gift_deliveries', 2);
+        $this->assertDatabaseCount('player_reward_claims', 2);
+        $this->assertDatabaseHas('shop_coin_entries', ['balance_after'=>200, 'paid_balance_after'=>0]);
+        $this->assertDatabaseHas('operator_gifts', ['next_at'=>null]);
+    }
+
+    public function test_stopping_a_weekly_gift_keeps_already_issued_rewards_and_cancels_future_runs(): void
+    {
+        $this->withBasicAuth('operator', 'fixture');
+        $start = now()->addDay()->setTime(12, 0);
+        $this->postJson('/settings/gifts', ['mode'=>'weekly', 'starts_at'=>$start->format('Y-m-d\TH:i')] + $this->giftPayload())->assertNoContent();
+        $this->travelTo($start);
+        $clock = app(\App\Services\OperatorGifts::class);
+        $clock->runDue();
+        $this->post('/settings/gifts/1/stop')->assertRedirect();
+        $this->travel(15)->days();
+        $clock->runDue();
+        $this->assertDatabaseCount('operator_gift_deliveries', 1);
+        $this->getJson('/api/adventure')->assertJsonPath('rewards.3.label', '週末の応援')->assertJsonPath('rewards.3.expires_at', null);
+    }
+
+    public function test_template_excludes_audience_and_schedule_and_rejects_invalid_distributions(): void
+    {
+        $payload = $this->giftPayload();
+        $template = ['name'=>'週末', 'mode'=>'weekly'] + $payload;
+        $this->postJson('/settings/gifts/templates', $template)->assertUnauthorized();
+        $this->postJson('/settings/gifts/1/stop')->assertUnauthorized();
+        $this->getJson('/settings/gifts/recipients?q=1')->assertUnauthorized();
+        $this->withBasicAuth('operator', 'fixture');
+        $this->postJson('/settings/gifts/templates', $template)->assertCreated()
+            ->assertJsonMissingPath('contents.user_id')->assertJsonMissingPath('contents.mode')->assertJsonMissingPath('contents.reference')
+            ->assertJsonCount(2, 'contents.items');
+        $this->postJson('/settings/gifts/templates', $template)->assertUnprocessable();
+        $this->get('/settings/gifts')->assertOk()->assertSee('週末');
+        foreach ([['coins'=>0,'items'=>[]], ['items'=>[$payload['items'][0], $payload['items'][0]]],
+            ['coins'=>-1], ['items'=>[['item_id'=>9999999, 'quantity'=>1]]], ['coins'=>true], ['audience'=>'all'],
+            ['mode'=>'once'], ['mode'=>'weekly','starts_at'=>'2001-01-01T00:00'], ['expires_at'=>'2001-01-01T00:00'],
+            ['mode'=>'weekly','starts_at'=>'2030-12-01T09:00','last_on'=>'2030-11-30'],
+            ['mode'=>'once','starts_at'=>'2030-12-01T09:00','expires_at'=>'2030-12-01T09:00']] as $wrong) {
+            $this->postJson('/settings/gifts', $wrong + $payload)->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('operator_gifts', 0);
     }
 
     public function test_support_gifts_admin_auth_and_pages(): void

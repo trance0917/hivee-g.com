@@ -56,6 +56,20 @@ final class ShopWallet
         }, 3);
     }
 
+    /** 受取処理のユーザーロック内で記帳。購入ロットも有料残高も増やさない。 */
+    public static function gift(int $owner, string $delivery, string $title, int $coins): void
+    {
+        $now = CarbonImmutable::now();
+        $before = self::amounts($owner, $now);
+        $order = ShopOrder::forceCreate([
+            'user_id' => $owner, 'reference' => (string) Str::uuid(), 'kind' => 'gift',
+            'provider' => 'operator', 'status' => 'completed', 'product_code' => $delivery,
+            'product_name' => '無償コイン・'.$title, 'quantity' => 1,
+            'created_at' => $now, 'completed_at' => $now,
+        ]);
+        self::record($order, $coins, $before['balance'] + $coins, $before['paid_balance'], $now);
+    }
+
     public static function purchase(ShopOrder $order, array $before, int $delta, int $paidAfter, CarbonImmutable $now): void
     {
         self::record($order, $delta, $before['balance'] + $delta, $paidAfter, $now);

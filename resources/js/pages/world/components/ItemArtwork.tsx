@@ -20,11 +20,29 @@ export function ItemThumbnail({ item, className }: { item: Props['item'] & { rar
     </span>;
 }
 
-export default function ItemArtwork({ item, large = false }: Props) {
+export function itemArtworkSrc(category: string, code: string) {
     // 妖怪の固有素材は旧アイテムとコードが共通なので、差し替えた絵だけ再取得する。
-    const version = /^boss_(tomori|gonta|yuki|shio)_3$/.test(item.code) ? '?v=yokai1' : '';
-    const src = item.image ?? '/assets/images/items/' + encodeURIComponent(item.category) + '/' + encodeURIComponent(item.code) + '.webp' + version;
+    // 地形収穫品も品目コードを引き継ぐ。村詳細・図鑑・倉庫で旧画像のキャッシュを使わない。
+    const version = /^boss_(tomori|gonta|yuki|shio)_3$/.test(code) ? '?v=yokai1' : category === 'harvest' ? '?v=materials5' : '';
+    return '/assets/images/items/' + encodeURIComponent(category) + '/' + encodeURIComponent(code) + '.webp' + version;
+}
+
+export default function ItemArtwork({ item, large = false }: Props) {
+    const src = item.image ?? itemArtworkSrc(item.category, item.code);
     const [failedSrc, setFailedSrc] = useState('');
+    // 奉納の祝福は地形ごとに色の違う、金の葉で包んだ雫。
+    if (item.code.startsWith('blessing_')) {
+        const hue = [...item.code].reduce((n,c)=>(n*31+c.charCodeAt(0))%360,0);
+        return <svg viewBox="0 0 96 96" aria-hidden="true" className="size-full max-h-32">
+            <path d="M48 5Q44 18 25 43C9 66 29 86 48 87C73 85 84 61 71 43Q52 18 48 5Z"
+                fill={'hsl('+hue+' 65% 55%)'} stroke="#8e612a" strokeWidth="3"/>
+            <path d="M48 11L30 48L48 78L66 48Z" fill="#fff" opacity=".35"/>
+            <path d="M49 23L54 43L66 48L54 52L48 69L43 52L30 48L43 43Z" fill="#fffbea"/>
+            <path d="M48 88Q9 83 6 48Q23 58 30 72L15 36Q28 37 36 70L48 88Q85 82 90 48Q74 57 66 72L81 36Q68 37 60 70Z"
+                fill="#f9d683" stroke="#97662a" strokeWidth="2" strokeLinejoin="round"/>
+            <path d="M48 73L57 83L48 93L39 83Z" stroke="#97662a" strokeWidth="2" fill="#fffae3"/>
+        </svg>;
+    }
     // 霊晶はボス共通の加工品。小さな一覧でも結晶の輪郭と金の環が残るように描く。
     if (item.code === 'spirit_crystal' && !item.image) {
         return <svg viewBox="0 0 96 96" aria-hidden="true" className="size-full max-h-32">

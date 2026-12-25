@@ -1,33 +1,61 @@
 {
-  "_DismissibleDialog-BW9EOyKQ.js": {
-    "file": "assets/DismissibleDialog-BW9EOyKQ.js",
+  "_DismissibleDialog-Gkt4T_m4.js": {
+    "file": "assets/DismissibleDialog-Gkt4T_m4.js",
     "name": "DismissibleDialog",
     "imports": [
-      "_config-Clma3Mi-.js",
-      "_maplibre-gl-Bn6ZWlch.js"
+      "_rolldown-runtime-hePW80VL.js",
+      "_jsx-runtime-CR5VJ85Q.js"
     ]
   },
   "_GLTFLoader-eZsRwDHC.js": {
     "file": "assets/GLTFLoader-eZsRwDHC.js",
     "name": "GLTFLoader"
   },
-  "_config-Clma3Mi-.js": {
-    "file": "assets/config-Clma3Mi-.js",
+  "_ItemArtwork-BZiGnVfG.js": {
+    "file": "assets/ItemArtwork-BZiGnVfG.js",
+    "name": "ItemArtwork",
+    "imports": [
+      "_rolldown-runtime-hePW80VL.js",
+      "_jsx-runtime-CR5VJ85Q.js"
+    ],
+    "css": [
+      "assets/ItemArtwork-DLySJCGt.css"
+    ]
+  },
+  "_ItemArtwork-DLySJCGt.css": {
+    "file": "assets/ItemArtwork-DLySJCGt.css",
+    "src": "_ItemArtwork-DLySJCGt.css"
+  },
+  "_config-CG1QkS3D.js": {
+    "file": "assets/config-CG1QkS3D.js",
     "name": "config"
+  },
+  "_gifts-2BoJKyfQ.js": {
+    "file": "assets/gifts-2BoJKyfQ.js",
+    "name": "gifts",
+    "imports": [
+      "_rolldown-runtime-hePW80VL.js",
+      "_jsx-runtime-CR5VJ85Q.js",
+      "_ItemArtwork-BZiGnVfG.js"
+    ],
+    "css": [
+      "assets/gifts-BAw-HTBM.css"
+    ]
+  },
+  "_gifts-BAw-HTBM.css": {
+    "file": "assets/gifts-BAw-HTBM.css",
+    "src": "_gifts-BAw-HTBM.css"
+  },
+  "_jsx-runtime-CR5VJ85Q.js": {
+    "file": "assets/jsx-runtime-CR5VJ85Q.js",
+    "name": "jsx-runtime",
+    "imports": [
+      "_rolldown-runtime-hePW80VL.js"
+    ]
   },
   "_maplibre-gl-B8-mEBLf.css": {
     "file": "assets/maplibre-gl-B8-mEBLf.css",
     "src": "_maplibre-gl-B8-mEBLf.css"
-  },
-  "_maplibre-gl-Bn6ZWlch.js": {
-    "file": "assets/maplibre-gl-Bn6ZWlch.js",
-    "name": "maplibre-gl",
-    "imports": [
-      "_config-Clma3Mi-.js"
-    ],
-    "css": [
-      "assets/maplibre-gl-B8-mEBLf.css"
-    ]
   },
   "_maplibre-gl-worker-CObr-myw.js": {
     "file": "assets/maplibre-gl-worker-CObr-myw.js",
@@ -40,31 +68,37 @@
     "file": "assets/preload-helper-BPGwDd3O.js",
     "name": "preload-helper"
   },
-  "_registeredHexLayer-C5Gvv0PV.js": {
-    "file": "assets/registeredHexLayer-C5Gvv0PV.js",
+  "_registeredHexLayer-DYJCrhdo.js": {
+    "file": "assets/registeredHexLayer-DYJCrhdo.js",
     "name": "registeredHexLayer",
     "imports": [
-      "_config-Clma3Mi-.js"
+      "_rolldown-runtime-hePW80VL.js",
+      "_config-CG1QkS3D.js"
     ]
   },
-  "_travelDuration-BqXTnK7F.js": {
-    "file": "assets/travelDuration-BqXTnK7F.js",
+  "_rolldown-runtime-hePW80VL.js": {
+    "file": "assets/rolldown-runtime-hePW80VL.js",
+    "name": "rolldown-runtime"
+  },
+  "_travelDuration-CKxutXAg.js": {
+    "file": "assets/travelDuration-CKxutXAg.js",
     "name": "travelDuration",
     "imports": [
-      "_config-Clma3Mi-.js"
+      "_config-CG1QkS3D.js"
     ]
   },
-  "_worldModelLayer-C1s97VZI.js": {
-    "file": "assets/worldModelLayer-C1s97VZI.js",
+  "_worldModelLayer-tUNMgNIc.js": {
+    "file": "assets/worldModelLayer-tUNMgNIc.js",
     "name": "worldModelLayer",
     "imports": [
-      "_config-Clma3Mi-.js",
-      "_travelDuration-BqXTnK7F.js",
+      "_rolldown-runtime-hePW80VL.js",
+      "_travelDuration-CKxutXAg.js",
+      "_config-CG1QkS3D.js",
       "_GLTFLoader-eZsRwDHC.js"
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-Bg28mJ8R.css",
+    "file": "assets/app-DM3XBpW1.css",
     "name": "app",
     "names": [
       "app.css"
@@ -73,25 +107,28 @@
     "isEntry": true
   },
   "resources/js/main.tsx": {
-    "file": "assets/main-DceerEt-.js",
+    "file": "assets/main-Clujb3GU.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,
     "imports": [
-      "_config-Clma3Mi-.js",
-      "_registeredHexLayer-C5Gvv0PV.js",
-      "_maplibre-gl-Bn6ZWlch.js",
+      "_rolldown-runtime-hePW80VL.js",
+      "_registeredHexLayer-DYJCrhdo.js",
+      "_jsx-runtime-CR5VJ85Q.js",
       "_preload-helper-BPGwDd3O.js",
-      "_DismissibleDialog-BW9EOyKQ.js",
-      "_travelDuration-BqXTnK7F.js",
+      "_ItemArtwork-BZiGnVfG.js",
+      "_DismissibleDialog-Gkt4T_m4.js",
+      "_travelDuration-CKxutXAg.js",
+      "_config-CG1QkS3D.js",
       "_maplibre-gl-worker-CObr-myw.js"
     ],
     "dynamicImports": [
-      "_worldModelLayer-C1s97VZI.js",
+      "_worldModelLayer-tUNMgNIc.js",
       "resources/js/pages/world/components/tree/renderTreePortrait.js"
     ],
     "css": [
-      "assets/main-nwCnOUP3.css"
+      "assets/main-BnZkp3Og.css",
+      "assets/maplibre-gl-B8-mEBLf.css"
     ]
   },
   "resources/js/pages/world/components/tree/renderTreePortrait.js": {
@@ -103,8 +140,22 @@
       "_GLTFLoader-eZsRwDHC.js"
     ]
   },
+  "resources/js/settings/blessings.tsx": {
+    "file": "assets/blessings-C83Dj646.js",
+    "name": "blessings",
+    "src": "resources/js/settings/blessings.tsx",
+    "isEntry": true,
+    "imports": [
+      "_rolldown-runtime-hePW80VL.js",
+      "_jsx-runtime-CR5VJ85Q.js",
+      "_gifts-2BoJKyfQ.js"
+    ],
+    "css": [
+      "assets/blessings-6uHVDFjR.css"
+    ]
+  },
   "resources/js/settings/bosses.ts": {
-    "file": "assets/bosses-Bq555PJd.js",
+    "file": "assets/bosses-B6q3q1aG.js",
     "name": "bosses",
     "src": "resources/js/settings/bosses.ts",
     "isEntry": true,
@@ -116,30 +167,51 @@
     ]
   },
   "resources/js/settings/cellMap.ts": {
-    "file": "assets/cellMap-Dsq8UWkB.js",
+    "file": "assets/cellMap-CXygwhoY.js",
     "name": "cellMap",
     "src": "resources/js/settings/cellMap.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_config-Clma3Mi-.js",
-      "_registeredHexLayer-C5Gvv0PV.js",
+      "_registeredHexLayer-DYJCrhdo.js",
+      "_config-CG1QkS3D.js",
       "_maplibre-gl-worker-CObr-myw.js"
     ]
   },
+  "resources/js/settings/gifts.tsx": {
+    "file": "assets/gifts-DOoow6HH.js",
+    "name": "gifts",
+    "src": "resources/js/settings/gifts.tsx",
+    "isEntry": true,
+    "imports": [
+      "_rolldown-runtime-hePW80VL.js",
+      "_jsx-runtime-CR5VJ85Q.js",
+      "_gifts-2BoJKyfQ.js"
+    ]
+  },
   "resources/js/settings/spirit-tree-sizes.ts": {
-    "file": "assets/spirit-tree-sizes-C6tjYFaG.js",
+    "file": "assets/spirit-tree-sizes-vBtwjrvZ.js",
     "name": "spirit-tree-sizes",
     "src": "resources/js/settings/spirit-tree-sizes.ts",
     "isEntry": true,
     "imports": [
-      "_config-Clma3Mi-.js",
-      "_maplibre-gl-Bn6ZWlch.js",
-      "_travelDuration-BqXTnK7F.js",
-      "_worldModelLayer-C1s97VZI.js"
+      "_rolldown-runtime-hePW80VL.js",
+      "_jsx-runtime-CR5VJ85Q.js",
+      "_travelDuration-CKxutXAg.js",
+      "_config-CG1QkS3D.js",
+      "_worldModelLayer-tUNMgNIc.js"
+    ],
+    "css": [
+      "assets/maplibre-gl-B8-mEBLf.css"
     ]
   },
+  "resources/js/settings/terrainDrops.ts": {
+    "file": "assets/terrainDrops-CE5C6h3U.js",
+    "name": "terrainDrops",
+    "src": "resources/js/settings/terrainDrops.ts",
+    "isEntry": true
+  },
   "resources/js/settings/villageDrops.ts": {
-    "file": "assets/villageDrops-BWOXcH3e.js",
+    "file": "assets/villageDrops-DUqN0W-3.js",
     "name": "villageDrops",
     "src": "resources/js/settings/villageDrops.ts",
     "isEntry": true,
@@ -151,15 +223,19 @@
     ]
   },
   "resources/js/settings/villages.tsx": {
-    "file": "assets/villages-CkGotcge.js",
+    "file": "assets/villages-Cpnzj1OH.js",
     "name": "villages",
     "src": "resources/js/settings/villages.tsx",
     "isEntry": true,
     "imports": [
-      "_config-Clma3Mi-.js",
-      "_maplibre-gl-Bn6ZWlch.js",
-      "_DismissibleDialog-BW9EOyKQ.js",
+      "_rolldown-runtime-hePW80VL.js",
+      "_jsx-runtime-CR5VJ85Q.js",
+      "_DismissibleDialog-Gkt4T_m4.js",
+      "_config-CG1QkS3D.js",
       "_maplibre-gl-worker-CObr-myw.js"
+    ],
+    "css": [
+      "assets/maplibre-gl-B8-mEBLf.css"
     ]
   }
 }

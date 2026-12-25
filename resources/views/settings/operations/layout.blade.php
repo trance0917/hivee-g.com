@@ -15,7 +15,7 @@ h1{font-size:1.6rem;font-weight:700;margin:18px 0}h2{font-size:1.1rem;font-weigh
 .ops small{display:block;color:#586d77;font-size:.85rem}.ops [role=status]{padding:10px 14px;background:#d8f2e9}.ops [role=alert]{color:#a43828}.ops [aria-current=page]{font-weight:700;color:#143b4e}
 </style></head><body><main class="ops">
 <nav class="row"><a href="{{ route('settings.index') }}">‹ 設定</a>
-@foreach(['operations'=>'運営','purchases'=>'購入履歴','ledger'=>'取引履歴','sales'=>'売上','support'=>'お問い合わせ','gifts'=>'配布','treasures'=>'宝箱','forge'=>'工房'] as $route=>$text)
+@foreach(['operations'=>'運営','purchases'=>'購入履歴','ledger'=>'取引履歴','sales'=>'売上','support'=>'お問い合わせ','gifts'=>'プレゼント管理','treasures'=>'宝箱','forge'=>'工房'] as $route=>$text)
 <a href="{{ route('settings.'.$route) }}" @if(request()->routeIs('settings.'.$route)) aria-current="page" @endif>{{ $text }}</a>
 @endforeach</nav>
 <h1>{{ $title }}</h1>

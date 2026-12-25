@@ -7,7 +7,8 @@ import { travelDuration } from './travelDuration';
 import { useWorldMapController } from '../../context/WorldMapContext';
 import './CharacterTravelModal.css';
 
-type Candidate = { id: number; name: string; level: number; specialty: 1 | 2; origin_id: number; steps: number | null; seconds: number | null; path: string[] | null; unavailable: string | null };
+// 選択制限の直線距離と実際に歩くマス数を区別する。
+type Candidate = { id: number; name: string; level: number; specialty: 1 | 2; origin_id: number; distance:number|null; home_distance: number|null; range:number; steps: number | null; seconds: number | null; path: string[] | null; unavailable: string | null };
 type Options = { village_name: string; characters: Candidate[] };
 
 export default function CharacterTravelModal({ hex, initialFairy, returnHome = false, onClose, onReselectDestination }: {
@@ -93,7 +94,10 @@ export default function CharacterTravelModal({ hex, initialFairy, returnHome = f
                     {!user ? <p>キャラクターの移動にはログインしてください。</p> : selected ? (
                         <>
                             <p><CharacterName {...selected} />{isHomeDestination ? 'を所属村へ帰還させますか？' : 'をこの村に移動させます。よろしいですか？'}</p>
-                            <p>移動距離　{selected.steps}マス　·　移動時間　{travelDuration(selected.seconds!)}</p>
+                            {/* 駐屯地を移すときは、所属村と現在地の両方から範囲を確認できる。 */}
+                            <p>駐屯地から直線 {selected.distance}マス{isHomeDestination ? '（帰還は制限なし）' : ' ／ 上限 '+selected.range+'マス'}</p>
+                            {!isHomeDestination && selected.home_distance != null && <p>所属村から直線 {selected.home_distance}マス ／ 上限 {selected.range}マス</p>}
+                            <p>経路 {selected.steps}マス　·　移動時間　{travelDuration(selected.seconds!)}</p>
                             <button type="button" className="world-primary-button" disabled={busy} onClick={depart}>{isHomeDestination ? '帰還する' : '出発する'}</button>
                         </>
                     ) : options && initialFairy === undefined ? (

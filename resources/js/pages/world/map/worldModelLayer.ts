@@ -23,6 +23,7 @@ import type { BossMarker } from './bossPins';
 const CHARACTER_MODEL_VERSION = 4;
 const villagerUrl = `/assets/images/characters/map-villager-girl.glb?v=${CHARACTER_MODEL_VERSION}`;
 const modelUrls: Readonly<Record<number, string | undefined>> = {
+    0: villagerUrl,
     1: `/assets/images/characters/map-hunter-elf.glb?v=${CHARACTER_MODEL_VERSION}`,
     2: `/assets/images/characters/map-gatherer-elf.glb?v=${CHARACTER_MODEL_VERSION}`,
 };
@@ -42,6 +43,29 @@ type Placement = { fairy: MapCharacter; model: Group; head: Object3D | undefined
 function createCharacterMotion(model: Group) {
     const idle = model.animations.find(clip => clip.name === 'idle');
     const walk = model.animations.find(clip => clip.name === 'walk');
+    // 村人のGLBには待機しかない。左右の脚と反対側の腕を交互に振り、後ろ脚の膝を曲げる。
+    if (idle && !walk && model.getObjectByName('Villager')) {
+        const joints = ['LThigh', 'RThigh', 'LShin', 'RShin', 'LArm', 'RArm'].map(name => {
+            const bone = model.getObjectByName(name)!;
+            return {bone, rest: bone.quaternion.clone()};
+        });
+        const mixer = new AnimationMixer(model);
+        mixer.clipAction(idle).play();
+        let time = 0;
+        return {
+            update(next: Motion, delta: number) {
+                mixer.update(delta);
+                time += delta * 8;
+                const stride = next === 'walk' ? Math.sin(time) : 0;
+                joints.forEach(({bone, rest}, i) => {
+                    const swing = i % 2 ? -stride : stride;
+                    bone.quaternion.copy(rest);
+                    bone.rotateX(i < 2 ? swing * 0.51 : i < 4 ? Math.max(0, -swing) * 0.64 : -swing * 0.38);
+                });
+            },
+            dispose() { mixer.stopAllAction(); mixer.uncacheRoot(model); },
+        };
+    }
     if (!idle || !walk) return null;
     const mixer = new AnimationMixer(model);
     const actions = {idle: mixer.clipAction(idle), walk: mixer.clipAction(walk),
@@ -72,6 +96,7 @@ function cellPosition(hex: string, east = 0, south = 0) {
 }
 
 function stationedPosition(hex: string, residents: MapCharacter[], character: MapCharacter) {
+    if (character.activity?.phase === 'transferring') return cellPosition(hex, -95, 280);
     const index = residents.indexOf(character);
     // 精霊樹用の中央を空け、1体目は南東に置く。追加の妖精はセル内で北へ並べる。
     const east = EAST_OFFSET_METERS + (index % 2) * 100;
@@ -273,6 +298,10 @@ export function createWorldModelLayer(map: MapLibreMap, {
                     villager = fitModelToCell(source);
                     villager.scale.multiplyScalar(1.2);
                     villager.visible = false;
+                    // 移籍と待機は同じ読み込み済みモデルを共有し、移動用は関節ごと複製する。
+                    villager.animations = source.animations;
+                    charactersByUrl.set(villagerUrl, villager);
+                    rebuildPlacements();
                     // 村人は移籍しても同じ1体を使い、妖精の移動・タップ判定とは独立して待機する。
                     const idle = source.animations.find(clip => clip.name === 'idle');
                     if (idle) {
@@ -348,7 +377,7 @@ export function createWorldModelLayer(map: MapLibreMap, {
             const delta = Math.min((frame - previousFrame) / 1000, 0.12);
             previousFrame = frame;
             let breathing = false;
-            if (homeTransform && villager) {
+            if (homeTransform && villager && !characters.some(c => c.activity?.phase === 'transferring')) {
                 homeTransform.elements[14] = (homeHex ? heights.get(homeHex) ?? 0 : 0) * homeTransform.elements[0];
                 camera.projectionMatrix.multiplyMatrices(projection, homeTransform);
                 // 村人と待機中の妖精は精霊樹と同じ地図上の向き（初期表示で左下）に固定する。

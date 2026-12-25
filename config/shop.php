@@ -49,5 +49,13 @@ return [
         'warehouse_expansion_ticket' => ['filter' => 'user'],
         'basket_eagle' => ['filter' => 'user', 'bulk' => true],
         'village_transfer_reset_ticket' => ['filter' => 'user'],
+        // 討伐の持ち込み品と回復品だけを販売する。報酬素材や今後追加する品は自動で売り出さない。
+        ...array_fill_keys([
+            'boss_fruit_10', 'boss_fruit_30', 'boss_fruit_50',
+            'boss_wing_1', 'boss_wing_2', 'boss_wing_3',
+            'boss_dew_10', 'boss_dew_30', 'boss_dew_50',
+            'boss_guard_20', 'boss_guard_40', 'boss_guard_60',
+            'boss_heal_30', 'boss_heal_50', 'boss_heal_100', 'boss_heal_200',
+        ], ['filter' => 'boss', 'bulk' => true]),
     ],
 ];

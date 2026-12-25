@@ -1,0 +1,110 @@
+/* プレゼント作成は管理一覧から独立したダイアログ。操作欄を残し、長い内容だけスクロールする。 */
+body:has(.gift-dialog[open]) { overflow:hidden }
+.gift-dialog {
+    --line:#ded4c2; --paper:#fffdf9; --wash:#edf6ee; --green:#265e4d; --soft:#f8f5ed; --gold:#895818;
+    width:min(860px,96vw); max-width:none; max-height:94dvh; margin:auto; padding:0;
+    color:#342e26; background:var(--paper); border:1px solid var(--line); border-radius:15px;
+    box-shadow:0 15px 58px #2d201533; font:15px/1.55 "Yu Gothic UI",Meiryo,sans-serif;
+}
+.gift-dialog[open] { display:flex; flex-direction:column }
+.gift-dialog::backdrop { background:#192d3c70 }
+.gift-dialog header,.gift-dialog footer { padding:12px 22px; flex:none; background:var(--paper) }
+.gift-dialog header,.gift-dialog .gift-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px }
+.gift-dialog header { border-bottom:1px solid var(--line) }
+.gift-dialog footer { border-top:1px solid var(--line) }
+.gift-dialog h2,.gift-dialog h3,.gift-about b { font:600 18px/1.5 "Yu Mincho",serif }
+.gift-dialog h2 { font-size:21px }
+.gift-dialog input,.gift-dialog select,.gift-dialog textarea,.gift-dialog button {
+    min-width:0; max-width:100%; padding:8px 12px; min-height:42px; color:inherit; background:white;
+    border:1px solid var(--line); border-radius:8px; font:inherit;
+}
+.gift-dialog button { cursor:pointer }
+.gift-dialog button:hover:not(:disabled) { border-color:var(--green) }
+.gift-dialog button:disabled { opacity:.48; cursor:default }
+.gift-dialog header button { border:none; background:none; font-size:25px; line-height:1; width:42px }
+.gift-dialog .gift-primary,.gift-tabs button[aria-pressed=true] { background:var(--green); color:white; border-color:var(--green); font-weight:600 }
+.gift-dialog .gift-primary { padding-inline:21px }
+.gift-dialog input[type=number] { appearance:textfield; text-align:center }
+.gift-dialog input::-webkit-inner-spin-button { appearance:none }
+.gift-dialog small { display:block; font-size:13px; color:#6c6354 }
+.gift-body { overflow-y:auto; overscroll-behavior:contain; padding:17px 22px 20px }
+.gift-body fieldset { min-width:0; border:0; padding:0; margin:0 }
+.gift-dialog label { display:block; font-size:14px; min-width:0 }
+.gift-heading label { flex:1 1 230px }
+.gift-dialog :is(.gift-heading,.gift-times) :is(input,select),.gift-dialog textarea,.gift-dialog .gift-wide {
+    width:100%; display:block; margin:4px 0 10px;
+}
+.gift-dialog textarea { resize:vertical }
+.gift-tabs { display:inline-flex; background:var(--soft); padding:3px; gap:3px; border-radius:10px; max-width:100%; margin:5px 0 }
+.gift-tabs button { background:none; border-color:transparent; padding:6px 13px; font-size:14px; white-space:nowrap }
+.gift-search { flex:1 1 200px; max-width:300px!important }
+/* 検索語を保ったまま、分類とレア度で候補をさらに絞る。 */
+.gift-filters { margin-top:6px; font-size:13px }
+.gift-filters select { flex:1 1 130px }
+.gift-filters button { margin-left:auto; font-size:13px }
+.gift-empty button { margin-top:10px }
+.gift-pick { display:grid; grid-template-columns:minmax(0,1fr) minmax(235px,34%); gap:15px; margin-top:10px }
+.gift-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+.gift-grid button { position:relative; display:flex; flex-direction:column; align-items:center; gap:3px; padding:9px 5px; background:var(--paper); font-size:14px; line-height:1.45 }
+.gift-grid button[aria-pressed=true] { border-color:var(--green); background:var(--wash); box-shadow:inset 0 0 0 1px var(--green) }
+.gift-grid button[aria-pressed=true]::after { content:"✓"; position:absolute; right:5px; top:5px; width:21px; height:21px; border-radius:50%; background:var(--green); color:white }
+.gift-grid em { position:absolute; top:4px; left:4px; border-radius:5px; padding:1px 4px; color:var(--gold); background:var(--soft); font-size:12px; font-style:normal }
+.gift-dialog :is(img,svg,.item-art-fallback) { display:block; flex:none; width:66px; height:66px; object-fit:contain }
+.gift-grid small { color:var(--green); font-size:12px; overflow-wrap:anywhere }
+.gift-pages { display:flex; justify-content:center; gap:15px; align-items:center; color:#6c6354; font-size:13px; margin-top:6px }
+.gift-pages button { background:none; border-color:transparent; font-size:23px; line-height:1; width:44px }
+.gift-empty { padding:24px 0; text-align:center }
+.gift-detail { display:flex; flex-direction:column; padding:13px; border:1px solid var(--line); border-radius:10px; background:var(--soft); font-size:14px }
+.gift-about { display:flex; gap:10px; align-items:center; margin-bottom:10px }
+.gift-about small { color:var(--gold) }
+.gift-about :is(img,svg,.item-art-fallback) { border:1px solid var(--line); background:var(--paper); border-radius:9px }
+.gift-effects { flex:1; margin-bottom:12px; overflow-wrap:anywhere }
+.gift-effects p { margin-bottom:5px }
+.gift-effects p:first-child:not(.gift-description) { color:var(--green); font-weight:600; font-size:15px }
+.gift-effects .gift-description { font-size:13px; color:#5b5145 }
+.gift-step { display:flex; margin:4px 0 9px }
+.gift-step button { width:44px; padding:0; font-size:18px }
+.gift-step input { width:0; flex:1; font-size:16px }
+.gift-total,.gift-rule { padding-top:15px; margin:15px 0 5px; border-top:1px solid var(--line) }
+.gift-total input { width:105px; font-size:16px }
+.gift-bag { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:9px 0 }
+.gift-bag>div,.gift-bag button { display:flex; align-items:center; gap:5px; padding:3px 7px; border:0; background:var(--wash); border-radius:8px; color:var(--green); font-size:14px }
+.gift-bag button:hover { text-decoration:underline }
+.gift-bag button:last-child { width:34px; font-size:19px; justify-content:center }
+.gift-bag :is(img,svg,.item-art-fallback) { width:34px; height:34px }
+.gift-bag strong { font-size:14px; color:var(--gold); background:#fcf1d5; border-radius:7px; padding:9px }
+.gift-times label { flex:auto }
+.gift-hint { font-size:13px; margin-top:12px; color:#675d50 }
+.gift-review { overflow-wrap:anywhere }
+.gift-review dl { display:grid; grid-template-columns:auto 1fr; gap:10px 24px; margin:16px 0; padding:12px; background:var(--soft) }
+.gift-review p { white-space:pre-wrap; margin:6px 0 }
+.gift-review .gift-confirm { display:flex; gap:8px; align-items:center; margin-top:12px; font-weight:600; color:#97371f }
+.gift-confirm input { width:20px; flex:none; accent-color:var(--green) }
+.gift-dialog [role=alert] { color:#a43121; margin-bottom:6px }
+.gift-dialog [role=status] { color:var(--green); margin-bottom:6px }
+.gift-dialog footer input { flex:1; width:0 }
+@media(max-width:700px){
+    .gift-dialog { max-height:96dvh; font-size:14px }
+    .gift-dialog header,.gift-dialog footer,.gift-body { padding:10px 12px }
+    .gift-dialog input,.gift-dialog textarea,.gift-dialog select { font-size:16px }
+    .gift-dialog button { min-height:44px }
+    .gift-dialog .gift-row { gap:5px }
+    .gift-pick { grid-template-columns:minmax(0,1fr); gap:5px }
+    .gift-grid { gap:5px }
+    .gift-grid button { padding:7px 2px; font-size:13px }
+    .gift-grid :is(img,svg,.item-art-fallback) { width:55px; height:55px }
+    .gift-grid small { font-size:11px }
+    .gift-tabs { width:100% }
+    .gift-tabs button { padding-inline:4px; flex:1; font-size:13px }
+    .gift-search { max-width:none!important }
+    .gift-dialog footer button { font-size:13px; padding-inline:7px }
+    .gift-about { margin-bottom:5px }
+    .gift-detail { padding:10px }
+    .gift-detail .gift-effects { margin-bottom:6px }
+    .gift-review dl { gap:9px }
+    .gift-times label { flex:1 1 125px }
+}
+@media(max-width:370px){
+    .gift-dialog footer button { flex:auto }
+    .gift-dialog footer input { flex:1 0 100% }
+}

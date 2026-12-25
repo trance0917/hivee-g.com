@@ -6,6 +6,18 @@ import { MAP_BEARING, MAP_CENTER, MAP_PITCH, MAP_ZOOM } from '@/pages/world/map/
 import { useUser } from '@/stores/useInitialDataStore';
 import { showTravelRoute } from '../map/travelRoutePreview';
 import { selectVillageOnMap } from '../map/villageMenuLayout';
+import { cellToLatLng } from 'h3-js';
+import { routePosition } from '../map/characterTravelTrack';
+import type { VillageJourney } from '../map/mapCharacters';
+
+// 所属はすでに新村でも、移籍中の初期位置とホームボタンは歩いている本人の位置に合わせる。
+function journeyCenter(trip: VillageJourney): [number, number] {
+    const progress = Math.max(0, Math.min(1, (Date.now() / 1000 - trip.start) / (trip.end - trip.start)));
+    const position = routePosition(progress, trip.path.length - 1, trip.offsets ?? undefined);
+    const i = Math.min(trip.path.length - 2, Math.floor(position));
+    const [y, x] = cellToLatLng(trip.path[i]), [toY, toX] = cellToLatLng(trip.path[i + 1]);
+    return [x + (toX - x) * (position - i), y + (toY - y) * (position - i)];
+}
 
 /** 複数パネルから操作するための共通インターフェース。マップ本体はZustandには入れない。 */
 type MapController = {
@@ -23,11 +35,13 @@ const Context = createContext<MapController | null>(null);
 export function WorldMapProvider({ children, onVisitVillage }: PropsWithChildren<{onVisitVillage: () => void}>) {
     const mapRef = useRef<Map | null>(null);
     const [ready, setReady] = useState(false);
-    const village = useUser()?.village;
+    const player = useUser();
+    const village = player?.village;
+    const trip: VillageJourney | null = player?.village_journey;
     const lng: number = village?.longitude ?? MAP_CENTER.lng;
     const lat: number = village?.latitude ?? MAP_CENTER.lat;
     // MapLibreは経度・緯度の順。初期データを再取得しても同じ座標なら視点を維持する。
-    const homeCenter = useMemo<[number, number]>(() => [lng, lat], [lng, lat]);
+    const homeCenter = useMemo<[number, number]>(() => trip ? journeyCenter(trip) : [lng, lat], [lng, lat, trip?.start, trip?.end]);
 
     const registerMap = useCallback((map: Map | null) => {
         mapRef.current = map;
@@ -42,7 +56,7 @@ export function WorldMapProvider({ children, onVisitVillage }: PropsWithChildren
             duration: 800,
         });
     }, []);
-    const resetView = useCallback(() => focusVillage(homeCenter), [focusVillage, homeCenter]);
+    const resetView = useCallback(() => focusVillage(trip ? journeyCenter(trip) : homeCenter), [focusVillage, homeCenter, trip]);
     const visitVillage = useCallback((hex: string, canStation: boolean) => {
         const map = mapRef.current;
         if (!map) return;

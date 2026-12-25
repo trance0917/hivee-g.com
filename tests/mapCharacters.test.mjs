@@ -11,6 +11,18 @@ const home = latLngToCell(34.70, 135.49, 8), target = gridRing(home, 1)[0];
 const start = '2026-12-06T09:00:00Z', arrive = '2026-12-06T09:01:00Z';
 const leave = '2026-12-06T09:02:00Z', back = '2026-12-06T09:03:00Z';
 const fairy = { id: 7, name: 'こはる', specialty: 2, stay_village: { hex_id: home } };
+
+test('移籍中は本人だけが歩き、経路と到着時刻をタップ表示に渡す', () => {
+    const party = [fairy, {...fairy,id:8}];
+    const journey = {path:[home,target], start:100, end:160, offsets:[1]};
+    const models = mapCharacters(party, [], [], journey, '旅人');
+    assert.equal(models.length, 1);
+    assert.equal(models[0].name, '旅人');
+    assert.deepEqual(models[0].activity, {phase:'transferring',until:160000});
+    assert.deepEqual(models[0].trip, {path:journey.path, offsets:[1], start:100000,end:160000});
+    // 到着後は通常の地図に戻る。
+    assert.equal(mapCharacters(party, [], [], null).length, 2);
+});
 const trip = { members: [{ id: 7, mine: true }], origin: home, target,
     route: { out: { path: [home, target] }, back: { path: [target, home] } },
     departed_at: start, harvest_at: arrive, return_departure_at: leave, return_at: back };

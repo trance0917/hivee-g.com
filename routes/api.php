@@ -35,6 +35,9 @@ Route::get('/chat/messages', [ChatController::class, 'index']);
 
 // 数値の回数制限は接頭辞ごとに集計する。地図閲覧や定期更新で確定操作の枠を消費させない。
 Route::middleware('auth:sanctum')->group(function () {
+    // 初回ログイン直後の音の選択はプロフィールの確定前でも本人だけが保存できる。
+    Route::put('/world/settings/audio', [WorldSettingsController::class, 'updateAudio'])
+        ->middleware('throttle:60,1,world-settings-');
     Route::middleware([RequireProfileSetup::class, 'cache.headers:private;no_store'])->group(function () {
         Route::get('/world/harvest-collection', HarvestCollectionController::class);
         // GPSの確認と確定は認証ユーザー単位。位置情報はURLに含めない。

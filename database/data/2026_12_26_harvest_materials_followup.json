@@ -1,0 +1,32 @@
+{
+  "mugwort": {
+    "terrain_code": "plain", "specialty": 2, "rarity": "normal",
+    "before": {"name":"ヨモギ","description":"葉裏に白い綿毛があり、もむと青い香りが立つ。"},
+    "after": {"name":"麦","description":"穂からこぼれた黄金色の粒。ふっくらした一粒ずつに、細い溝が走っている。"}
+  },
+  "akebi": {
+    "terrain_code": "plain", "specialty": 2, "rarity": "rare",
+    "before": {"name":"アケビ","description":"紫の皮がぱくりと開き、白い果肉がのぞいている。"},
+    "after": {"name":"ヨモギ","description":"葉裏に白い綿毛があり、もむと青い香りが立つ。"}
+  },
+  "pale_chub": {
+    "terrain_code": "river", "specialty": 1, "rarity": "normal",
+    "before": {"name":"オイカワ","description":"流れの緩いところで銀色の群れがきらりと返る。"},
+    "after": {"name":"魚卵","description":"川底の砂利の間に集まった橙色の粒。透き通った薄い膜に包まれている。"}
+  },
+  "red_seabream": {
+    "terrain_code": "sea", "specialty": 1, "rarity": "rare",
+    "before": {"name":"クロマグロ","description":"大海を泳ぎ続ける、太く流線形の体をした魚。"},
+    "after": {"name":"フィッシュオイル","description":"海の魚から採れる澄んだ金色の油。小瓶を傾けると、とろりと波打つ。"}
+  },
+  "stonefly": {
+    "terrain_code": "valley", "specialty": 1, "rarity": "normal",
+    "before": {"name":"魚の卵","description":"渓流の砂利の間に集まった橙色の粒。透き通った薄い膜に包まれている。"},
+    "after": {"name":"イワナ","description":"冷たい岩陰に潜む、淡い斑点をまとった魚。"}
+  },
+  "char": {
+    "terrain_code": "valley", "specialty": 1, "rarity": "rare",
+    "before": {"name":"イワナ","description":"冷たい岩陰に潜む、淡い斑点をまとった魚。"},
+    "after": {"name":"鷲の爪","description":"岩壁をつかむ鷲の鋭い爪。黒くつやのある先端が、深い鉤形に曲がっている。"}
+  }
+}

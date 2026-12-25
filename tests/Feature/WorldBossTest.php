@@ -309,6 +309,22 @@ final class WorldBossTest extends TestCase
         $this->assertSame($this->start + 82 + 67, $s->refresh()->returns_at);
     }
 
+    public function test_boss_range_rejects_a_direct_request_beyond_the_hunting_limit(): void
+    {
+        // 範囲外の派遣で消耗品や出撃記録を作らない。
+        $this->fourCellsAway();
+        $e = $this->spawn(village: 2);
+        $this->withHeader('X-Boss-Ticket', $this->discover()[0]['ticket']);
+        $url = self::URL.$e->id.'/sorties';
+        $data = ['character' => 1, 'reference' => (string) Str::uuid()];
+        $this->postJson($url, $data)->assertConflict();
+        $this->assertDatabaseCount('boss_sorties', 0);
+        // 妖精はLv1のまま、所属村の精霊樹がLv5で4マス先に派遣可能。
+        DB::table('villages')->where('id', 1)->update(['level' => 5]);
+        $this->actingAs(\App\Models\User::findOrFail(1));
+        $this->postJson($url, $data)->assertOk();
+    }
+
     public function test_map_journey_and_combat_start_only_after_arrival(): void
     {
         $e = $this->spawn(20, village: 2);

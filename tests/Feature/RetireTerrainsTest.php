@@ -257,6 +257,270 @@ final class RetireTerrainsTest extends TestCase
         $this->assertTerrainAddition('050000', 'cemetery', '墓地', 32);
     }
 
+    private function prepareHarvestMaterials(): Migration
+    {
+        // 通常品の図鑑説明と追加8地形を本番と同じ初期値で用意する。旧登録分との照合も試験対象。
+        (require database_path('migrations/2026_12_08_010002_add_field_guide_descriptions.php'))->up();
+        $this->prepareFantasyTerrainMigration()->up();
+        (require database_path('migrations/2026_12_22_040000_add_lake_terrain.php'))->up();
+        (require database_path('migrations/2026_12_22_050000_add_cemetery_terrain.php'))->up();
+        $this->assertDatabaseCount('terrain_harvest_items', 224);
+
+        return require database_path('migrations/2026_12_25_231000_replace_terrain_harvest_materials.php');
+    }
+
+    public function test_harvest_materials_keep_the_same_slots_stock_and_collection_on_replay_and_rollback(): void
+    {
+        $migration = $this->prepareHarvestMaterials();
+        $changes = json_decode(file_get_contents(database_path('data/2026_12_25_harvest_materials.json')), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertCount(33, $changes);
+        $this->assertSame('天然の海塩', $changes['hemp_mooring_rope']['after']['name']);
+        $this->assertSame('蒸留水', $changes['marimo']['after']['name']);
+        $this->assertSame('湖月の真珠', $changes['moonlit_lake_mirror']['after']['name']);
+        $this->assertSame('ウズラ肉', $changes['field_quail']['after']['name']);
+
+        // 既存の倉庫・カバン・図鑑と運営が調整した重量を、初回・再適用・巻き戻しのすべてで維持する。
+        $id = DB::table('items')->where('code', 'marimo')->sole()->id;
+        DB::table('items')->where('id', $id)->update(['unit_weight' => 17]);
+        DB::table('user_items')->insert(['user_id' => 7, 'item_id' => $id, 'quantity' => 11]);
+        DB::table('character_items')->insert(['character_id' => 8, 'item_id' => $id, 'quantity' => 2]);
+        DB::table('user_harvest_collection')->insert(['user_id' => 7, 'item_id' => $id, 'harvested_quantity' => 13]);
+        $items = fn () => DB::table('items')->orderBy('id')->get()->mapWithKeys(fn ($item) => [$item->code => (array) $item])->all();
+        $inventory = fn () => array_map(fn ($table) => DB::table($table)->orderBy('rowid')->get()->all(),
+            ['terrain_harvest_items', 'user_items', 'character_items', 'user_harvest_collection']);
+        $stock = $inventory();
+        $before = $after = $items();
+        foreach ($changes as $code => $change) {
+            foreach (['name', 'description'] as $field) {
+                $this->assertSame($change['before'][$field], $before[$code][$field], $code);
+                $this->assertNotEmpty($change['after'][$field]);
+                $this->assertNotSame($before[$code][$field], $change['after'][$field]);
+                $after[$code][$field] = $change['after'][$field];
+            }
+        }
+        foreach (['up', 'up', 'down'] as $step) {
+            $migration->$step();
+            $this->assertSame($step === 'up' ? $after : $before, $items());
+            $this->assertEquals($stock, $inventory());
+        }
+        $this->assertSame([], DB::select('PRAGMA foreign_key_check'));
+    }
+
+    public function test_harvest_materials_respect_edited_fields_and_nonstandard_allocations(): void
+    {
+        $migration = $this->prepareHarvestMaterials();
+        $ids = DB::table('items')->pluck('id', 'code');
+        DB::table('items')->where('code', 'marimo')->update(['description' => '独自の説明']);
+        DB::table('items')->where('code', 'field_quail')->update(['name' => '独自の名前']);
+
+        // 別地形との共有、他の枠への移設、収穫物以外への再分類がある品は初期値のままでも触れない。
+        DB::table('terrain_harvest_items')->where('item_id', $ids['mugwort'])->update(['item_id' => $ids['white_rabbit']]);
+        DB::table('terrain_harvest_items')->where('item_id', $ids['magatama'])->update(['item_id' => $ids['mugwort']]);
+        DB::table('terrain_harvest_items')->where('item_id', $ids['locust'])->update(['item_id' => $ids['magatama']]);
+        DB::table('items')->where('code', 'homecoming_lamp')->update([
+            'category_id' => DB::table('item_categories')->where('code', 'other')->sole()->id,
+        ]);
+        $unchanged = fn () => DB::table('items')->whereIn('code', ['white_rabbit', 'magatama', 'homecoming_lamp'])
+            ->orderBy('id')->get()->all();
+        $original = $unchanged();
+
+        $migration->up();
+        $this->assertEquals($original, $unchanged());
+        $this->assertDatabaseHas('items', ['code' => 'marimo', 'name' => '蒸留水', 'description' => '独自の説明']);
+        $this->assertDatabaseHas('items', ['code' => 'field_quail', 'name' => '独自の名前']);
+        DB::table('items')->where('code', 'field_quail')->update(['description' => '移行後の説明']);
+        $migration->down();
+        $this->assertEquals($original, $unchanged());
+        $this->assertDatabaseHas('items', ['code' => 'marimo', 'name' => 'マリモ', 'description' => '独自の説明']);
+        $this->assertDatabaseHas('items', ['code' => 'field_quail', 'name' => '独自の名前', 'description' => '移行後の説明']);
+    }
+
+    private function prepareMaterialRefresh(): Migration
+    {
+        // 実際の差分の順で、雪原を含む前回の素材化を反映してから今回の変更を確認する。
+        $this->prepareHarvestMaterials()->up();
+
+        return require database_path('migrations/2026_12_26_020000_refresh_terrain_materials.php');
+    }
+
+    public function test_material_refresh_preserves_slots_and_makes_all_224_drops_distinct(): void
+    {
+        $migration = $this->prepareMaterialRefresh();
+        $changes = json_decode(file_get_contents(database_path('data/2026_12_26_harvest_materials.json')), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertCount(42, $changes);
+        $this->assertSame('白うさぎの毛皮', $changes['white_rabbit']['before']['name']);
+        // 地形間の移動とレア度の移動を含め、重複解消後の品名を定義ファイルから独立して固定する。
+        foreach ([
+            'brown_cicada' => '鶏肉', 'rhino_beetle_horn' => '牛肉', 'jewel_beetle_wing' => '馬肉',
+            // 霊峰は狩猟ノーマルだけを替え、レアの白ヤギの角は残す。
+            'mountain_hawk_plume' => 'ヤギの肉',
+            'wakame' => '流木', 'sea_lettuce' => 'ワカメ', 'ambergris' => '白珊瑚',
+            'vent_chalcopyrite' => '深淵灯の真珠', 'abyss_light_pearl' => '竜涎香',
+            'pond_loach' => 'タガメ', 'giant_water_bug' => '鴨肉', 'ptarmigan_feather' => 'オコジョの冬毛',
+            'red_seabream' => 'クロマグロ', 'snow_aphid' => '白うさぎ', 'white_rabbit' => '白狐',
+        ] as $code => $name) {
+            $this->assertSame($name, $changes[$code]['after']['name']);
+        }
+
+        $slots = fn () => DB::table('terrain_harvest_items')->orderBy('id')->get();
+        $items = fn () => DB::table('items')->orderBy('id')->get()->mapWithKeys(fn ($item) => [$item->code => (array) $item])->all();
+        $originalSlots = $slots();
+        $before = $after = $items();
+        foreach ($changes as $code => $change) {
+            foreach (['name', 'description'] as $field) {
+                $this->assertSame($change['before'][$field], $before[$code][$field], $code);
+                $this->assertNotEmpty($change['after'][$field]);
+                $after[$code][$field] = $change['after'][$field];
+            }
+        }
+
+        // 変更対象外を含めて、再実行・巻き戻し時も同一IDの使い回しや同名の別アイテムがない。
+        foreach (['up', 'up', 'down', 'down'] as $step) {
+            $migration->$step();
+            $this->assertEquals($originalSlots->all(), $slots()->all());
+            $this->assertSame($step === 'up' ? $after : $before, $items());
+            $drops = DB::table('terrain_harvest_items as h')->join('items as i', 'i.id', '=', 'h.item_id')
+                ->get(['i.id', 'i.name']);
+            $this->assertCount(224, $drops);
+            $this->assertCount(224, $drops->uniqueStrict('id'));
+            $this->assertCount(224, $drops->uniqueStrict('name'));
+        }
+    }
+
+    public function test_six_drop_changes_keep_the_bud_staff_recipe_at_two_normal_grains(): void
+    {
+        // すでに42枠を更新した環境で、材料のID・数量と全品の巻き戻しを確かめる。
+        $this->prepareMaterialRefresh()->up();
+        $migration = require database_path('migrations/2026_12_26_030000_adjust_terrain_materials.php');
+        $items = fn () => DB::table('items')->orderBy('id')->get()->keyBy('code')->all();
+        $before = $expected = $items();
+        $changes = json_decode(file_get_contents(database_path('data/2026_12_26_harvest_materials_followup.json')), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($changes as $code => $change) {
+            $expected[$code] = clone $before[$code];
+            foreach (['name', 'description'] as $field) {
+                $this->assertSame($change['before'][$field], $before[$code]->$field, $code);
+                $expected[$code]->$field = $change['after'][$field];
+            }
+        }
+
+        $migration->up();
+        $migration->up();
+        $this->assertEquals($expected, $items());
+        $drops = DB::table('terrain_harvest_items as h')->join('items as i', 'i.id', '=', 'h.item_id')->pluck('i.name');
+        $this->assertCount(224, $drops->uniqueStrict());
+
+        // 杖はレア枠に移ったヨモギを要求せず、これまでと同じ平地の採集ノーマルを2個使う。
+        $ingredient = DB::table('craft_recipe_ingredients as d')->join('craft_recipes as r', 'r.id', '=', 'd.recipe_id')
+            ->join('items as i', 'i.id', '=', 'd.item_id')->join('terrain_harvest_items as h', 'h.item_id', '=', 'i.id')
+            ->where('r.code', 'bud_staff')->sole(['i.id', 'i.name', 'd.quantity', 'h.terrain_code', 'h.specialty', 'h.rarity']);
+        $this->assertSame($before['mugwort']->id, $ingredient->id);
+        $this->assertSame('麦', $ingredient->name);
+        $this->assertSame(2, $ingredient->quantity);
+        $this->assertSame('plain', $ingredient->terrain_code);
+        $this->assertSame(2, $ingredient->specialty);
+        $this->assertSame('normal', $ingredient->rarity);
+        $migration->down();
+        $this->assertEquals($before, $items());
+    }
+
+    public function test_shrine_and_mountain_replace_only_normal_gathering_drops(): void
+    {
+        // 直前までの差分を適用し、同じ品目IDで名称と説明だけが入れ替わることを確認する。
+        $this->prepareMaterialRefresh()->up();
+        (require database_path('migrations/2026_12_26_030000_adjust_terrain_materials.php'))->up();
+        $migration = require database_path('migrations/2026_12_26_040000_update_shrine_mountain_harvest.php');
+        $items = fn () => DB::table('items')->orderBy('id')->get()->keyBy('code')->all();
+        $before = $expected = $items();
+        $changes = json_decode(file_get_contents(database_path('data/2026_12_26_shrine_mountain_harvest.json')), true, flags: JSON_THROW_ON_ERROR);
+        foreach (['sakaki_leaf' => 'タケノコ', 'bracken' => 'しいたけ'] as $code => $name) {
+            $expected[$code] = clone $before[$code];
+            $expected[$code]->name = $name;
+            $expected[$code]->description = $changes[$code]['after']['description'];
+        }
+
+        $migration->up();
+        $migration->up();
+        $this->assertEquals($expected, $items());
+        $migration->down();
+        $this->assertEquals($before, $items());
+    }
+
+    public function test_sixteen_material_changes_preserve_drop_slots_and_restore_previous_epics(): void
+    {
+        // 以前にも変更した5枠を含め、直前の品名・説明から更新し、その状態まで巻き戻せることを確認する。
+        $this->prepareMaterialRefresh()->up();
+        (require database_path('migrations/2026_12_26_030000_adjust_terrain_materials.php'))->up();
+        (require database_path('migrations/2026_12_26_040000_update_shrine_mountain_harvest.php'))->up();
+        $migration = require database_path('migrations/2026_12_26_060000_update_terrain_materials_and_epics.php');
+        $changes = json_decode(file_get_contents(database_path('data/2026_12_26_terrain_materials_and_epics.json')), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertCount(16, $changes);
+        $items = fn () => DB::table('items')->orderBy('id')->get()->keyBy('code')->all();
+        $slots = fn () => DB::table('terrain_harvest_items')->orderBy('id')->get()->all();
+        $originalSlots = $slots();
+        $before = $expected = $items();
+        foreach ($changes as $code => $change) {
+            $expected[$code] = clone $before[$code];
+            foreach (['name', 'description'] as $field) {
+                $this->assertSame($change['before'][$field], $before[$code]->$field, $code);
+                $expected[$code]->$field = $change['after'][$field];
+            }
+        }
+
+        foreach (['up', 'up', 'down'] as $step) {
+            $migration->$step();
+            $this->assertEquals($originalSlots, $slots());
+            $this->assertEquals($step === 'up' ? $expected : $before, $items());
+        }
+    }
+
+    public function test_material_refresh_rejects_conflicts_before_changing_any_items(): void
+    {
+        $migration = $this->prepareMaterialRefresh();
+        $ids = DB::table('items')->pluck('id', 'code');
+        $assertRejected = function (string $message) use ($migration): void {
+            $before = DB::table('items')->orderBy('id')->get()->all();
+            try {
+                $migration->up();
+                $this->fail('地形収穫品の競合が見落とされました。');
+            } catch (RuntimeException $error) {
+                $this->assertStringContainsString($message, $error->getMessage());
+            }
+            $this->assertEquals($before, DB::table('items')->orderBy('id')->get()->all());
+        };
+
+        // 対象外の品との同名、同一IDの複数配置、配置違い、独自名、欠損を区別して報告する。
+        DB::table('items')->where('code', 'mugwort')->update(['name' => '白珊瑚']);
+        $assertRejected('白珊瑚');
+        DB::table('items')->where('code', 'mugwort')->update(['name' => 'ヨモギ']);
+        $slot = DB::table('terrain_harvest_items')->where('item_id', $ids['mugwort'])->sole();
+        DB::table('terrain_harvest_items')->where('id', $slot->id)->update(['item_id' => $ids['locust']]);
+        $assertRejected('ID '.$ids['locust'].' が重複');
+        DB::table('terrain_harvest_items')->where('id', $slot->id)->update(['item_id' => $ids['mugwort']]);
+        DB::table('items')->where('code', 'sea_lettuce')->update([
+            'category_id' => DB::table('item_categories')->where('code', 'other')->sole()->id,
+        ]);
+        $assertRejected('shallow_sea/sea_lettuce の分類または割り当て');
+        DB::table('items')->where('code', 'sea_lettuce')->update([
+            'category_id' => DB::table('item_categories')->where('code', 'harvest')->sole()->id,
+        ]);
+        DB::table('items')->where('code', 'sea_lettuce')->update(['name' => '浅瀬の独自品']);
+        $assertRejected('shallow_sea/sea_lettuce');
+        DB::table('terrain_harvest_items')->where('item_id', $ids['sea_lettuce'])->delete();
+        $assertRejected('対象コード sea_lettuce');
+    }
+
+    public function test_material_refresh_keeps_custom_descriptions_and_preapplied_names(): void
+    {
+        $migration = $this->prepareMaterialRefresh();
+        // 浅瀬の品名のみ適用済み。移行途中のワカメ2件は最終的に1件になればよい。
+        DB::table('items')->where('code', 'sea_lettuce')->update(['name' => 'ワカメ', 'description' => '独自の説明']);
+        $migration->up();
+        $this->assertDatabaseHas('items', ['code' => 'wakame', 'name' => '流木']);
+        $this->assertDatabaseHas('items', ['code' => 'sea_lettuce', 'name' => 'ワカメ', 'description' => '独自の説明']);
+        $migration->down();
+        $this->assertDatabaseHas('items', ['code' => 'sea_lettuce', 'name' => 'アオサ', 'description' => '独自の説明']);
+    }
+
     private function assertTerrainAddition(string $time, string $code, string $name, int $terrainCount): void
     {
         // 湖と墓地は通行可・中心不可・周囲可。固定禁止の6地形とは別の差分で1地形ずつ増える。

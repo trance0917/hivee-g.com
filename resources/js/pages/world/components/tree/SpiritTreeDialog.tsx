@@ -98,6 +98,15 @@ export default function SpiritTreeDialog({hex, owner, close, onUsage}:Props) {
                     {format(receipt.quantity)}個を奉納しました。功績 ＋{format(receipt.total_exp)} EXP
                     <span>　精霊樹 ＋{format(receipt.tree_exp)} EXP</span>
                     {receipt.after_level>receipt.before_level && <strong>　Lv. {receipt.before_level} → Lv. {receipt.after_level}</strong>}
+                    {/* 再送時も今回の奉納で倉庫に入った品だけを表示する。 */}
+                    {receipt.blessings.received.map(b=><span key={b.code} className="block">{b.name} ×{format(b.quantity)}（累計 {format(b.total)}個）</span>)}
+                    {!receipt.blessings.received.length && <span className="block">今回は祝福がありませんでした。</span>}
+                    {/* 品目とコインでは付与先が異なるため、達成ごとに分けて案内する。 */}
+                    {receipt.blessings.gifts.map(g=><strong className="mt-1 block" key={(g.code ?? g.blessing)+g.threshold}>
+                        {g.blessing} 累計{g.threshold}個達成
+                        {g.items.length>0 && <span className="block">{g.items.map(i=>i.name+' ×'+format(i.quantity)).join('、')} を倉庫に届けました</span>}
+                        {g.coins>0 && <span className="block">無償コイン {format(g.coins)}枚を残高に加えました</span>}
+                    </strong>)}
                 </p>}
                 {failed ? <p role="alert">精霊樹を読み込めませんでした。<button type="button" className="underline" onClick={()=>refresh(v=>v+1)}>再読み込み</button></p>
                     : !tree ? <p role="status">精霊樹を読み込み中…</p> : <>

@@ -2,12 +2,10 @@
 
 namespace App\Http\Controllers\Settings;
 
-use App\Models\User;
 use App\Services\TreasureChests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 final class RewardsController
 {
@@ -15,32 +13,6 @@ final class RewardsController
     private function items()
     {
         return DB::table('items')->orderBy('name')->get(['id', 'name', 'code']);
-    }
-
-    public function gifts()
-    {
-        $rows = DB::table('operator_gifts as g')->join('items as i', 'i.id', '=', 'g.item_id')
-            ->orderByDesc('g.id')->paginate(20, ['g.*', 'i.name']);
-
-        return view('settings.operations.gifts', ['items' => $this->items(), 'rows' => $rows]);
-    }
-
-    public function distribute(Request $request)
-    {
-        $data = $request->validate(['title' => 'required|string|max:80', 'reference' => 'required|uuid', 'audience' => 'required|in:one,all',
-            'user_id' => 'exclude_unless:audience,one|required|integer|min:1', 'confirm_all' => 'required_if:audience,all|accepted_if:audience,all',
-            'item_id' => 'required|integer|exists:items,id', 'quantity' => 'required|integer|min:1|max:999']);
-        $target = $data['user_id'] ?? null;
-        if ($target && ! User::whereKey($target)->exists()) {
-            throw ValidationException::withMessages(['user_id' => '対象ユーザーが見つかりません。']);
-        }
-        // 全員へ在庫を一斉に書き込まず、受取時に本人の倉庫へ反映する。
-        DB::table('operator_gifts')->insertOrIgnore([
-            'reference' => $data['reference'], 'title' => $data['title'], 'user_id' => $target, 'last_user_id' => User::max('id') ?? 0,
-            'item_id' => $data['item_id'], 'quantity' => $data['quantity'], 'created_at' => now(),
-        ]);
-
-        return redirect()->route('settings.gifts')->with('message', 'ガイドから受け取れるようになりました。');
     }
 
     public function treasures(Request $request)

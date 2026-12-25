@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Item;
+use App\Services\Bosses\Catalog as BossCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -78,10 +79,12 @@ class ShopCatalog
     public function products(): Collection
     {
         $list = config('shop.products');
+        // 商品一覧と討伐時の選択画面で、同じ1個あたりの効果量を案内する。
+        $supplies = BossCatalog::supplies();
 
         return Item::query()->with(['category', 'equipmentDefinition.effects', 'equipmentDefinition.weaponType.effects'])
             ->whereIn('code', array_keys($list))
-            ->get()->mapWithKeys(function (Item $item) use ($list) {
+            ->get()->mapWithKeys(function (Item $item) use ($list, $supplies) {
                 $price = $this->priceFor($item);
                 if ($price === null) {
                     return [];
@@ -92,6 +95,7 @@ class ShopCatalog
                 return [$item->code => ['id' => $item->id, 'code' => $item->code, 'name' => $item->name,
                     'description' => $item->description, 'category' => $category, 'rarity' => $item->rarity, 'price' => $price,
                     'bulk_offer' => $this->bulkOffer($item->code, $price),
+                    'boss_effect' => $supplies[$item->code]['label'] ?? null,
                     'filter' => $category === 'equipment' ? $item->equipmentDefinition?->slot_code : $terms['filter'],
                     'weapon' => $item->equipmentDefinition?->weapon_type_code ? WeaponEffects::describe($item->equipmentDefinition) : null,
                     'image' => "/assets/images/items/{$category}/{$item->code}.webp"]];

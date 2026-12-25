@@ -73,6 +73,7 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
     const fullFairies = options?.full_fairies?.filter(matchesOrigin) ?? [];
     const choices: FairyChoice[] = [
         ...[...fairies, ...fullFairies].sort((a, b) => a.steps - b.steps || a.id - b.id),
+        ...(options?.out_of_range?.filter(matchesOrigin) ?? []),
         ...(options?.busy_fairies ?? []),
     ];
     const fairy = fairies.find(f=>f.id===selected) ?? (initialFairy === undefined ? fairies[0] : undefined);
@@ -131,7 +132,9 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
         {!editing && <fieldset className="exp-section"><legend>向かわせる妖精</legend>
             {initialFairy !== undefined && !fairy && <p role="status">選択した妖精はこの条件では出発できません。</p>}
             <div className="exp-fairies">{choices.map(f => {
-                const available = f.steps !== undefined && !f.bag;
+                // 経路が見つかっても直線距離が上限を超える場合は選ばせない。
+                const tooFar = f.distance !== undefined && f.range !== undefined && f.distance > f.range;
+                const available = f.steps !== undefined && !f.bag && !tooFar;
                 return <button key={f.id} type="button" className="exp-choice exp-fairy"
                     aria-pressed={available && fairy?.id === f.id} disabled={!available || (fairies.length === 1 && fairy?.id === f.id)} onClick={()=>setSelected(f.id)}>
                     <SpecialtyEmblem specialty={f.specialty} level={f.level} size="size-5" />
@@ -142,7 +145,8 @@ export default function ExpeditionForm({editing,hex, scope, group, initialFairy,
                         {f.bag && <span className="block text-xs">{f.bag.weight > f.bag.capacity ? '重量オーバー' : 'カバン満杯'}
                             {'（'+f.bag.weight.toLocaleString('ja-JP')+' / '+f.bag.capacity.toLocaleString('ja-JP')+'）'}</span>}
                     </span>
-                    <span className="exp-fairy-status">{f.steps !== undefined ? f.steps+'マス' : '遠征中'}
+                    <span className="exp-fairy-status">{tooFar ? '範囲外' : f.steps !== undefined ? '経路 '+f.steps+'マス' : '遠征中'}
+                        {f.distance !== undefined && <small className="block">直線 {f.distance}／上限 {f.range}マス</small>}
                         {f.out !== undefined && <small className="block">片道 {duration(f.out)}</small>}
                         {f.steps === 0 && <small className="block">駐屯地収穫</small>}
                     </span>

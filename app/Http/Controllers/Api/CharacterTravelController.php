@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Village;
 use App\Services\CharacterArrivals;
 use App\Services\ExpeditionRules;
+use App\Services\FairyRange;
 use App\Services\WeaponEffects;
 use App\Services\VillageTravelRoutes;
 use App\Services\TravelBonuses;
@@ -22,13 +23,21 @@ class CharacterTravelController extends Controller
     {
         abort_unless($village->allowsStationing(), 422, self::CANNOT_STATION);
         CharacterArrivals::settle($request->user()->id);
-        $characters = $request->user()->characters()->whereNotNull('specialty')->orderBy('slot')
-            ->get();
+        // 入村直後も、認証時に読み込んだ所属ではなく現在の所属で距離・帰還と短縮率を揃える。
+        $owner = $request->user()->fresh(['village:id,hex_id']);
+        $characters = $owner->characters()->whereNotNull('specialty')->orderBy('slot')
+            ->with(['equippedItems.equipmentDefinition.effects', 'equippedItems.equipmentDefinition.weaponType.effects',
+                'equippedItems.equipmentDefinition.equipmentSet.effects'])->get();
         // 別の村に駐屯中でも、行き先や駐屯地ではなく本人の所属村の周囲を使う。
         $distances = $routes->toDestination($village->id, $characters->pluck('village_id')->unique()->all(),
-            bonuses: TravelBonuses::forOwner($request->user()->id, $request->user()->village_id));
-        $candidates = $characters->map(function ($character) use ($village, $distances) {
+            bonuses: TravelBonuses::forOwner($owner->id, $owner->village_id));
+        // 乗り継ぎでも所属村からの上限は変わらない。全妖精共通の距離を一度だけ求める。
+        $home = $owner->village;
+        $homeDistance = $home ? ($routes->directDistances($home->hex_id, [$village->hex_id])[$village->hex_id] ?? null) : null;
+        $candidates = $characters->map(function ($character) use ($village, $distances, $owner, $homeDistance) {
             $route = $distances[$character->village_id] ?? null;
+            $effects = WeaponEffects::active($character, $character->equippedItems);
+            $range = FairyRange::limit($character->level, $effects, false);
             return [
                 'id' => $character->id,
                 'name' => $character->name,
@@ -36,7 +45,8 @@ class CharacterTravelController extends Controller
                 'specialty' => $character->specialty->value,
                 'origin_id' => $character->village_id,
                 'steps' => $route['steps'] ?? null,
-                'seconds' => $route ? ExpeditionRules::timeLeg($route, $character->level, ExpeditionRules::speed(WeaponEffects::active($character)))['seconds'] : null,
+                'distance' => $route['distance'] ?? null, 'home_distance' => $homeDistance, 'range' => $range,
+                'seconds' => $route ? ExpeditionRules::timeLeg($route, $character->level, ExpeditionRules::speed($effects))['seconds'] : null,
                 'path' => $route['path'] ?? null,
                 'unavailable' => match (true) {
                     $character->harvest_expedition_id !== null => '収穫遠征中',
@@ -44,6 +54,9 @@ class CharacterTravelController extends Controller
                     $character->destination_village_id !== null => '移動中',
                     $character->village_id === $village->id => 'ここに駐屯中',
                     !$route => '通行できる経路がありません',
+                    $homeDistance === null => '所属村からの距離を確認できません',
+                    $village->id !== $owner->village_id && $route['distance'] > $range => "範囲外（直線{$route['distance']}マス／上限{$range}マス）",
+                    $homeDistance > $range => "範囲外（所属村から{$homeDistance}マス／上限{$range}マス）",
                     default => null,
                 },
             ];
@@ -85,7 +98,19 @@ class CharacterTravelController extends Controller
             $route = $routes->toDestination($village->id, [$traveler->village_id],
                 bonuses: TravelBonuses::forOwner($request->user()->id, $homeId))[$traveler->village_id] ?? null;
             abort_unless($route, 422, '通行できる経路がありません。');
-            $route = ExpeditionRules::timeLeg($route, $traveler->level, ExpeditionRules::speed(WeaponEffects::active($traveler)));
+            // 所属村へだけは遠方からも帰還可能。申告フラグで他の目的地を許可しない。
+            $effects = WeaponEffects::active($traveler);
+            if ($homeId !== $village->id) {
+                $range = FairyRange::limit($traveler->level, $effects, false);
+                abort_if($route['distance'] > $range, 422, '駐屯できる範囲を超えています。');
+                // 目的地が現在地のすぐ隣でも、所属村を基準に再判定する。
+                if ($homeId !== $traveler->village_id) {
+                    $homeHex = Village::whereKey($homeId)->value('hex_id');
+                    $fromHome = $routes->directDistances($homeHex, [$village->hex_id]);
+                    abort_if(($fromHome[$village->hex_id] ?? PHP_INT_MAX) > $range, 422, '所属村から駐屯できる範囲を超えています。');
+                }
+            }
+            $route = ExpeditionRules::timeLeg($route, $traveler->level, ExpeditionRules::speed($effects));
             abort_if($route['seconds'] !== (int) $quote['seconds'], 409, '移動時間が変わりました。選び直してください。');
             // 同じ秒数でも道筋が変わった場合は、新しい経路を見てから出発してもらう。
             abort_if(isset($quote['path']) && $quote['path'] !== $route['path'], 409, '移動経路が変わりました。選び直してください。');

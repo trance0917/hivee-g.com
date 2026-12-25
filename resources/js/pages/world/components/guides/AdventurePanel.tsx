@@ -1,7 +1,11 @@
 import axios from 'axios';
 import {useEffect, useRef, useState} from 'react';
+import {ItemThumbnail} from '../ItemArtwork';
+import type {ItemRarity} from '../itemRarity';
 
-type Reward = {key:string; label:string; item:string; quantity:number; ready:boolean; claimed:boolean};
+type GiftItem = {item_id:number; code:string; category:string; rarity:ItemRarity; name:string; quantity:number};
+type Reward = {key:string; label:string; item:string|null; quantity:number; ready:boolean; claimed:boolean;
+    items?:GiftItem[]; coins?:number; message?:string|null; available_at?:string; expires_at?:string|null};
 type Recipe = {id:number; name:string; output_quantity:number; ingredients:{name:string; quantity:number; owned:number}[]};
 type Guide = {steps:[string,boolean][]; day:string; rewards:Reward[]; recipes:Recipe[]};
 const button = 'min-h-10 shrink-0 rounded-md bg-[#305646] px-3 text-xs text-white disabled:bg-stone-200 disabled:text-stone-600';
@@ -31,7 +35,10 @@ export default function AdventurePanel() {
         try {
             if ('key' in action) {
                 await axios.post('/api/adventure/claim', {key:action.key});
-                setMessage(action.item+' ×'+action.quantity+' を倉庫に届けました。');
+                // 配布分は倉庫と無償コイン残高に別々に入る。受取後も内容を確認できるようにする。
+                const received = action.items?.map(i=>i.name+' ×'+i.quantity);
+                if (action.coins) received?.unshift('無償コイン '+action.coins.toLocaleString()+'枚');
+                setMessage(received ? received.join('、')+' を受け取りました。' : action.item+' ×'+action.quantity+' を倉庫に届けました。');
             } else {
                 // 通信が途切れても同じ製作を再確認するまで受付番号を保持する。
                 const key = 'hivee-spirit-recipe-'+action.id;
@@ -52,7 +59,21 @@ export default function AdventurePanel() {
 
     function rewardRow(r: Reward) {
         return <div className="flex flex-wrap items-center justify-between gap-1 border-t border-amber-900/15 py-2" key={r.key}>
-            <div className="min-w-0 break-all leading-5">{r.label}<small className="block text-stone-600">{r.item} ×{r.quantity}</small></div>
+            <div className="min-w-0 flex-1 basis-44 break-all leading-5">{r.label}
+                {r.items ? <>
+                    <small className="block text-stone-600">{r.available_at?.slice(0,16)} 配布</small>
+                    {r.message && <p className="my-1 whitespace-pre-wrap text-sm">{r.message}</p>}
+                    <div className="my-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                        {!!r.coins && <strong className="text-amber-900">無償コイン {r.coins.toLocaleString()}枚</strong>}
+                        {r.items.map(i=><span key={i.item_id} className="inline-flex items-center gap-1">
+                            <ItemThumbnail item={i} className="size-9"/>{i.name} ×{i.quantity}
+                        </span>)}
+                    </div>
+                    <small className={r.expires_at ? 'text-amber-900' : 'text-stone-600'}>
+                        受取期限　{r.expires_at ? r.expires_at.slice(0,16)+'（日本時間）' : '無期限'}
+                    </small>
+                </> : <small className="block text-stone-600">{r.item} ×{r.quantity}</small>}
+            </div>
             <button type="button" disabled={busy || r.claimed || !r.ready} className={button} onClick={() => send(r)}>
                 {r.claimed ? '受取済み' : r.ready ? '受け取る' : '未達成'}
             </button>
@@ -72,7 +93,10 @@ export default function AdventurePanel() {
             <summary className="cursor-pointer py-2 font-semibold">デイリーと贈り物 <span className="whitespace-nowrap text-xs text-emerald-800">（{data.rewards.slice(1).filter(r=>r.ready && !r.claimed).length}件）</span></summary>
             <small>{data.day} 分・日本時間0時更新</small>
             {data.rewards.slice(1,3).map(rewardRow)}
-            {data.rewards.length > 3 && <h4 className="font-bold">運営からの贈り物</h4>}
+            {data.rewards.length > 3 && <>
+                <h4 className="font-bold">運営からの贈り物</h4>
+                <small>アイテムは倉庫へ、無償コインはショップ残高に入ります。</small>
+            </>}
             {data.rewards.slice(3).map(rewardRow)}
         </details>
         {selected && <details className="rounded-lg border border-amber-900/20 px-3 pb-1">

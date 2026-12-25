@@ -153,6 +153,8 @@ trait VillageFoundingScenarios
 
     public function test_founding_transfer_checks_land_succession_and_cooldown_as_one_operation(): void
     {
+        // 周囲6マスを変えずに開村予定地まで接続する。
+        $this->connectTransferVillages('882e60eaa1fffff', self::RING_A[0]);
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
         $this->freezeSecond();
         $this->prepareLand();
@@ -188,6 +190,7 @@ trait VillageFoundingScenarios
 
     public function test_transfer_does_not_join_a_village_founded_by_someone_else_after_preview(): void
     {
+        $this->connectTransferVillages('882e60eaa1fffff', self::RING_A[0]);
         (require database_path('migrations/2026_12_05_070000_add_village_transfer_state_to_users.php'))->up();
         $this->prepareLand();
         $owner = User::create(['name' => '移籍予定者']);

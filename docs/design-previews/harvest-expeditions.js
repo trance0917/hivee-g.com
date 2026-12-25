@@ -1,16 +1,17 @@
 // この操作見本はワールドの画面キャプチャとサンプルデータを使用する。
 const assets = '../../public/assets/images/';
 // 村詳細と収穫結果で同じ品名・画像・地形のレアリティを使う。
+// 素材の差し替え後も品目コードは各枠のまま、表示名を地形別ドロップ一覧に合わせる。
 const plainDrops=[
-    ['locust','トノサマバッタ','normal'], ['mugwort','ヨモギ','normal'],
-    ['hare_fur','ノウサギの毛束','rare'], ['akebi','アケビ','rare'],
+    ['locust','トノサマバッタ','normal'], ['mugwort','麦','normal'],
+    ['hare_fur','ノウサギの毛束','rare'], ['akebi','ヨモギ','rare'],
     ['pheasant_tail','キジの尾羽','super_rare'], ['four_leaf_clover','四つ葉のクローバー','super_rare'],
     ['windbound_susuki','風結びのススキ','epic'],
 ];
 const farmDrops=[
-    ['rice_grasshopper','イナゴ','normal'], ['rice','米','normal'],
-    ['pond_loach','ドジョウ','rare'], ['tamba_black_soybean','丹波黒豆','rare'],
-    ['giant_water_bug','タガメ','super_rare'], ['white_strawberry','白いちご','super_rare'],
+    ['rice_grasshopper','鶏の卵','normal'], ['rice','米','normal'],
+    ['pond_loach','タガメ','rare'], ['tamba_black_soybean','丹波黒豆','rare'],
+    ['giant_water_bug','鴨肉','super_rare'], ['white_strawberry','白いちご','super_rare'],
     ['stargrain_ear','星粒稲の黄金穂','epic'],
 ];
 const rarityNames={normal:'ノーマル',rare:'レア',super_rare:'スーパーレア',epic:'エピック'};

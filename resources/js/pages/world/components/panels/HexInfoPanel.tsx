@@ -5,7 +5,8 @@ import { useWorldStore } from '../../stores/useWorldStore';
 import { useWorldUIStore } from '../../stores/useWorldUIStore';
 import PanelFrame from './PanelFrame';
 import VillageHarvestItems, { type HarvestItem } from './VillageHarvestItems';
-import VillageStats, { type StationedFairy } from './VillageStats';
+import VillageStats from './VillageStats';
+import type { StationedFairy } from './VillageRoster';
 import HuntingMasteryInfo, { type HuntingMastery } from './HuntingMasteryInfo';
 import type { Trip } from '../expeditions/types';
 import VillageTransferDialog from './VillageTransferDialog';
@@ -41,7 +42,7 @@ type VillageDetails = {
 type Result = { key: string; village: VillageDetails } | { key: string; error: string };
 
 /** 選択した村の情報を取得し、旧BottomPanel上部の枠に代わる独立した詳細に表示する。 */
-export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
+export default function HexInfoPanel({ trips, onOpenFairy }: { trips: Trip[]; onOpenFairy: (id: number) => void }) {
     const activeHex = useWorldStore((state) => state.activeHex);
     const isOpen = useWorldUIStore((state) => state.windows.hexInfo);
     const closeWindow = useWorldUIStore((state) => state.closeWindow);
@@ -91,6 +92,8 @@ export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
     }, [isOpen, activeHex, detailKey, loadingScope, ownStationed, stockRevision, homeNameChangedAt, villageSettingsHex]);
 
     if (!isOpen) return null;
+    // 駐屯名簿には他の村民の妖精もいる。右下の顔と同じ所有IDにだけ操作を割り当てる。
+    const fairyActions = new Map<number, () => void>(characters.map(c => [c.id, () => onOpenFairy(c.id)]));
     const current = result?.key === detailKey ? result : null;
     const village = current && 'village' in current ? current.village : null;
     const title = village?.name || '村の情報';
@@ -161,7 +164,7 @@ export default function HexInfoPanel({ trips }: { trips: Trip[] }) {
                         {/* 村人は中心だけ。周囲や空き地の駐屯数は選んだマスのものを表示する。 */}
                         {(village.can_join || village.can_station) && <VillageStats key={activeHex + ':' + home + ':' + village.can_join} hex={activeHex}
                             residents={village.can_join ? village.residents_count : null} stationed={village.stationed_characters_count}
-                            ownStationed={ownStationed} preview={village.stationed_preview} />}
+                            ownStationed={ownStationed} preview={village.stationed_preview} fairyActions={fairyActions} />}
                         <VillageHarvestItems key={village.id} items={village.harvest_items} />
                         {village.hunting_mastery && <HuntingMasteryInfo key={detailKey} mastery={village.hunting_mastery}/>}
                         {/* 妖精の速度とは分けて、選択中のマスに入るときの短縮率だけを示す。 */}

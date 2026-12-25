@@ -1,0 +1,82 @@
+{
+  "osmanthus_blossom": {
+    "terrain_code": "park", "specialty": 2, "rarity": "rare",
+    "before": {"name":"キンモクセイの花","description":"橙色の小さな花。ひと枝でも甘い香りが広がる。"},
+    "after": {"name":"竹","description":"緑地にまっすぐ伸びる青竹。節と節の間は空洞で、軽くてしなやか。"}
+  },
+  "oga_lotus_seed": {
+    "terrain_code": "park", "specialty": 2, "rarity": "super_rare",
+    "before": {"name":"大賀ハスの実","description":"花托のくぼみに一粒ずつ収まる、硬い殻の実。"},
+    "after": {"name":"キンモクセイの花","description":"橙色の小さな花。ひと枝でも甘い香りが広がる。"}
+  },
+  "pale_chub": {
+    "terrain_code": "river", "specialty": 1, "rarity": "normal",
+    "before": {"name":"魚卵","description":"川底の砂利の間に集まった橙色の粒。透き通った薄い膜に包まれている。"},
+    "after": {"name":"タナゴ","description":"川辺の水草の間を泳ぐ小魚。体をひるがえすたび、銀の鱗に淡い虹色が浮かぶ。"}
+  },
+  "sika_antler": {
+    "terrain_code": "forest", "specialty": 1, "rarity": "rare",
+    "before": {"name":"シカの落ち角","description":"春の森に落ちたシカの枝角。根元には丸い跡が残っている。"},
+    "after": {"name":"鹿の皮","description":"白い斑点が残る、しなやかな茶色の皮。裏側は短い毛羽が立ち、手に柔らかくなじむ。"}
+  },
+  "giant_stag_beetle": {
+    "terrain_code": "forest", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"オオクワガタ","description":"黒いつやと太い大あごを持ち、古木の洞に潜む。"},
+    "after": {"name":"シカの落ち角","description":"春の森に落ちたシカの枝角。根元には丸い跡が残っている。"}
+  },
+  "flowering_fern": {
+    "terrain_code": "mountain", "specialty": 2, "rarity": "rare",
+    "before": {"name":"ゼンマイ","description":"綿毛に包まれた若い葉が、渦をほどき始めている。"},
+    "after": {"name":"山椒","description":"小さな緑の実が房になっている。指先で軽くつぶすと、爽やかな香りが弾ける。"}
+  },
+  "lingonberry": {
+    "terrain_code": "high_mountain", "specialty": 2, "rarity": "rare",
+    "before": {"name":"コケモモ","description":"革のような小さな葉に囲まれた、赤く酸っぱい実。"},
+    "after": {"name":"ゼンマイ","description":"綿毛に包まれた若い葉が、渦をほどき始めている。"}
+  },
+  "pyrite_cube": {
+    "terrain_code": "mine", "specialty": 2, "rarity": "rare",
+    "before": {"name":"黄鉄鉱の立方結晶","description":"金色の立方体が岩肌から角をのぞかせている。"},
+    "after": {"name":"石炭","description":"鉱山の黒い地層から掘り出した塊。割れ目に光を当てると、鈍い銀色の筋が走る。"}
+  },
+  "tiger_prawn": {
+    "terrain_code": "shallow_sea", "specialty": 1, "rarity": "rare",
+    "before": {"name":"クルマエビ","description":"砂にもぐる体に、車輪のような縞が並んでいる。"},
+    "after": {"name":"フグ","description":"丸い腹と小さな口が特徴の魚。驚くと水を吸い込み、ぷくりと膨らむ。"}
+  },
+  "akoya_pearl": {
+    "terrain_code": "shallow_sea", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"アコヤ真珠","description":"貝の内側で育った、柔らかな光を返す一粒。"},
+    "after": {"name":"牡蠣","description":"潮の引いた岩場に重なって育つ貝。ごつごつした殻の内側は、真珠のような光沢を帯びている。"}
+  },
+  "hijiki": {
+    "terrain_code": "shallow_sea", "specialty": 2, "rarity": "rare",
+    "before": {"name":"ヒジキ","description":"小さな枝をいくつも伸ばし、波のたびに揺れる海藻。"},
+    "after": {"name":"アコヤ真珠","description":"貝の内側で育った、柔らかな光を返す一粒。"}
+  },
+  "cloudberry": {
+    "terrain_code": "wetland", "specialty": 2, "rarity": "super_rare",
+    "before": {"name":"ホロムイイチゴ","description":"湿った地面に実る、熟すと琥珀色になる木いちご。"},
+    "after": {"name":"ベニテングタケ","description":"湿地の木陰でひときわ目立つ毒きのこ。鮮やかな赤い傘に、白い粒が散らばっている。"}
+  },
+  "snow_lotus_blossom": {
+    "terrain_code": "sacred-peak", "specialty": 2, "rarity": "rare",
+    "before": {"name":"雪蓮花","description":"雪解けの岩間で、白い葉に包まれた紅紫の花を咲かせる。"},
+    "after": {"name":"ワライタケ","description":"霊峰の草むらに群れる、小さな釣鐘形のきのこ。風で傘が触れ合うと、くすくすと笑うような音がする。"}
+  },
+  "skywind_ring": {
+    "terrain_code": "sacred-peak", "specialty": null, "rarity": "epic",
+    "before": {"name":"天風の霊芝","description":"雲より高い岩棚に生える霊芝。笠の縁に山頂を巡る風が渦巻いている。"},
+    "after": {"name":"ミスリル","description":"霊峰の岩肌を縫う、青白い銀の鉱脈。欠片を手にのせると、山頂を渡る風のように軽い。"}
+  },
+  "scarlet_briar": {
+    "terrain_code": "demon-realm", "specialty": 2, "rarity": "normal",
+    "before": {"name":"オトギリソウ","description":"魔境の岩陰に咲く黄色い花。小さな葉を光に透かすと細かな点が浮かぶ。"},
+    "after": {"name":"ツキヨタケ","description":"魔境の倒木に重なって生える毒きのこ。夜になると傘の裏のひだが青緑に光り始める。"}
+  },
+  "harvest_chime": {
+    "terrain_code": "great-farm", "specialty": null, "rarity": "epic",
+    "before": {"name":"豊穣の黄金蜜","description":"豊作の年にだけ採れる黄金色の蜜。ひとさじに麦畑を渡る風の香りが宿る。"},
+    "after": {"name":"ローヤルゼリー","description":"大農場の蜂が女王のために蓄えた乳白色の雫。ひと粒に、花畑ひとつ分の精霊の力が宿る。"}
+  }
+}

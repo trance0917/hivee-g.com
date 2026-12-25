@@ -9,8 +9,10 @@ use App\Http\Controllers\Settings\ChatControlController;
 use App\Http\Controllers\Settings\ItemMasterController;
 use App\Http\Controllers\Settings\LoginBonusController;
 use App\Http\Controllers\Settings\ShopBundleController;
+use App\Http\Controllers\Settings\GiftController;
 use App\Http\Controllers\Settings\ShopGachaController;
 use App\Http\Controllers\Settings\SpiritTreeController;
+use App\Http\Controllers\Settings\BlessingRewardController;
 use App\Http\Controllers\Settings\TerrainHarvestController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Settings\UserReportController;
@@ -32,9 +34,15 @@ Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::c
         Route::get('support', 'support')->name('support');
         Route::patch('support/{id}', 'respond')->whereNumber('id')->name('respond');
     });
-    Route::controller(RewardsController::class)->group(function () {
-        Route::get('gifts', 'gifts')->name('gifts');
+    // テンプレート保存と配布確定は別の操作として認証する。
+    Route::controller(GiftController::class)->group(function () {
+        Route::get('gifts', 'index')->name('gifts');
+        Route::get('gifts/recipients', 'recipients')->name('gifts.recipients');
+        Route::post('gifts/templates', 'template')->middleware('throttle:20,1,gift-template-')->name('gifts.template');
+        Route::post('gifts/{id}/stop', 'stop')->whereNumber('id')->name('gifts.stop');
         Route::post('gifts', 'distribute')->middleware('throttle:20,1,distribute-')->name('distribute');
+    });
+    Route::controller(RewardsController::class)->group(function () {
         Route::get('treasures', 'treasures')->name('treasures');
         Route::post('treasures/{id?}', 'saveTreasure')->whereNumber('id')->name('treasures.save');
         Route::get('forge', 'forge')->name('forge');
@@ -63,6 +71,8 @@ Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::c
     Route::get('/shop-gachas/{gacha}', [ShopGachaController::class, 'form'])->whereNumber('gacha')->name('gachas.edit');
     Route::put('/shop-gachas/{gacha}', [ShopGachaController::class, 'save'])->whereNumber('gacha')->name('gachas.update');
     Route::get('/items', [ItemMasterController::class, 'index'])->name('items.index');
+    // 未発見の品目も含む地形別の比較表は、管理認証内の閲覧専用ページに限定する。
+    Route::get('/terrain-drops', [TerrainHarvestController::class, 'drops'])->name('terrain-drops.index');
     // 村の限定品は、選択した村と収穫方法の在庫だけを更新する。
     Route::get('/village-drops', [VillageDropController::class, 'index'])->name('village-drops.index');
     Route::put('/village-drops/{hex}/{source}', [VillageDropController::class, 'save'])
@@ -82,6 +92,9 @@ Route::prefix('settings')->name('settings.')->middleware(AuthenticateSettings::c
     Route::view('/spirit-tree-sizes', 'settings.spirit-tree-sizes')->name('spirit-tree-sizes');
     // 精霊樹の成長条件は全村に影響するため、設定の認証とCSRF保護の内側でだけ変更する。
     Route::get('/spirit-tree', [SpiritTreeController::class, 'index'])->name('spirit-tree.index');
+    // 祝福の累計はユーザー別。配布対象を変えず、段階ごとに品目だけを設定する。
+    Route::get('/blessings', [BlessingRewardController::class, 'index'])->name('blessings.index');
+    Route::put('/blessings/{threshold}', [BlessingRewardController::class, 'update'])->whereNumber('threshold')->name('blessings.update');
     Route::put('/spirit-tree/{level}', [SpiritTreeController::class, 'update'])->whereNumber('level')->name('spirit-tree.update');
     // 個人チャットを含む通報の閲覧・対応は、設定画面の認証と web の CSRF 保護の内側に限定する。
     Route::get('/reports', [UserReportController::class, 'index'])->name('reports.index');

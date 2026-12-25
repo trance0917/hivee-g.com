@@ -39,7 +39,8 @@ export type Supply={name:string;code:string;kind:'fruit'|'guard'|'dew'|'wing'|'h
 // カテゴリ未記録の旧開催・獲得履歴はすべて other のボス専用素材。
 export type Reward={name:string;code:string;category?:string;rarity:string;pool:number;character:number|null};
 // 回復時刻はサーバー秒。満タンや回復停止中の妖精は予約しない。
-export type Fairy={id:number;name:string;level:number;hp:number;max:number;next_recovery_at:number|null;type:number;weapon:number;armor:number;revision:number;seconds?:number;back?:number};
+// 迂回距離とは別に、駐屯地からの直線距離と装備込みの上限を受け取る。
+export type Fairy={id:number;name:string;level:number;hp:number;max:number;next_recovery_at:number|null;type:number;weapon:number;armor:number;revision:number;seconds?:number;back?:number;distance?:number|null;range?:number};
 export type Party=Deployment & {id:number;hp:number;damage:number;xp:number;settled_at:number|null;reason:string|null;lost:boolean;revision:number;hit_limit:number;
     stats:{name:string;level:number;max:number;cap:number;hit:number;taken:number;buffs:Record<string,number>;items:number[]};
     last_round:{hits:number;damage:number;time:number;limit:number}|null};

@@ -13,7 +13,12 @@ export default defineConfig({
             input: ['resources/css/app.css', 'resources/js/main.tsx', 'resources/js/settings/villages.tsx',
                 // 討伐・村独自ドロップの地図は管理者がマスを選ぶときだけ読み込む。
                 'resources/js/settings/spirit-tree-sizes.ts', 'resources/js/settings/bosses.ts',
-                'resources/js/settings/villageDrops.ts'],
+                // 地形別の比較と差し替え案のメモは管理画面内で完結させる。
+                'resources/js/settings/terrainDrops.ts',
+                // プレゼント管理画面だけで画像付きの品目選択を読み込む。
+                'resources/js/settings/villageDrops.ts', 'resources/js/settings/gifts.tsx',
+                // プレゼントと祝福の管理画面で品目選択を共用する。
+                'resources/js/settings/blessings.tsx'],
             refresh: true,
         }),
         react(),

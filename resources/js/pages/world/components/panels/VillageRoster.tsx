@@ -6,7 +6,9 @@ import CharacterName from './CharacterName';
 
 export type RosterKind = 'residents' | 'fairies';
 type Resident = { id: number; name: string; avatar_url: string | null; joined_on: string | null; is_mayor: boolean };
-type Fairy = { id: number; name: string; level: number; specialty: 1 | 2; home_name: string | null; steps: number | null };
+export type StationedFairy = { id: number; name: string; level: number; specialty: 1 | 2 };
+export type FairyActions = ReadonlyMap<number, () => void>;
+type Fairy = StationedFairy & { home_name: string | null; steps: number | null };
 type Entry = Resident | Fairy;
 type Page = { data: Entry[]; next_cursor: string | null };
 
@@ -30,10 +32,24 @@ function ResidentRow({ resident }: { resident: Resident }) {
     </>;
 }
 
-function FairyRow({ fairy }: { fairy: Fairy }) {
+// 自分の妖精は紋章も含めて押せるようにし、他の人の妖精は表示だけにする。
+export function StationedFairyName({ fairy, compact = false, onOpen }: {
+    fairy: StationedFairy; compact?: boolean; onOpen?: () => void;
+}) {
+    const name = <CharacterName name={fairy.name} specialty={fairy.specialty} level={fairy.level} hideLevel compact={compact} />;
+    const style = 'inline-block max-w-full rounded' + (compact ? ' border border-purple-900/15 bg-purple-50/60 px-1.5 py-0.5 text-xs' : '');
+    if (!onOpen) return <span className={style}>{name}</span>;
+    return <button type="button" onClick={onOpen} aria-label={fairy.name + 'の操作を開く'} sound-effect="click-1"
+        className={`${style} min-h-7 text-left hover:bg-purple-100 focus-visible:outline-2 focus-visible:outline-purple-700
+            [&_span]:underline [&_span]:decoration-purple-800/40 [&_span]:underline-offset-2`}>
+        {name}
+    </button>;
+}
+
+function FairyRow({ fairy, onOpen }: { fairy: Fairy; onOpen?: () => void }) {
     return <>
         <div className="min-w-0">
-            <CharacterName name={fairy.name} specialty={fairy.specialty} level={fairy.level} hideLevel />
+            <StationedFairyName fairy={fairy} onOpen={onOpen} />
             <p className="ml-[30px] break-all text-xs text-stone-600">
                 {fairy.home_name ?? '所属村未設定'}{fairy.steps !== null && fairy.steps > 0 && `（${fairy.steps.toLocaleString('ja-JP')}マス先）`}
             </p>
@@ -43,7 +59,7 @@ function FairyRow({ fairy }: { fairy: Fairy }) {
 }
 
 /** 一覧を開いた時と「もっと見る」の時だけ通信する。切り替え前の応答は破棄する。 */
-export default function VillageRoster({ hex, kind }: { hex: string; kind: RosterKind }) {
+export default function VillageRoster({ hex, kind, fairyActions }: { hex: string; kind: RosterKind; fairyActions: FairyActions }) {
     const loadingScope = useContext(PanelLoadingScope);
     const [request, setRequest] = useState<{ cursor: string | null }>({ cursor: null });
     const [rows, setRows] = useState<Entry[]>([]);
@@ -83,7 +99,7 @@ export default function VillageRoster({ hex, kind }: { hex: string; kind: Roster
         <div className="max-h-40 overflow-y-auto overscroll-contain">
             <ul className="divide-y divide-stone-200">
                 {rows.map(row => <li key={row.id} className="flex min-h-11 items-center gap-2 py-0.5">
-                    {'joined_on' in row ? <ResidentRow resident={row} /> : <FairyRow fairy={row} />}
+                    {'joined_on' in row ? <ResidentRow resident={row} /> : <FairyRow fairy={row} onOpen={fairyActions.get(row.id)} />}
                 </li>)}
             </ul>
             {status === 'ready' && !rows.length && <p className="py-1 text-stone-600">{residents ? '村人はまだいません。' : '駐屯中の妖精はいません。'}</p>}

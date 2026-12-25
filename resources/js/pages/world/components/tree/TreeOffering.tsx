@@ -8,6 +8,10 @@ import TreeRequirements from './TreeRequirements';
 import './TreeOffering.css';
 
 export type OfferingResult = {
+    blessings:{
+        received:{code:string; name:string; quantity:number; total:number}[];
+        gifts:{blessing:string; code?:string; threshold:number; coins:number; items:{name:string; quantity:number}[]}[];
+    };
     ok:true; total_exp:number; tree_exp:number; quantity:number; before_level:number; after_level:number;
     usage:{used:number; capacity:number};
 };
@@ -42,6 +46,35 @@ export function TreePreferences({preferences, items}:Pick<OfferingStock,'prefere
             })}
         </ul>
     </div>;
+}
+
+// 土地1マスごとに1票。倉庫の残数と混同しないよう「累計」で統一する。
+function Blessings({lands,rewards}: OfferingStock['blessings']) {
+    const cells = lands.reduce((n,l)=>n+l.cells, 0);
+    return <details className="my-2 rounded border border-amber-800/30 bg-amber-50/60 px-3 py-2 text-sm">
+        <summary className="cursor-pointer font-semibold text-emerald-900">精霊樹の祝福と累計報酬</summary>
+        <p className="my-2">奉納品1個につき、ノーマルは10％、レアは80％で祝福1個。スーパーレアは2個、エピックは10個確定です。</p>
+        <p>中心を含む土地から、祝福1個ごとに1マスを抽選します。</p>
+        <ul className="my-2">
+            {lands.map(l=><li key={l.code} className="flex flex-wrap items-center gap-2 border-b border-amber-800/15 py-1.5">
+                <ItemThumbnail item={{code:l.code, category:'harvest', rarity:'normal'}} className="size-9"/>
+                <strong>{l.name}</strong>
+                <span className="text-stone-600">{l.cells ? l.cells+'/'+cells : '他の村'}</span>
+                <span className="ml-auto">累計 {format(l.total)}個</span>
+                {l.awarded.length>0 && <small className="w-full text-right">受取済み　{l.awarded.join('・')}個</small>}
+            </li>)}
+        </ul>
+        <p>地形ごとに各段階で1回、アイテムは倉庫に届き、無償コインは残高に加わります。移籍しても累計は残ります。</p>
+        {rewards.map(r=><div className="flex gap-3 border-b border-amber-800/15 py-1.5" key={r.threshold}>
+            <span className="w-14 shrink-0">{r.threshold}個</span>
+            <div className="flex min-w-0 flex-1 flex-wrap justify-end gap-x-3 gap-y-1 text-right">
+                {r.coins>0 && <strong className="text-amber-900">無償コイン {format(r.coins)}枚</strong>}
+                {r.items.map(item=><span key={item.item_id}>{item.name} ×{format(item.quantity)}</span>)}
+                {!r.coins && !r.items.length && <span>報酬未定</span>}
+            </div>
+        </div>)}
+        {rewards.some(r=>!r.coins && !r.items.length) && <small>未定の段階も記録され、報酬が決まった後の最初の奉納で受け取れます。</small>}
+    </details>;
 }
 
 function ItemLabel({item}: {item:OfferingItem}) {
@@ -179,6 +212,7 @@ function OfferingForm({hex, owner, name, onDone, onBusy, onCancel}:Props) {
                     <p>ボス素材は同じグレードで合計し、必要数まで奉納できます。奉納数に含まれ、EXPは付きません。</p>}
             </div>}
             {!confirming && <TreePreferences preferences={stock.preferences} items={stock.items}/>}
+            {!confirming && <Blessings {...stock.blessings}/>}
             {confirming ? <>
                 <p>{name}への奉納内容を確認してください。</p>
                 <ul className="offering-list" aria-label="奉納する品">

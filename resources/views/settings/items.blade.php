@@ -9,7 +9,11 @@
 <body class="min-h-screen bg-slate-50 text-slate-900">
 <main class="mx-auto max-w-6xl px-4 py-8">
     <a href="{{ route('settings.index') }}" class="text-sm text-slate-600 underline">設定に戻る</a>
-    <h1 class="my-5 text-2xl font-bold">アイテムマスタ管理</h1>
+    {{-- 地形単位で比較するときは、カテゴリやページを切り替えずに一覧へ移れる。 --}}
+    <header class="my-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold">アイテムマスタ管理</h1>
+        <a class="text-sm text-emerald-800 underline" href="{{ route('settings.terrain-drops.index') }}">地形別ドロップ一覧</a>
+    </header>
     <form method="get" action="{{ route('settings.items.index') }}" class="mb-4 flex flex-wrap items-end gap-3 text-sm">
         <label class="grid gap-1">カテゴリ
             <select name="category" class="rounded border border-slate-300 bg-white px-3 py-2">

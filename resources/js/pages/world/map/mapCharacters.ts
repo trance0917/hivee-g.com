@@ -4,6 +4,7 @@ import type { Activity } from '../components/bosses/state';
 import { expeditionActivity, type Trip, type Member } from '../components/expeditions/types.ts';
 
 export const activityLabels = {
+    transferring: '移籍先まで',
     waiting: '出発待ち', rendezvous: '収穫開始まで', outbound: '到着まで', harvesting: '収穫完了まで',
     returning: '帰着まで', relocating: '駐屯地への到着まで',
     bossOutbound: '討伐地まで', bossWaiting: '現地到着・次の戦闘まで', bossReturning: '駐屯地へ帰着まで',
@@ -52,7 +53,17 @@ function applyBossJourney(model: MapCharacter, raid: Activity, deployments: Acti
     }
 }
 
-export function mapCharacters(fairies: Fairy[], expeditions: Trip[], deployments: Activity[] = []): MapCharacter[] {
+export type VillageJourney = {path: string[]; start: number; end: number; offsets?: number[] | null};
+
+export function mapCharacters(fairies: Fairy[], expeditions: Trip[], deployments: Activity[] = [],
+    journey?: VillageJourney | null, playerName = 'あなた'): MapCharacter[] {
+    // 移籍中は全妖精を隠し、同じ線上を歩く本人だけを描画・タップの対象にする。
+    if (journey && journey.path.length >= 2 && journey.path.every(isValidCell)) {
+        const start = journey.start * 1000, end = journey.end * 1000;
+        return [{ id: -1, name: playerName, specialty: 0, hexId: journey.path[0],
+            activity: { phase: 'transferring', until: end },
+            trip: { path: journey.path, start, end, ...(journey.offsets && { offsets: journey.offsets }) } }];
+    }
     const active = new Map<number, {trip: Trip; member: Member}>();
     for (const trip of expeditions) {
         if (trip.state === 'done') continue;

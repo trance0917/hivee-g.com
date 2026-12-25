@@ -223,7 +223,7 @@ export default function Index() {
                 ) : needsVillage ? (
                     <VillageSelectionPanel key={user.id} owner={user.id} needsFairy={!characters.length && !pendingFairy}
                         picking={choosingVillage} candidate={candidate} showMap={() => setVillagePicker({owner: user.id, pick: null})} showGuide={() => setVillagePicker(null)} />
-                ) : user?.village_naming_pending && user.village?.hex_id ? (
+                ) : user?.village_naming_pending && !user.village_journey && user.village?.hex_id ? (
                     <VillageNamingDialog key={`naming-${user.village.hex_id}`} hex={user.village.hex_id} />
                 ) : (
                     <CharacterCreationModal />

@@ -6,8 +6,10 @@ import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import PanelFrame from './PanelFrame';
 import { orderReference } from '../shop/shopTypes';
 import TerritoryBonuses, { type TerrainBonus } from './TerritoryBonuses';
+import { travelDuration } from './travelDuration';
 
 type TransferPreview = {
+    seconds: number; path: string[];
     origin_id: number; previous_transfer: string | null; cooldown_hours: number;
     founding_version?: string; bonus_terrains?: TerrainBonus[];
 };
@@ -59,9 +61,9 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
         setMessage('');
         try {
             // ボーナスは表示専用。開村時は確認した7マスの版だけを照合する。
-            const { origin_id, previous_transfer, cooldown_hours, founding_version } = preview.transfer;
+            const { origin_id, previous_transfer, cooldown_hours, founding_version, seconds, path } = preview.transfer;
             const { data } = await axios.post(url, {
-                origin_id, previous_transfer, cooldown_hours, founding_version, reference,
+                origin_id, previous_transfer, cooldown_hours, founding_version, reference, seconds, path,
                 successor_id: preview.succession.is_mayor ? successorId : null,
             }, { loadingScope });
             useInitialDataStore.getState().setInitialData(data);
@@ -89,7 +91,11 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
                         <p>「{name}」を中心に周囲6マスと合わせて開村し、移籍しますか？ あなたが最初の村長になります。</p>
                         <TerritoryBonuses bonuses={preview.transfer.bonus_terrains ?? []} />
                     </> : <p>「{name}」に移籍しますか？</p>}
-                    <p className="text-sm text-stone-700">妖精の駐屯地は変わりません。</p>
+                    {/* 所属の変更時刻と、妖精が再び行動できる時刻は異なる。 */}
+                    <div className="rounded-md border border-amber-800/25 bg-amber-50/70 p-3 text-sm">
+                        <strong>妖精全員と移動　{travelDuration(preview.transfer.seconds)}</strong>
+                        <p className="mt-1">出発と同時に所属村が変わります。到着まで妖精は行動できません。地図のあなたを押すと経路と残り時間がわかります。</p>
+                    </div>
                     {hours > 0 && <p className="text-sm font-semibold text-red-800">移籍後{period}は、他の村へ移籍できません。</p>}
                     {preview.succession.is_mayor && (
                         <fieldset className="min-w-0 space-y-2 border-t border-amber-800/20 pt-3">

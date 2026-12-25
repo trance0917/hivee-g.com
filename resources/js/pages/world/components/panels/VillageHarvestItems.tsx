@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { itemArtworkSrc } from '../ItemArtwork';
 import { rarities } from '../itemRarity';
 import '../itemRarity.css';
 
@@ -29,7 +30,8 @@ export function ItemImage({ item }: { item: HarvestItem }) {
     const [missing, setMissing] = useState('');
     if (!item.code || !item.category_code) return <svg viewBox="0 0 40 40" aria-hidden="true" className="size-full text-stone-500">
         <text x="20" y="29" textAnchor="middle" fontSize="26" fill="currentColor">?</text></svg>;
-    const src = '/assets/images/items/' + encodeURIComponent(item.category_code) + '/' + encodeURIComponent(item.code) + '.webp';
+    // 倉庫と同じ版の画像を参照し、差し替え前の道具の絵を残さない。
+    const src = itemArtworkSrc(item.category_code, item.code);
     // 未制作の画像でも枠と操作を残す。実画像は品目コードのファイルを配置すれば表示される。
     if (missing === src) return item.source === 'village'
         ? <img src="/assets/images/items/shared/village-unique.svg" alt="" className="size-full object-contain" />

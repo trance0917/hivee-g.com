@@ -62,6 +62,7 @@ class User extends Authenticatable
     protected $guarded = [];
 
     protected $hidden = [
+        'village_journey',
         'password',
         'remember_token',
         'api_token',
@@ -70,6 +71,8 @@ class User extends Authenticatable
         // テスト用の区分は管理画面にだけ表示する。
         'is_test_user',
         'notification_preferences',
+        // BGM・効果音の選択は本人の初期データと設定保存時だけ返す。
+        'audio_preferences',
         // 自己紹介は本人の初期データと村民手帳にだけ明示的に載せる。
         'bio',
     ];
@@ -120,11 +123,13 @@ class User extends Authenticatable
             'village_naming_pending' => 'boolean',
             'village_joined_at' => 'datetime',
             'village_transfer_available_at' => 'datetime',
+            'village_journey' => 'array',
             'email_verified_at' => 'datetime',
             'email_login_enabled_at' => 'datetime',
             'name_changed_at' => 'datetime',
             'text_id_changed_at' => 'datetime',
             'notification_preferences' => 'array',
+            'audio_preferences' => 'array',
             'password' => 'hashed',
         ];
     }
@@ -157,12 +162,19 @@ class User extends Authenticatable
             $village->save();
         }
         if ($this->village_id === null) {
-            // テスト村初期化後の再選択では既存の妖精と未選択枠も新しい中心へ戻す。通常の移籍では動かさない。
+            // テスト村初期化後の再選択では既存の妖精と未選択枠も新しい中心へ戻す。通常の移籍では到着時に駐屯地を更新する。
             Character::where('user_id', $this->id)->whereNull('specialty')->update(['village_id' => $village->id]);
             $this->characters()->update(['village_id' => $village->id, 'stationed_at' => $at]);
         }
         $this->village()->associate($village);
         $this->village_joined_at = $at;
+    }
+
+    // 所属は出発時に変更済み。到着後に一括更新やポーリングは必要ない。
+    public function activeJourney(): ?array
+    {
+        $journey = $this->village_journey;
+        return $journey && $this->village_id && $journey['end'] > now()->timestamp ? $journey : null;
     }
 
     public function requiresProfileSetup(): bool

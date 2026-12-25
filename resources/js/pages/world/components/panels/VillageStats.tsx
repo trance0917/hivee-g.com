@@ -1,10 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
-import VillageRoster, { type RosterKind } from './VillageRoster';
+import VillageRoster, { StationedFairyName, type FairyActions, type RosterKind, type StationedFairy } from './VillageRoster';
 import FairyGlyph from '../FairyGlyph';
-import CharacterName from './CharacterName';
 
-export type StationedFairy = { id: number; name: string; specialty: 1 | 2; level: number };
-type Props = { hex: string; residents: number | null; stationed: number; ownStationed: string; preview: StationedFairy[] };
+type Props = { hex: string; residents: number | null; stationed: number; ownStationed: string; preview: StationedFairy[]; fairyActions: FairyActions };
 
 function Stat({ label, value, unit, children, expanded, onClick, controls }: {
     label: string; value: number; unit: string; children: ReactNode; expanded: boolean; onClick: () => void; controls: string;
@@ -23,7 +21,7 @@ function Stat({ label, value, unit, children, expanded, onClick, controls }: {
 }
 
 /** 村人と妖精を紋章と件数で区別し、各ボタン全体で一覧を切り替える。 */
-export default function VillageStats({ hex, residents, stationed, ownStationed, preview }: Props) {
+export default function VillageStats({ hex, residents, stationed, ownStationed, preview, fairyActions }: Props) {
     // 村の中心では人数がゼロでも一覧を開ける。駐屯だけできるマスは妖精の欄を全幅で表示する。
     const [open, setOpen] = useState<RosterKind | null>(null);
     const listId = useId();
@@ -42,13 +40,14 @@ export default function VillageStats({ hex, residents, stationed, ownStationed, 
             </Stat>
         </div>
         {open !== 'fairies' && preview.length > 0 && <ul aria-label="駐屯している妖精の名前" className="mb-1 flex flex-wrap items-center gap-1">
-            {preview.map(fairy => <li key={fairy.id} className="rounded border border-purple-900/15 bg-purple-50/60 px-1.5 py-0.5 text-xs">
-                <CharacterName name={fairy.name} specialty={fairy.specialty} level={fairy.level} hideLevel compact />
+            {/* プレビューと展開後の名簿で同じ妖精を操作できるようにする。 */}
+            {preview.map(fairy => <li key={fairy.id} className="max-w-full">
+                <StationedFairyName fairy={fairy} compact onOpen={fairyActions.get(fairy.id)} />
             </li>)}
             {stationed > preview.length && <li><button type="button" onClick={() => setOpen('fairies')} className="px-1 text-xs text-purple-900 underline">ほか{(stationed - preview.length).toLocaleString('ja-JP')}体</button></li>}
         </ul>}
         <div id={listId} hidden={!open}>
-            {open && <VillageRoster key={open === 'fairies' ? open + ownStationed : open} kind={open} hex={hex} />}
+            {open && <VillageRoster key={open === 'fairies' ? open + ownStationed : open} kind={open} hex={hex} fairyActions={fairyActions} />}
         </div>
     </>;
 }

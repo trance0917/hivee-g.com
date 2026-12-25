@@ -1,0 +1,16 @@
+/* 選択後も6段階をひと目で比較できるよう、品目と枚数を横並びにする。 */
+.blessing-list { --green:#265e4d; --wash:#edf6ee; --gold:#895818; margin-top:18px }
+.blessing-row { display:grid; grid-template-columns:8em minmax(0,1fr) 9em; gap:8px 15px; align-items:center; padding:12px 0 }
+.blessing-row + .blessing-row { border-top:1px solid #dce6e9 }
+.blessing-row button { cursor:pointer; color:#24566a }
+.blessing-row .gift-bag>div { padding:4px 10px; flex-wrap:wrap; max-width:100% }
+.blessing-row .gift-bag b { white-space:nowrap }
+.gift-dialog .blessing-footer { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px }
+.blessing-footer small { margin-right:auto }
+.blessing-footer [role=alert] { width:100% }
+@media(max-width:640px) {
+    .blessing-row { grid-template-columns:1fr auto; gap:4px }
+    .blessing-row button { grid-column:2; grid-row:1; font-size:14px }
+    .blessing-row .gift-bag { grid-column:1/-1; margin:4px 0 }
+    .blessing-footer small { width:100% }
+}

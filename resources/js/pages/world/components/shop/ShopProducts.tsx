@@ -11,7 +11,7 @@ const categories = { all: 'すべて', gacha: 'ガチャ', bundle: 'セット品
 type Category = keyof typeof categories;
 const filters: Record<Exclude<Category, 'all'|'bundle'|'gacha'>, Record<string, string>> = {
     equipment: { weapon: '武器', head: '頭', body: '服', arms: '腕', feet: '靴', amulet: 'アミュレット', belt: 'ベルト' },
-    consumable: { character: 'キャラクター', tree: '精霊樹', user: 'ユーザー' },
+    consumable: { character: 'キャラクター', boss: 'ボス討伐', tree: '精霊樹', user: 'ユーザー' },
     other: { souvenir: '記念品', exchange: '交換品' },
 };
 function ProductRow({ product, offer, onPick }: { product: Product; offer?: BulkOffer; onPick: () => void }) {
@@ -19,7 +19,10 @@ function ProductRow({ product, offer, onPick }: { product: Product; offer?: Bulk
         <ItemThumbnail item={product} className="size-[52px] shrink-0" />
         <span className="min-w-0 grow">
             <b>{product.name}{offer && '×' + offer.size}</b>
-            <small>{categories[product.category]} · {filters[product.category][product.filter]}</small>
+            {/* 同じ系統の討伐用品を、商品を開かずに効果量で比較できるようにする。 */}
+            <small>{product.boss_effect
+                ? <>ボス討伐 · {offer && '1個あたり'}{product.boss_effect}</>
+                : <>{categories[product.category]} · {filters[product.category][product.filter]}</>}</small>
             <small>所有：{number(product.owned_quantity)}個</small>
             {product.weapon && <WeaponAffinity weapon={product.weapon} />}
         </span>

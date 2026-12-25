@@ -30,12 +30,14 @@ final class ResetPlayData extends Command
         'boss_messages', 'boss_payouts', 'boss_rounds', 'boss_sorties',
         'boss_events', 'character_exp_awards', 'character_harvests', 'character_items',
         // ユーザーを参照する配布・履歴を先に解除。宝箱の候補は運営設定として保持する。
-        'user_honors', 'player_reward_claims', 'operator_gifts', 'treasure_finds',
+        // 宛先を含まないプレゼントのテンプレートは残す。
+        'user_honors', 'player_reward_claims', 'operator_gift_deliveries', 'operator_gift_items', 'operator_gifts', 'treasure_finds',
         'equipment_instances', 'character_equipment', 'harvest_expedition_members', 'characters',
         'harvest_expeditions', 'gps_harvest_states', 'craft_receipts', 'inventory_discards',
         'inventory_grants', 'inventory_uses', 'user_items', 'user_inventory_expansions',
         'user_harvest_collection', 'user_hunting_masteries', 'village_hunting_masteries', 'village_mastery_contributions',
-        'spirit_tree_events', 'spirit_tree_progress', 'spirit_tree_preferences', 'login_bonus_claims',
+        // 累計は村ではなくユーザーに属す。報酬マスタは残す。
+        'user_blessings', 'spirit_tree_events', 'spirit_tree_progress', 'spirit_tree_preferences', 'login_bonus_claims',
         // 購入に従属する期限・消費記録から順番に処理する。
         'login_bonus_visits', 'shop_coin_allocations', 'shop_coin_lots', 'shop_coin_entries', 'shop_orders', 'user_social_accounts',
         'personal_access_tokens', 'password_reset_tokens', 'sessions', 'village_gps_drop_items',

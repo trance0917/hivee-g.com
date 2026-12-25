@@ -16,13 +16,15 @@ import {
     orderReference,
     pendingIntent,
     finishOrderReview,
+    canRestoreCheckout,
+    matchesCheckout,
     type Catalog,
     type Bundle,
     type Kind,
     type Order,
     type Pack,
     type Product,
-    type Intent,
+    type PendingIntent,
 } from './shopTypes';
 import CoinAmount from './CoinAmount';
 import BulkPrice from './BulkPrice';
@@ -49,7 +51,9 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
     const ref = params.get('shop_order');
     const [page, setPage] = useState<Page>('shop');
     const [catalog, setCatalog] = useState<Catalog | null>(null);
-    const [pack, setPack] = useState<Pack | null>(null);
+    const [selectedPack, setPack] = useState<Pack | null>(null);
+    const [resumeOrder, setResumeOrder] = useState<Order | null>(null);
+    const pack = selectedPack ?? (resumeOrder && catalog?.packs.find(p => matchesCheckout(p, resumeOrder)));
     const [product, setProduct] = useState<Product | null>(null);
     const [bundle, setBundle] = useState<Bundle | null>(null);
     const [gacha, setGacha] = useState<Gacha | null>(null);
@@ -77,6 +81,18 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
         d?.showModal();
         return () => d?.close();
     }, []);
+    useEffect(() => {
+        // ブラウザの「戻る」で画面ごと復元されると初期化が走らない。再読み込み時と同じ本人の注文照合を通す。
+        function onPageShow(event: PageTransitionEvent) {
+            if (!event.persisted) return;
+            const previous = pendingIntent(storageKey);
+            if (!previous?.checkoutOpened) return;
+            if (!ref) setRestored(previous.reference);
+            else if (ref === previous.reference) reload(v => v + 1);
+        }
+        window.addEventListener('pageshow', onPageShow);
+        return () => window.removeEventListener('pageshow', onPageShow);
+    }, [storageKey, ref]);
     function showReceipt(id: string | null) {
         setParams(
             (old) => {
@@ -124,6 +140,16 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                         }
                     }
                     if (!controller.signal.aborted) {
+                        // 未払いを確認できたときだけ保留を解除する。再開は次に「お支払いへ進む」を押した時点。
+                        if (canRestoreCheckout(ref, pendingIntent(storageKey), data)) {
+                            finishOrderReview(storageKey, reference, data.reference, null);
+                            setResumeOrder(data);
+                            setPack(null);
+                            setCatalog(null);
+                            setPage('packs');
+                            setRestored(undefined);
+                            return;
+                        }
                         setOrder(data);
                         if (resumeFairy(data, userId)) {
                             if (data.reference === pendingIntent(storageKey)?.reference) sessionStorage.removeItem(storageKey);
@@ -171,12 +197,13 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
         }
         setMissing(null);
         setRestored(undefined);
+        setResumeOrder(null);
         setOrder(null);
         setError('');
         setPurchaseError('');
         setPage('shop');
     }
-    async function purchase(intent: Intent) {
+    async function purchase({ checkoutOpened: _opened, ...intent }: PendingIntent) {
         if (sending.current) return;
         const unresolved = pendingIntent(storageKey);
         if (unresolved && unresolved.reference !== intent.reference) {
@@ -189,11 +216,13 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
         setError('');
         setPurchaseError('');
         try {
+            // タブ内の復元用フラグは再送せず、決済先が返るまでは通信未確認の注文として扱う。
             // 応答が途切れても同じ取引番号で再開する。価格・残高・配布数はサーバーが検証する。
             sessionStorage.setItem(storageKey, JSON.stringify(intent));
             const { data } = await axios.post<Order>('/api/shop/orders', intent, { loadingScope: scope });
             // 同一タブに取引番号を残し、履歴に戻っても自動で再決済しない。
             if (data.checkout_url?.startsWith('https://checkout.stripe.com/')) {
+                sessionStorage.setItem(storageKey, JSON.stringify({ ...intent, checkoutOpened: true }));
                 window.location.assign(data.checkout_url);
                 return;
             }
@@ -211,6 +240,7 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
             if (status === 422 || status === 409 || status === 401 || status === 403 || disabled) {
                 sessionStorage.removeItem(storageKey);
                 setRestored(undefined);
+                setResumeOrder(null);
                 showReceipt(null);
                 setPage('shop');
                 reload((v) => v + 1);
@@ -412,7 +442,8 @@ export default function ShopModal({ userId, onClose }: { userId: number; onClose
                                                 onClick={() => {
                                                     if (pack)
                                                         purchase({
-                                                            reference: orderReference(),
+                                                            reference: resumeOrder && matchesCheckout(pack, resumeOrder)
+                                                                ? resumeOrder.reference : orderReference(),
                                                             kind: 'topup',
                                                             code: pack.code,
                                                             amount_jpy: pack.amount_jpy, bonus_coins: pack.bonus_coins,

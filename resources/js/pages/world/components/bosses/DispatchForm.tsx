@@ -55,7 +55,10 @@ export function Deploy({data,act,headers}:{data:Detail;act:Act;headers:Record<st
         <div className="raid-grid">{fairies.map(row=><button key={row.id} className="raid-card" aria-pressed={f.id===row.id}
             onClick={()=>{select(row.id);setLimit(undefined);choose([]);}}>
             <span><b>{row.name}</b>　Lv {row.level} · {row.type===1?'狩猟':'採集'}<small>HP {row.hp} / {row.max}</small></span>
-            <small>{row.seconds==null?'経路なし':row.seconds+data.now>last?'最終戦に間に合いません':'片道 '+row.seconds+'秒'}</small>
+            {/* 徒歩経路があっても駐屯地から遠すぎる場合は上限を案内する。 */}
+            <small>{row.distance!=null && row.range!=null && row.distance>row.range
+                ? '範囲外（直線'+row.distance+'／上限'+row.range+'マス）'
+                : row.seconds==null?'経路なし':row.seconds+data.now>last?'最終戦に間に合いません':'片道 '+row.seconds+'秒'}</small>
         </button>)}</div>
         {f.hp<f.max && <Heals items={items} heal={item=>act(()=>axios.post(path+'/base/'+f.id,{code:item.code,revision:f.revision}))}/>}
         <h3>持ち込み品 <small>各効果1点 · 派遣中は連戦でも有効</small></h3>

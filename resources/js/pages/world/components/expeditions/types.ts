@@ -22,10 +22,12 @@ export type Fairy = Candidate & {
     drop_rates: Record<ItemRarity, number>;
 };
 type BagLoad = { weight: number; capacity: number };
-export type FairyChoice = FairySummary & { steps?: number; out?: number; bag?: BagLoad; specialty_bonus_percent?: number };
+// 選べない理由が遠征中と区別できるよう、範囲外の妖精にも起点と距離を残す。
+export type FairyChoice = FairySummary & { steps?: number; out?: number; bag?: BagLoad; specialty_bonus_percent?: number; distance?:number; range?:number };
 export type Options = {
     fairies: Fairy[];
     full_fairies: (Candidate & { bag: BagLoad })[];
+    out_of_range?: (Candidate & {distance:number; range:number})[];
     busy_fairies: FairySummary[];
     solo_preparation_seconds: number;
     harvest_seconds: number;

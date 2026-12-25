@@ -1,0 +1,212 @@
+{
+  "rice_grasshopper": {
+    "terrain_code": "farmland", "specialty": 1, "rarity": "normal",
+    "before": {"name":"イナゴ","description":"稲の葉を渡り歩く、つやのある小さなバッタ。"},
+    "after": {"name":"鶏の卵","description":"淡い茶色の殻に包まれた卵。割ると、こんもりした黄身が顔を出す。"}
+  },
+  "pond_loach": {
+    "terrain_code": "farmland", "specialty": 1, "rarity": "rare",
+    "before": {"name":"ドジョウ","description":"水田の泥に潜む、口もとにひげのある魚。"},
+    "after": {"name":"タガメ","description":"水草の間で、太い前脚を折り畳んで待っている。"}
+  },
+  "giant_water_bug": {
+    "terrain_code": "farmland", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"タガメ","description":"水草の間で、太い前脚を折り畳んで待っている。"},
+    "after": {"name":"鴨肉","description":"皮の下に白い脂がのった赤身。火を通すと香ばしい脂がにじむ。"}
+  },
+  "brown_cicada": {
+    "terrain_code": "park", "specialty": 1, "rarity": "normal",
+    "before": {"name":"アブラゼミ","description":"木の幹にまぎれる茶色の翅。鳴き声は遠くまで届く。"},
+    "after": {"name":"鶏肉","description":"ふっくらした骨付きの鶏肉。皮の下にうっすらと脂がのっている。"}
+  },
+  "rhino_beetle_horn": {
+    "terrain_code": "park", "specialty": 1, "rarity": "rare",
+    "before": {"name":"カブトムシの角","description":"先が二股に分かれた、硬くつやのある角。"},
+    "after": {"name":"牛肉","description":"鮮やかな赤身に細かな白い脂が入った牛肉。焼くと豊かな香りが広がる。"}
+  },
+  "jewel_beetle_wing": {
+    "terrain_code": "park", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"タマムシの翅","description":"光の角度で緑から銅色へきらめきが移る翅。"},
+    "after": {"name":"馬肉","description":"深い紅色をした馬の赤身。脂が少なく、薄く切るとほのかな甘みがある。"}
+  },
+  "wakame": {
+    "terrain_code": "coast", "specialty": 2, "rarity": "normal",
+    "before": {"name":"ワカメ","description":"海流に合わせて揺れる、しなやかな褐色の海藻。"},
+    "after": {"name":"流木","description":"潮にもまれ、日にさらされて白くなった枝。乾くと驚くほど軽い。"}
+  },
+  "watercress": {
+    "terrain_code": "river", "specialty": 2, "rarity": "normal",
+    "before": {"name":"クレソン","description":"流れ際に育った、丸い葉とぴりっとした香りの水草。"},
+    "after": {"name":"綺麗な水","description":"川底の小石までくっきり見える澄んだ水。すくうと手のひらがひんやりする。"}
+  },
+  "nonbiting_midge": {
+    "terrain_code": "hotspring", "specialty": 1, "rarity": "normal",
+    "before": {"name":"ユスリカ","description":"湯の流れのそばを群れになって漂う小さな虫。"},
+    "after": {"name":"温泉卵","description":"湯の熱でゆっくり温まった卵。やわらかな白身の中に、とろりとした黄身が隠れている。"}
+  },
+  "small_stag_beetle": {
+    "terrain_code": "forest", "specialty": 1, "rarity": "normal",
+    "before": {"name":"コクワガタ","description":"小さくても立派な大あごで、樹皮のすき間につかまる。"},
+    "after": {"name":"鹿肉","description":"森を駆けるシカの引き締まった赤身。脂が少なく、深い紅色をしている。"}
+  },
+  "sika_antler": {
+    "terrain_code": "forest", "specialty": 1, "rarity": "rare",
+    "before": {"name":"ニホンジカの落ち角","description":"森の地面に落ちた枝角。根元に丸い跡がある。"},
+    "after": {"name":"シカの落ち角","description":"春の森に落ちたシカの枝角。根元には丸い跡が残っている。"}
+  },
+  "copper_pheasant_feather": {
+    "terrain_code": "mountain", "specialty": 1, "rarity": "normal",
+    "before": {"name":"ヤマドリの羽","description":"斜面の落ち葉にまぎれた、赤褐色の縞が美しい羽。"},
+    "after": {"name":"ウサギの肉","description":"淡い桃色をしたウサギのもも肉。きめの細かい身が骨を包んでいる。"}
+  },
+  "boar_tusk": {
+    "terrain_code": "mountain", "specialty": 1, "rarity": "rare",
+    "before": {"name":"イノシシの牙","description":"山道で見つけた、弓なりに曲がった丈夫な牙。"},
+    "after": {"name":"猪皮","description":"短く硬い毛の生えたイノシシの皮。厚みがあり、引っ張っても破れにくい。"}
+  },
+  "golden_eagle_tail": {
+    "terrain_code": "mountain", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"イヌワシの尾羽","description":"尾根を渡る大きな翼を思わせる、幅の広い尾羽。"},
+    "after": {"name":"馬のたてがみ","description":"峠の枝に引っかかっていた長い栗毛。光にかざすと一筋ずつつやめく。"}
+  },
+  "alpine_accentor_feather": {
+    "terrain_code": "high_mountain", "specialty": 1, "rarity": "normal",
+    "before": {"name":"イワヒバリの羽","description":"岩肌に似たまだら模様の、山風に強い小さな羽。"},
+    "after": {"name":"羊肉","description":"山の草を食べて育った羊の骨付き肉。白い脂に独特の香りがある。"}
+  },
+  "stoat_winter_fur": {
+    "terrain_code": "high_mountain", "specialty": 1, "rarity": "rare",
+    "before": {"name":"オコジョの冬毛","description":"岩陰にひと房残った、きめの細かな白い毛。"},
+    "after": {"name":"獣骨","description":"岩場に残された頑丈な獣の骨。長い年月をかけて白く磨かれている。"}
+  },
+  "ptarmigan_feather": {
+    "terrain_code": "high_mountain", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"ライチョウの白羽","description":"雪の上でようやく輪郭が分かる、真っ白な羽。"},
+    "after": {"name":"オコジョの冬毛","description":"岩陰にひと房残った、きめの細かな白い毛。"}
+  },
+  "dwarf_pine_cone": {
+    "terrain_code": "high_mountain", "specialty": 2, "rarity": "normal",
+    "before": {"name":"ハイマツの球果","description":"地面をはう松がつけた、鱗片の固い小さな球果。"},
+    "after": {"name":"岩塩","description":"山肌の地層から掘り出した薄桃色の塩。割れ目に四角い結晶が並ぶ。"}
+  },
+  "sea_lettuce": {
+    "terrain_code": "shallow_sea", "specialty": 2, "rarity": "normal",
+    "before": {"name":"アオサ","description":"浅い岩場に広がる、薄く鮮やかな緑の海藻。"},
+    "after": {"name":"ワカメ","description":"海流に合わせて揺れる、しなやかな褐色の海藻。"}
+  },
+  "red_seabream": {
+    "terrain_code": "sea", "specialty": 1, "rarity": "rare",
+    "before": {"name":"マダイ","description":"淡い紅色の魚体に、青い小さな斑点が散る。"},
+    "after": {"name":"クロマグロ","description":"大海を泳ぎ続ける、太く流線形の体をした魚。"}
+  },
+  "bluefin_tuna": {
+    "terrain_code": "sea", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"クロマグロ","description":"大海を泳ぎ続ける、太く流線形の体をした魚。"},
+    "after": {"name":"クジラ肉","description":"深いえんじ色をしたクジラの肉。片側に厚い脂の層がある。"}
+  },
+  "ambergris": {
+    "terrain_code": "sea", "specialty": 2, "rarity": "super_rare",
+    "before": {"name":"竜涎香","description":"長い漂流を経て浜に届いた、独特な香りを持つ塊。"},
+    "after": {"name":"白珊瑚","description":"海底で枝を広げていた乳白色の珊瑚。折れた枝先には小さな穴が並ぶ。"}
+  },
+  "alfonsino": {
+    "terrain_code": "deepsea", "specialty": 1, "rarity": "rare",
+    "before": {"name":"キンメダイ","description":"大きな目が淡い光を拾う、深場の赤い魚。"},
+    "after": {"name":"クラゲのゼリー","description":"クラゲから採れる薄紫色のゼリー。水を含んでぷるぷると震える。"}
+  },
+  "vent_chalcopyrite": {
+    "terrain_code": "deepsea", "specialty": 2, "rarity": "super_rare",
+    "before": {"name":"黒煙突の黄銅鉱","description":"海底の煙突の壁から採れた、真鍮色に光る結晶。"},
+    "after": {"name":"深淵灯の真珠","description":"真珠の芯で青い光が点滅する。深海生物の灯りに似ている。"}
+  },
+  "abyss_light_pearl": {
+    "terrain_code": "deepsea", "specialty": null, "rarity": "epic",
+    "before": {"name":"深淵灯の真珠","description":"真珠の芯で青い光が点滅する。深海生物の灯りに似ている。"},
+    "after": {"name":"竜涎香","description":"長い漂流を経て浜に届いた、独特な香りを持つ塊。"}
+  },
+  "water_strider": {
+    "terrain_code": "wetland", "specialty": 1, "rarity": "normal",
+    "before": {"name":"アメンボ","description":"長い脚で水面を支え、小さな波紋を残して滑る。"},
+    "after": {"name":"アマガエル","description":"水辺の葉の上で雨を待つ小さなカエル。指先の吸盤で茎にしがみつく。"}
+  },
+  "diving_beetle": {
+    "terrain_code": "wetland", "specialty": 1, "rarity": "rare",
+    "before": {"name":"ゲンゴロウ","description":"つるりと丸い体。櫂のような後ろ脚で水をかく。"},
+    "after": {"name":"アオダイショウ","description":"草の間を音もなく進む青みがかったヘビ。ときおり舌先で空気を探る。"}
+  },
+  "diving_bell_spider": {
+    "terrain_code": "wetland", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"ミズグモ","description":"水の中につくった空気の部屋で過ごすクモ。"},
+    "after": {"name":"白鷺の卵","description":"湿地の葦の間で見つかる淡い水色の卵。すぐそばに白い羽が落ちていた。"}
+  },
+  "gull_feather": {
+    "terrain_code": "bridge", "specialty": 1, "rarity": "normal",
+    "before": {"name":"ユリカモメの羽","description":"風に運ばれて欄干に残った、白く軽い羽。"},
+    "after": {"name":"ハトの肉","description":"小ぶりながら弾力のあるハトの胸肉。切り口は濃い赤色をしている。"}
+  },
+  "shrub_locust": {
+    "terrain_code": "base", "specialty": 1, "rarity": "normal",
+    "before": {"name":"ツチイナゴ","description":"枯れ草に溶け込む薄茶色の、がっしりしたバッタ。"},
+    "after": {"name":"ネズミの肉","description":"小さな骨のまわりに薄い赤身がついている。ひとつかみで何切れも運べる。"}
+  },
+  "desert_locust": {
+    "terrain_code": "desert", "specialty": 1, "rarity": "normal",
+    "before": {"name":"サバクトビバッタ","description":"砂色の草地から、長い後ろ脚で勢いよく跳ねる。"},
+    "after": {"name":"サソリ","description":"熱い砂を避けて石の下に潜むサソリ。気配を感じると尾の先の針を高く掲げる。"}
+  },
+  "scorpion_molt": {
+    "terrain_code": "desert", "specialty": 1, "rarity": "rare",
+    "before": {"name":"サソリの抜け殻","description":"はさみから反った尾まで、形がそのまま残った殻。"},
+    "after": {"name":"ラクダの脂","description":"ラクダのこぶに蓄えられた乳白色の脂。日差しを浴びると少しずつ透き通る。"}
+  },
+  "fennec_ear_fur": {
+    "terrain_code": "desert", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"フェネックの耳毛","description":"砂粒がついても軽く払える、細く柔らかな耳の毛。"},
+    "after": {"name":"キツネの肉","description":"山吹色の毛がひと房ついたキツネの肉。赤身には細い筋が通っている。"}
+  },
+  "stonefly": {
+    "terrain_code": "valley", "specialty": 1, "rarity": "normal",
+    "before": {"name":"カワゲラ","description":"きれいな渓流の石にしがみつく、水辺の小さな虫。"},
+    "after": {"name":"魚の卵","description":"渓流の砂利の間に集まった橙色の粒。透き通った薄い膜に包まれている。"}
+  },
+  "blue_flycatcher_feather": {
+    "terrain_code": "valley", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"オオルリの青羽","description":"木漏れ日の下でも目を引く、瑠璃色の小さな羽。"},
+    "after": {"name":"オオサンショウウオ","description":"清流の岩陰に潜む大きなサンショウウオ。まだら模様の背中は川底の石にそっくり。"}
+  },
+  "snow_aphid": {
+    "terrain_code": "snowfield", "specialty": 1, "rarity": "normal",
+    "before": {"name":"ユキムシ","description":"白い綿を背負い、雪片のようにふわりと漂う虫。"},
+    "after": {"name":"白うさぎ","description":"雪にまぎれる白い毛並み。新雪に足跡を残していく。"}
+  },
+  "white_rabbit": {
+    "terrain_code": "snowfield", "specialty": 1, "rarity": "rare",
+    "before": {"name":"白うさぎの毛皮","description":"雪原の白うさぎの毛皮。細かい綿毛の層が空気を含み、指先を温める。"},
+    "after": {"name":"白狐","description":"雪原を静かに歩く白いキツネ。吹雪の中でも金色の瞳がよく目立つ。"}
+  },
+  "mountain_hawk_plume": {
+    "terrain_code": "sacred-peak", "specialty": 1, "rarity": "normal",
+    "before": {"name":"クマタカの羽","description":"峠に舞い落ちた一枚。褐色の縞が羽先までくっきりと続く。"},
+    "after": {"name":"ヤギの肉","description":"霊峰の岩場を駆けるヤギのすね肉。締まった赤身の中心に丸い骨がのぞく。"}
+  },
+  "scarlet_briar": {
+    "terrain_code": "demon-realm", "specialty": 2, "rarity": "normal",
+    "before": {"name":"紅棘のつる","description":"深紅の葉をつけるつる。鋭い棘が根元へ向かって伸びている。"},
+    "after": {"name":"オトギリソウ","description":"魔境の岩陰に咲く黄色い花。小さな葉を光に透かすと細かな点が浮かぶ。"}
+  },
+  "sun_rooster_plume": {
+    "terrain_code": "great-farm", "specialty": 1, "rarity": "super_rare",
+    "before": {"name":"陽鶏の尾羽","description":"大農場に朝を告げる雄鶏の飾り羽。朱から深緑へと色が移ろう。"},
+    "after": {"name":"陽鶏の卵","description":"朝日を浴びると殻の金色の模様が輝く。手に取るとほのかに温かい。"}
+  },
+  "honey_pumpkin": {
+    "terrain_code": "great-farm", "specialty": 2, "rarity": "rare",
+    "before": {"name":"蜜かぼちゃ","description":"よく熟した橙色のかぼちゃ。焼くと蜜のような甘い香りがする。"},
+    "after": {"name":"蜂蜜","description":"果樹園の花からミツバチが集めた琥珀色の蜜。あとに花の香りが残る。"}
+  },
+  "water_caltrop": {
+    "terrain_code": "lake", "specialty": 2, "rarity": "normal",
+    "before": {"name":"ヒシの実","description":"湖に浮かぶ葉の下で実る。硬い殻の両端に、反り返った角がある。"},
+    "after": {"name":"ドクダミ","description":"湖畔の日陰に群生する薬草。ハート形の葉をもむと独特の香りが立つ。"}
+  }
+}

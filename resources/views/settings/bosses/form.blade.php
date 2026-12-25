@@ -73,8 +73,15 @@
         </div>
     </fieldset>
     {{-- 参加と貢献は同じ品目を異なる割合で抽選する。討伐の品目と行数は独立。 --}}
-    @php($grades = ['normal'=>'ノーマル', 'rare'=>'レア', 'super_rare'=>'スーパーレア', 'epic'=>'エピック'])
-    <script type="application/json" id="drop-items">@json($items->values())</script>
+    @php
+        $grades = ['normal'=>'ノーマル', 'rare'=>'レア', 'super_rare'=>'スーパーレア', 'epic'=>'エピック'];
+        // 収穫品の画像が未制作でも、登録済みの行と追加候補の両方で品名と等級は表示する。
+        $dropItems = $items->map(function ($item) {
+            $path = 'assets/images/items/'.rawurlencode($item->category).'/'.rawurlencode($item->code).'.webp';
+            return (object) [...(array) $item, 'image' => is_file(public_path($path)) ? '/'.$path : null];
+        });
+    @endphp
+    <script type="application/json" id="drop-items">@json($dropItems->values())</script>
     @foreach(['参加貢献ドロップ', '討伐ドロップ'] as $group => $title)
         @php($columns = $group === 0 ? [0=>'参加', 1=>'貢献'] : [2=>'討伐'])
         <fieldset data-drops="{{ $group }}">
@@ -98,13 +105,13 @@
                 <thead><tr><th>品目名</th>@foreach($columns as $pool)<th>{{ $pool }} %</th>@endforeach<th>操作</th></tr></thead>
                 <tbody>
                 @foreach($values['drop_ids'][$group] as $i => $id)
-                    @php($item = $items->get($id))
+                    @php($item = $dropItems->get($id))
                     <tr>
                         {{-- 素材名はマスタの表示専用。品目が消えても割合が次の行にずれないよう残す。 --}}
                         <th scope="row">
                             <input type="hidden" name="drop_ids[{{ $group }}][]" value="{{ $id }}">
                             <div class="portrait">
-                                <img alt="" @if($item) src="/assets/images/items/{{ rawurlencode($item->category) }}/{{ rawurlencode($item->code) }}.webp" @else hidden @endif>
+                                <img alt="" @if($item?->image) src="{{ $item->image }}" @else hidden @endif>
                                 <div><span>{{ $item?->name ?? '削除済みの品目' }}</span><small>{{ $item ? $grades[$item->rarity] : '外してください' }}</small></div>
                             </div>
                         </th>

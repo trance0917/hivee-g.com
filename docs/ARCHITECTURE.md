@@ -146,10 +146,11 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 ### シーンのBGMとクリック効果音
 
-- 「設定」→「BGM」の切り替えは[再生設定](../resources/js/audio/bgmPreference.ts)で管理し、ブラウザの `localStorage` に `hivee.bgm` として保存する。既定はON。OFFでは音源取得と操作待ちを止め、効果音は変更しない。
+- [初回の音設定と変更画面](../resources/js/audio/AudioSettings.tsx)は、初期データ取得後、ログイン中の本人の `user.audio_preferences` が未設定ならプロフィール入力やログイン報酬より先に表示する。ゲストと未回答者は無音。旧ブラウザ設定は引き継がない。
+- [再生設定](../resources/js/audio/audioPreferences.ts)はアカウント単位で `users.audio_preferences`（JSON）に保存する。NULLは未選択。両方OFFも選択済み。[保存API](API.md#settings)の成功後に選んだ音のみ有効にする。ワールドの「設定」→「音の設定」から個別に変更でき、OFFは保存を待たずに停止する。別端末では次の起動・再読み込み時に反映される。
 - ワールド画面は `useSceneBgm('bgm-2')` でBGMをループ再生する。シーンを管理するコンポーネントでこのフックに渡す曲名を変えると切り替わり、`null` または画面離脱で停止する。自動再生が制限されたときは次のクリック・キー操作で開始する。[BGMの登録・再生処理](../resources/js/audio/useSceneBgm.ts)
 - BGMは `public/assets/sound/bgm/{曲名}.mp3` に置く。`bgm-1` から `bgm-5` を指定でき、再生する曲だけを取得する。音源は `bgm-1`、`bgm-2`、`bgm-3` の3曲。`bgm-3` は探索用に作曲した「星露の精霊樹」（60秒ループ）。
-- 効果音は `public/assets/sound/effect/` にMP3を置き、ファイル名から拡張子を除いた名前を `effectNames` に追加する。ゲーム起動時に登録音を読み込み・デコードし、例えば `<button sound-effect="click-1">` のクリックで再生する。同じ音の再生中は連打を無視する。[効果音の登録・再生処理](../resources/js/audio/soundEffects.ts)
+- 効果音は `public/assets/sound/effect/` にMP3を置き、ファイル名から拡張子を除いた名前を `effectNames` に追加する。効果音ONのときだけ登録音を読み込み・デコードし、例えば `<button sound-effect="click-1">` のクリックで再生する。同じ音の再生中は連打を無視する。OFFでは地図操作の音も止める。[効果音の登録・再生処理](../resources/js/audio/soundEffects.ts)
 - 上部の村名と照準の操作音は `click-1`。地図のH3セルは個別のHTML要素を持たないため、MapLibreがマスのクリックを判定したときに `playSoundEffect('click-2')` を呼ぶ。
 
 ### API通信中の表示
@@ -164,19 +165,22 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 ### ワールドショップ
 
-`/world` の右上メニューからショップを開く。購入依頼は送信前にユーザー別の `sessionStorage` に保存し、応答が途切れた場合も同じ取引番号で照会・再試行する。明細の戻りURLを開く操作は読み取り専用。ショップの通信は共通の `PanelFrame` にローディングを表示する。[ShopModal.tsx](../resources/js/pages/world/components/shop/ShopModal.tsx)
+`/world` の画面上部にある「ショップ」から商品一覧を直接開く。購入依頼は送信前にユーザー別の `sessionStorage` に保存し、応答が途切れた場合も同じ取引番号で照会・再試行する。明細の戻りURLを開く操作は読み取り専用。ショップの通信は共通の `PanelFrame` にローディングを表示する。[ShopModal.tsx](../resources/js/pages/world/components/shop/ShopModal.tsx)
 
 | 担当 | 確認する箇所 |
 |---|---|
-| 商品・プラン | [shop.php](../config/shop.php) に販売候補・絞り込み・コイン購入プランを設定する。[ShopCatalog](../app/Services/ShopCatalog.php) は価格が設定された品目を `items.shop_price_coins` の単価で掲載する。 |
+| 商品・プラン | [shop.php](../config/shop.php) に販売候補・絞り込み・コイン購入プランを設定する。[ShopCatalog](../app/Services/ShopCatalog.php) は価格が設定された品目を `items.shop_price_coins` の単価で掲載する。[討伐用品](SHOP.md#boss-supplies)の効果表示には[派遣時と同じ定義](../app/Services/Bosses/Catalog.php)を使う。 |
 | 注文・履歴API | [ShopController](../app/Http/Controllers/Api/ShopController.php) が購入依頼を検証し、ログインユーザー本人の残高・履歴・明細を返す。 |
 | 取引の確定 | [ShopCheckout](../app/Services/ShopCheckout.php) が購入者の行をロックして取引番号を照合し、注文・コイン仕訳・商品購入時の倉庫加算を一括で確定する。 |
 | 決済後の明細 | [ShopModal](../resources/js/pages/world/components/shop/ShopModal.tsx) はStripeの保留注文だけ [本人の注文照合](../app/Http/Controllers/Api/ShopController.php) を呼ぶ。既存セッションを照会し、Webhookと同じ `StripeCheckout::reconcile` で一度だけ確定する。待機中の再取得は明細GETに限定し、画面を閉じると止める。 |
+| 決済画面からのブラウザバック | Stripeの決済先を受け取ったらタブ内の保留情報に `checkoutOpened` を記録する。再読み込み時と `pageshow` によるキャッシュ復元時に注文を照合し、[再開条件](../resources/js/pages/world/components/shop/shopTypes.ts)を満たすときだけプラン選択を復元する。決済先URLは保存しない。 |
 | 本番鍵と注文モード | [StripeCheckout::live()](../app/Services/StripeCheckout.php) は通常鍵・制限付き鍵の本番判定を購入受付と商品登録で共有する。注文時の `shop_orders.stripe_live` を決済セッションの `livemode` と照合する。 |
 | カード決済 | [StripeCheckout::sessionParameters()](../app/Services/StripeCheckout.php) で本番の都度価格とテスト用の登録済み価格に共通の `allowed_payment_method_types` を設定する。[両方の送信内容を検証](../tests/Unit/StripeCheckoutTest.php)。 |
 | 本番の商品登録 | [shop:stripe-coins](../app/Console/Commands/RegisterStripeCoins.php) は販売プランをStripeと照合し、`--apply` と確認入力で不足分だけ登録する。[本番での手順](SHOP.md#hivee本番のコイン商品登録)。本番Checkoutの価格指定は従来どおり。 |
 | 実決済・期限 | [StripeCheckout](../app/Services/StripeCheckout.php) と [ShopWallet](../app/Services/ShopWallet.php) が決済通知、購入単位の残高・配賦、失効を管理。[接続と検証](SHOP.md#stripe接続時の引き継ぎ)。[Hiveeサンドボックス](SHOP.md#hiveeサンドボックスの税込コイン決済)では注文日時と購入条件から登録済みの税込価格を選び、Stripe Taxで計算する。 |
-| 運営 | `Settings/OperationsController` は調査・売上・問い合わせ、`Settings/RewardsController` は配布・宝箱・討伐工房を担当。いずれも既存の管理Basic認証。公開の `/contact` は support_requests に保存し、返信は手動。FAQは `/faq`、メンテナンス画面は `errors/503.blade.php`。 |
+| 運営 | `Settings/OperationsController` は調査・売上・問い合わせ、`Settings/RewardsController` は宝箱・討伐工房を担当。いずれも既存の管理Basic認証。公開の `/contact` は support_requests に保存し、返信は手動。FAQは `/faq`、メンテナンス画面は `errors/503.blade.php`。 |
+| [プレゼント管理](VILLAGE_PROGRESSION.md#operator-gifts) | [GiftController](../app/Http/Controllers/Settings/GiftController.php) と [作成画面](../resources/js/settings/gifts.tsx)。[差分](../database/migrations/2026_12_26_010000_schedule_operator_gifts.php)で旧単品を明細・配布回に移し、旧受取番号を維持。`operator_gifts` に配布設定、`operator_gift_items` に品目、`operator_gift_templates` に宛先と日時を除く内容を保存。 |
+| 予約と受取 | [OperatorGifts](../app/Services/OperatorGifts.php) の `gifts:publish` を毎分実行。予定日時の索引から最大100設定を選び、行ロック下で1設定1回分の `operator_gift_deliveries` を発行して次回を更新する。未処理分は次の実行で追いつく。設定と予定日時の一意制約、本人と配布回番号の `player_reward_claims` 一意制約で再送を防止。受取はユーザーのロック下で全在庫と無償コインを同時に確定。[テスト](../tests/Feature/AdventureTest.php) |
 | ガイドと収穫 | `AdventurePanel` をガイド表示時に読み込む。`AdventureRewards` が本人の進捗・受取を確定し、`TreasureChests` は遠征・GPSの収穫確定時に共通の箱を移す。 |
 
 価格表、履歴の調査手順、並列テストの実行方法は[ショップ仕様](SHOP.md)を参照。
@@ -207,6 +211,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - [村民手帳](../resources/js/pages/world/components/social/ResidentBook.tsx)の「探索実績」から[狩場の地図](../resources/js/pages/world/components/social/ResidentGroundMap.tsx)を開いたときにだけ、手帳の対象者の `hunting-grounds` を取得する。[実績の集計](../app/Services/ResidentRecord.php)と訪問・達成の条件を共有し、[H3セルと中心点](../resources/js/pages/world/map/residentGrounds.ts)を2色で描画する。ワールドの選択・視点は維持し、閉じると地図を破棄する。現地収穫だけで訪れた狩場は本人以外の地図・探索集計から除く。
 - 村の詳細は最初に件数・収穫品を取得する。村人か妖精を開いた時だけ `GET /api/villages/{hex}/residents` または `GET /api/villages/{hex}/fairies` を呼ぶ。応答は `data` と `next_cursor`。「もっと見る」は `next_cursor` を次のリクエストの `cursor` に渡す。1回50件で、末尾では `next_cursor` がNULLになる。[一覧API](../app/Http/Controllers/Api/VillageRosterController.php)・[一覧の画面部品](../resources/js/pages/world/components/panels/VillageRoster.tsx)
 - 村詳細の `can_join` は中心の「村人」、`can_station` はそのマスの「駐屯中の妖精」と名前プレビューを制御する。空き地・周囲では駐屯欄のみ表示できる。収穫品の表示は独立。村長名は在籍確認済みの `mayor_user_id` で村民手帳を開き、村人一覧は各行の `is_mayor` で印を付ける。
+  - 名前プレビューと駐屯一覧は、所有する妖精のIDに一致する名前・紋章だけをボタンにする。押すと行き先選択を解除し、村の情報から右下の顔と同じ `FairyDock` の操作カードに切り替える。
 - 村人は入村日順に名前・サムネイル・入村日を表示する。妖精は駐屯開始順に系統アイコン・名前・Lv・所有者の所属村を表示する。所属村から駐屯地までの距離は、個人・所属村の補正を入れずに求める通行可能な最小コスト経路の歩数。同じ村か経路不明なら村名だけを表示する。どちらの一覧も同じ日時はID順、日時不明は末尾とする。
 - 妖精は初回作成、購入後の選択確定、移動の到着時に `characters.stationed_at` を記録する。出発と同時に駐屯を解除し、移動中と購入後の未選択枠はどちらの村にも数えない。村詳細・妖精一覧の取得でもその村への期限済み移動を確定し、予定到着時刻を記録する。移行前の駐屯日時は推定しない。
 - 村詳細の回帰テストは、移動中の両村の件数、遅れて到着処理した場合の駐屯日時、迂回経路の歩数、同日時・日時不明を含む52件のページ境界を検証する。[機能テスト](../tests/Feature/CreateCharacterTest.php)・[駐屯開始日時のマイグレーション](../database/migrations/2026_12_05_040000_add_stationed_at_to_characters.php)
@@ -239,7 +244,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - **通常の地図の村境**　画面端の周囲マスから中心まで含むよう余白を取って取得する。通常の範囲応答の `center_hex_id` ごとに登録済みの土地を結合し、村選択と同じ形で外周を緑、中心を金色にする。旧来の1マス村は中心だけ。全村の描画データを1つのGeoJSONにまとめ、ズームに応じて線幅と濃さを調整する。目的地や所属村・駐屯地の目印はその上に描く。
 - **通常の地図**　初回は未選択。所属村は明るい緑、妖精の滞在セルは明るい青で、`villageHighlightLayer.ts` が縁の内外にグラデーションを重ねる。外側の光は表示専用で、隣接セルの選択範囲やH3判定は変えない。同じセルが両方に該当する場合は緑の縁から内側の青へつなげて表示する。クリック座標からH3セルIDを求め、独立した選択レイヤーで扱う。
 - 所有妖精の `characters[].stay_village` に滞在村のH3 IDと座標を含める。狩猟・採集に対応するGLBはセルの南東側から配置し、精霊樹を置く中央を空ける。同じセルの追加個体は東側で北へずらして描画する。右下の妖精の「現在地」または「出発地」で滞在村に、左上の照準で所属村に視点を移動する。
-- 自分の所属村では精霊樹の手前に[村人モデル](../public/assets/images/characters/map-villager-girl.glb)を1人、基準サイズの1.2倍で表示する。移籍時にはユーザーの所属村に追従する。妖精の駐屯数・操作対象には含めない。`idle` で呼吸とまばたきを再生し、村人が画面外なら村人のための再描画は要求しない。
+- 自分の所属村では精霊樹の手前に[村人モデル](../public/assets/images/characters/map-villager-girl.glb)を1人、基準サイズの1.2倍で表示する。移籍中は地図・右下の妖精を隠し、村人だけを経路上に描く。村人の待機GLBに歩行時の手足の動きを付け、タップ時は経路と残り時間を表示する。妖精の駐屯数・操作対象には含めない。`idle` で呼吸とまばたきを再生し、村人が画面外なら村人のための再描画は要求しない。
 - 狩猟・採集・村人のGLBは同じファイル名で差し替える。更新時は[地図の描画処理](../resources/js/pages/world/map/worldModelLayer.ts)の `CHARACTER_MODEL_VERSION` を上げて、3体の読み込みURLの `?v=` を更新する。妖精の `Head` ノードはマップのタップ範囲の計算にも使う。
 - 村旗があるマスは範囲取得APIの `flag_url` を使い、[村旗の描画処理](../resources/js/pages/world/map/villageFlags.ts)で中心から下端までの45%の位置に表示する。マスの表示サイズから求めた基準幅に、初期ズーム13では1.3倍（最大42px）、ズーム12以下では1.5倍の補正をかける。最小サイズは18px。ズーム11以上で左下のクリスタルが近い場合は右へ寄せる。村旗の保存・削除に成功したら表示範囲を再取得する。
 - [登録済みマスの白い境界線](../resources/js/pages/world/map/registeredHexLayer.ts)は幅1px。初期ズーム13以上で不透明度70%、11で55%、10で0%とし、間は滑らかに変える。管理画面のマス選択地図も同じ線を使う。村旗は10まで表示し、10未満で隠す。地形色、所属村・駐屯地の縁取りは維持する。
@@ -362,7 +367,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 湖の初期値は `can_pass=1`、`is_developable=0`、`is_territory_eligible=1`。川と同様、周囲6マスに編入でき、マスごとの設定を優先する。`Terrain::NO_SETTLEMENT` には含めない。移動係数は5（補正前は1マス50秒）、基本収穫時間は60秒。
 
-適用後は、次の照会で湖の登録内容を確認できる。狩猟（1）・採集（2）は各3行、共通（NULL）はエピック1行になる。品名は[画像一覧](images/lake-harvest-20261222.png)と照合し、各画像は `public/assets/images/items/harvest/{item_code}.webp` で確認する。
+適用後は、次の照会で湖の登録内容を確認できる。狩猟（1）・採集（2）は各3行、共通（NULL）はエピック1行になる。[素材への変更](#harvest-materials)後の採集レアは「蒸留水」、共通エピックは「湖月の真珠」。各画像は `public/assets/images/items/harvest/{item_code}.webp` で確認する。
 
 ```sql
 SELECT t.code AS terrain_code, t.can_pass, t.is_developable, t.is_territory_eligible,
@@ -381,7 +386,22 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 
 墓地の初期値は湖と同じく `can_pass=1`、`is_developable=0`、`is_territory_eligible=1`。マスごとの設定を優先し、`Terrain::NO_SETTLEMENT` には含めない。移動係数は1（補正前は1マス10秒）、基本収穫時間は60秒。
 
-上のSQLの `'lake'` を `'cemetery'` に替え、狩猟3品・採集3品・共通エピック1品を[画像一覧](images/cemetery-harvest-20261222.png)と照合する。
+上のSQLの `'lake'` を `'cemetery'` に替え、狩猟3品・採集3品・共通エピック1品を[通常枠](terrain_resources_proposal.md)と[共通枠](TERRAIN_EPICS.md)の一覧で照合する。
+
+<a id="harvest-materials"></a>
+### 地形収穫品を素材へ変更
+
+[差分マイグレーション](../database/migrations/2026_12_25_231000_replace_terrain_harvest_materials.php)が[新旧対応表](../database/data/2026_12_25_harvest_materials.json)に沿って狩猟5品・採集16品・共通エピック12品の名称と説明を更新する。分類が収穫物で、コードと地形・系統・レア度が一致し、他の地形枠で共有していない品だけを対象にする。名前と説明はそれぞれ変更前の値と一致する場合だけ更新する。巻き戻し時も同様に変更後の値と比較する。
+
+[次の差分](../database/migrations/2026_12_26_020000_refresh_terrain_materials.php)で[21地形の42枠](../database/data/2026_12_26_harvest_materials.json)を更新する。雪原の狩猟レアは両方の差分に含まれるため、変更した枠は通算74枠。地形をまたぐ移動も含め、変更後の全枠で品目IDと品名が重複しないことをトランザクション内で検証してから更新する。対象枠が見つからない場合や分類・割り当て・品名が想定と異なる場合は中止し、独自の説明文は残す。
+
+[追加の差分](../database/migrations/2026_12_26_030000_adjust_terrain_materials.php)で[平地・川・海・渓谷の6枠](../database/data/2026_12_26_harvest_materials_followup.json)を更新する。海の狩猟レアと渓谷の狩猟ノーマルを再変更し、通算78枠になる。芽吹きの杖の材料は平地の採集ノーマルのIDを引き継ぐため、麦2個で製作できる。
+
+[神社と山の差分](../database/migrations/2026_12_26_040000_update_shrine_mountain_harvest.php)で採集ノーマルをそれぞれタケノコ、しいたけに変更し、通算80枠になる。
+
+[11地形の差分](../database/migrations/2026_12_26_060000_update_terrain_materials_and_epics.php)は[狩猟5枠・採集9枠・共通エピック2枠](../database/data/2026_12_26_terrain_materials_and_epics.json)を更新する。うち5枠は再変更で、通算91枠。キンモクセイの花・シカの落ち角・ゼンマイ・アコヤ真珠は移動先の枠に名称・説明・画像を引き継ぐ。42枠・6枠・2枠・16枠の各差分は[同じ検証・更新処理](../database/migrations/support/RefreshTerrainMaterials.php)を使う。
+
+品目IDとコードはそのままなので、以前に入手した分も新しい品名で倉庫や図鑑に表示する。確定時の品名を保存した報酬履歴は書き換えない。ボス報酬や村独自枠の割り当ては変更しない。独自設定で同じ品目IDを参照している場合はそちらでも新しい品名になる。旧画像の復元には変更前のファイルが必要。
 
 <a id="village-territory"></a>
 ### 7マスの開村と所属の単位
@@ -454,6 +474,12 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 
 ### 所属村の移籍
 
+[FairyRange](../app/Services/FairyRange.php) はH3の直線距離と装備込みの範囲を判定する。解像度8の同一基底内は整数座標、五角形周辺・基底をまたぐ場合は既存のNodeとh3-jsで一括計算。駐屯候補は所属村と駐屯地の両方から届くマスに限定する。収穫・討伐の上限は所属村の精霊樹Lv5ごとに1増やし、予約時にも再計算する。装備効果は station_range（駐屯）と hunting_range（収穫・討伐）。加算と割合に対応。
+
+移籍の時刻と経路は users.village_journey、同行者は通常の移動列と travel_path.transfer に記録する。所属変更と出発は同じ取引で確定し、期限到来後は CharacterArrivals が所有者単位で駐屯を確定する。
+
+[TerrainBlessings](../app/Services/TerrainBlessings.php) は精霊樹の奉納と同一取引で個数・土地を抽選する。user_blessings はユーザー・祝福別の累計と受領済み段階、blessing_rewards は全地形共通の段階と無償コイン、blessing_reward_items は各段階の品目・数量・並び順、spirit_tree_events.blessings は再送用の明細。廃村時も個人の累計は残す。新地形を追加するときは対応する blessing_ 品目を登録する。管理画面ではプレゼント管理と [品目一覧](../app/Services/RewardCatalog.php) と [画像付き選択画面](../resources/js/settings/GiftPicker.tsx) を共用。コインは奉納ごとにまとめて ShopWallet::gift で記帳する。
+
 村詳細の `VillageTransferDialog` は `GET /api/villages/{hex_id}/transfer` で移籍前の所属・待機時間・前回の操作番号を取得する。確認後に同じURLへPOSTする。`VillageTransferController` は所有者行をロックし、既存村への入村または新規開村の可否、所属、待機期限、確認時の条件を再検証する。成功時は初期データ形式で新しい所属を返す。
 
 [VillageSuccession](../app/Services/VillageSuccession.php) が移籍・退会の後任を共通の条件で選ぶ。現村長は `GET /api/villages/mayor/successors` か退会確認画面で後任候補を取得できる。指名は候補の `users.id` を `successor_id` に指定する。公開IDの変更や再利用で別の人に引き継がれないよう、確定時は本人と村をロックし、固定IDで候補の所属を再確認する。指定がなければ[貢献度順で引き継ぐ](VILLAGE_PROGRESSION.md#village-mayor)。
@@ -512,7 +538,7 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 | `resources/js/pages/world/components/panels/chatMessages.ts` | 受信・送信済みの発言からタブを問わず最大IDの1件を選ぶ。通知・操作案内は除外。発言の種類と個人の送受信は展開時と同じ色にし、種別はツールチップと読み上げに残す |
 | `resources/js/pages/world/components/panels/BottomPanel.tsx` | PCは地図操作中もチャットを残し、村詳細の高さを調整する。幅767px以下または高さ500px以下では初期表示を最新1件にし、地図操作で縮小。妖精の操作・バッグとチャットを切り替える。縮小しても受信・下書き・表示フィルターは維持する |
 | `resources/js/pages/world/components/panels/FairyDock.tsx` | 右下の顔を横送りし、移動・遠征・討伐に応じて状態と操作を切り替える。重量・経験値は初期データ、収穫バッグは本人用の詳細から読む |
-| `resources/js/pages/world/components/panels/TopPanel.tsx` | 所属村・照準・現地収穫・通知などを配置。幅が狭いときは持ち物・遠征手帳・ガイドを右上メニューに移す |
+| `resources/js/pages/world/components/panels/TopPanel.tsx` | 所属村・照準・現地収穫・ショップ・通知などを配置。幅が狭いときもショップは上部に残し、持ち物・遠征手帳・ガイドを右上メニューに移す |
 | `resources/js/bootstrap.ts` | AxiosとLaravel Echoの初期化 |
 
 ### 妖精のサムネイル
@@ -647,8 +673,10 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
   - [報酬の選択モーダル](../resources/views/settings/login-bonuses/picker.blade.php)は、画面表示時に全品目とカテゴリ別の関連データ（消費効果、装備効果、収穫地）を一括取得する。検索・詳細表示・候補の入れ替えはブラウザ内で完結し、保存時は品目ID・数量・選択数を従来の更新処理で検証する。
 - 「村独自ドロップ」の[村別の配置画面](../resources/views/settings/village-drops.blade.php)は一覧と[地図](../resources/js/settings/villageDrops.ts)の両方から開ける。管理認証下で `GET /settings/village-drops?q=...&hex=...&source=fairy|gps` と `PUT /settings/village-drops/{hex}/{source}` を使う。[保存処理](../app/Services/VillageDropSettings.php)は村をロックし、方式別にスナップショットを照合して残数の巻き戻りを防ぐ。抽選率は方式ごとのテーブルで村IDを主キーに登録・更新する。[抽選処理](../app/Services/VillageSpecialDrops.php)も同じ順序で設定、明細をロックする。
 - [トップとワールドの受取画面](../resources/js/pages/world/components/LoginBonus.tsx)は[照会と確定のAPI](API.md#login-bonus)を使う。[ログイン報酬処理](../app/Services/LoginBonus.php)はユーザー行をロックし、`login_bonus_visits` で日本時間の日付と通算日数をユーザーごとに一意に記録する。OKで確定したときだけ倉庫・図鑑・`login_bonus_claims` の明細を同じトランザクションで更新する。
+  - [受け取り箱](../resources/js/pages/world/components/LoginBonusBox.tsx)と管理画面は[効果の説明](../app/Services/LoginBonusEffects.php)を共用する。プレイヤーの照会ではロック解放後に当日の未受取候補だけを一括取得し、選択時の追加通信を省く。説明は `offer_token` と受取履歴に含めない。
 - [移行処理](../database/migrations/2026_12_15_100000_add_login_bonus_choices.php)は旧受取日を日付順に数え直す。旧明細の `streak_day` は当時の連続日数のまま残し、新規分には通算日数を記録する。履歴の結合キーはユーザーIDと日付。[配布条件と管理方法](VILLAGE_PROGRESSION.md#daily-login-bonus)
 - 「地形別の収穫時間」（`/settings/terrain-harvest`）で地形ごとの遠征滞在秒数を変更する。受付済みの遠征は予約時の秒数で進行する。[遠征の状態と確定タイミング](HARVEST_EXPEDITIONS.md#遠征の状態と確定タイミング)
+- 「地形別ドロップ一覧」（`/settings/terrain-drops`）は[管理用の読み取り処理](../app/Http/Controllers/Settings/TerrainHarvestController.php)で全地形の7枠をまとめて取得する。ボス報酬・村独自枠は含めない。[一覧](../resources/views/settings/terrain-drops.blade.php)で系統・レア度・画像の有無などを絞り込み、品目を押して差し替え案を記録できる。[メモ](../resources/js/settings/terrainDrops.ts)はブラウザ内にだけ保存し、対象の地形・枠・品目が変わったら旧案を表示しない。候補をすべて反映した場合の品名を非表示の地形も含めて照合し、「状態」の「品名の重複」で該当枠を絞り込める。「候補一覧・コピー」は絞り込みに関係なく候補をまとめる。ゲームの設定を変更する処理はない。
 
 <a id="verification"></a>
 ### 検証と共有

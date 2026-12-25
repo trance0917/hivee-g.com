@@ -29,6 +29,7 @@ final class SpiritTreeOffering
             'preferences' => $preferences,
             // 奉納の受付が停止中でも、手持ちの品と単価は確認できる。
             'items' => array_values($this->materials($owner->id, $preferences, $needed)),
+            'blessings' => TerrainBlessings::progress($owner->id, $village->id),
         ];
     }
 
@@ -89,7 +90,10 @@ final class SpiritTreeOffering
             $this->experience->offer($target, $items, $total);
             $target->refresh();
             $treeExp = $target->exp - $beforeExp;
+            // 受領番号の重複確認後、消費・EXP・祝福・累計報酬を同じ取引で確定する。
+            $blessings = TerrainBlessings::grant($user->id, $target->id, $items, $reference);
             $event = [
+                'blessings' => json_encode($blessings, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 'kind' => 'offering', 'importance' => 1, 'village_id' => $target->id, 'user_id' => $user->id,
                 'reference' => $reference, 'before_level' => $before, 'after_level' => $target->level,
                 'total_exp' => $total, 'tree_exp' => $treeExp, 'quantity' => array_sum(array_column($items, 'quantity')),
@@ -141,7 +145,8 @@ final class SpiritTreeOffering
             ->join('item_categories as c', 'c.id', '=', 'i.category_id')
             ->where('s.user_id', $owner)->whereColumn('s.quantity', '>', 's.reserved_quantity')
             ->where(function ($query) use ($needed, $bossCodes) {
-                $query->where('c.code', 'harvest');
+                // 祝福は収穫物と同じ素材扱いだが、再奉納して抽選し直すことはできない。
+                $query->where(fn ($harvest) => $harvest->where('c.code', 'harvest')->where('i.code', 'not like', 'blessing%'));
                 if ($needed) {
                     $query->orWhere(fn ($boss) => $boss->where('c.code', 'other')->whereIn('i.code', $bossCodes)
                         ->whereIn('i.rarity', array_keys($needed)));
@@ -178,9 +183,21 @@ final class SpiritTreeOffering
     /** 再送時も倉庫のゲージだけは最新値を返す。 */
     private function result(int $owner, array $event): array
     {
+        $blessings = isset($event['blessings']) ? json_decode($event['blessings'], true, flags: JSON_THROW_ON_ERROR)
+            : ['received' => [], 'gifts' => []];
+        // 旧版の奉納を再送しても、現在の報酬設定を参照せず受取当時の品目だけを表示する。
+        foreach ($blessings['gifts'] as $index => $gift) {
+            if (!isset($gift['items'])) {
+                $blessings['gifts'][$index] = [
+                    'blessing' => $gift['blessing'], 'threshold' => $gift['threshold'], 'coins' => 0,
+                    'items' => [['name' => $gift['name'], 'quantity' => $gift['quantity']]],
+                ];
+            }
+        }
         return [
             'ok' => true, 'total_exp' => (int) $event['total_exp'], 'tree_exp' => (int) $event['tree_exp'],
             'quantity' => (int) $event['quantity'],
+            'blessings' => $blessings,
             'before_level' => (int) $event['before_level'], 'after_level' => (int) $event['after_level'],
             'usage' => ['used' => WarehouseStock::used($owner), 'capacity' => WarehouseStock::capacity($owner)],
         ];

@@ -6,7 +6,7 @@ import LoginModal from '@/components/LoginModal';
 import ScreenLoading from '@/components/ApiLoading';
 import { useInitialDataStore, useUser } from '@/stores/useInitialDataStore';
 import ProfileSetup from '@/pages/profile/Setup';
-import { installSoundEffects } from '@/audio/soundEffects';
+import { AudioSession } from '@/audio/AudioSettings';
 
 type BootStatus = 'loading' | 'ready' | 'error';
 
@@ -17,8 +17,6 @@ export default function App() {
     const [status, setStatus] = useState<BootStatus>('loading');
     const [showSplash, setShowSplash] = useState(true);
     const [retryCount, setRetryCount] = useState(0);
-
-    useEffect(installSoundEffects, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -46,7 +44,7 @@ export default function App() {
     return (
         <BrowserRouter>
             {status === 'ready' && (
-                <>
+                <AudioSession key={user?.id ?? 'guest'} owner={user?.id} initial={user?.audio_preferences}>
                     <Routes>
                         {/* 初期設定の入力内容はアカウントごとに初期化し、他の画面とはキーを分ける。 */}
                         <Route path="/profile/setup" element={needsProfileSetup
@@ -61,7 +59,7 @@ export default function App() {
                         </Route>
                     </Routes>
                     {!needsProfileSetup && <LoginModal />}
-                </>
+                </AudioSession>
             )}
 
             {showSplash && (

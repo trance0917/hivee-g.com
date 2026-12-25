@@ -30,6 +30,8 @@ class CreateCharacterController extends Controller
         DB::transaction(function () use ($request, $data): void {
             // 同じユーザーからの連打・別タブでの作成を直列化する。
             $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
+            // 移籍中に先回りして新しい妖精だけを駐屯させない。
+            abort_if($user->activeJourney(), 409, '移籍先に到着してから妖精を作成してください。');
             // 購入時に確保した本人の枠を完成させる。再送されても別の枠や確定済みの名前は変更しない。
             if (isset($data['character_id'])) {
                 $fairy = Character::where('user_id', $user->id)->findOrFail($data['character_id']);

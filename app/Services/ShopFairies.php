@@ -20,6 +20,8 @@ class ShopFairies
             $nextSlot++;
         }
         $reason = match (true) {
+            // 移籍中に購入済みの未確定枠を作らない。
+            $user->activeJourney() !== null => '移籍先に到着してから妖精を追加してください。',
             ! $user->village_id || $slots->isEmpty() => '入村して最初の妖精を選んでください。',
             $slots->contains(fn (Character $fairy) => $fairy->specialty === null) => '購入済みの妖精を選択してください。',
             $price === null => '妖精の枠は上限です。',

@@ -11,7 +11,7 @@ class SettingsAccessTest extends TestCase
         config(['settings.username' => 'test-admin', 'settings.password' => 'test-password']);
         $this->withoutVite();
 
-        foreach (['/settings', '/settings/', '/settings/villages', '/settings/api/villages', '/settings/chat-control', '/settings/spirit-tree-sizes', '/settings/items', '/settings/terrain-harvest', '/settings/missing'] as $path) {
+        foreach (['/settings', '/settings/', '/settings/villages', '/settings/api/villages', '/settings/chat-control', '/settings/spirit-tree-sizes', '/settings/items', '/settings/terrain-drops', '/settings/terrain-harvest', '/settings/missing'] as $path) {
             $this->get($path)->assertUnauthorized()->assertHeader('WWW-Authenticate', 'Basic realm="Hivee Settings", charset="UTF-8"');
         }
         $this->postJson('/settings/api/villages')->assertUnauthorized();
@@ -47,7 +47,8 @@ class SettingsAccessTest extends TestCase
             // 公開記事の管理も同じ認証が必要な運営メニューにまとめる。
             'イベント・報酬' => ['announcements', 'bosses', 'treasures', 'gifts', 'forge', 'login-bonuses'],
             '村・精霊樹' => ['villages', 'spirit-tree', 'spirit-tree-sizes'],
-            '収穫・アイテム' => ['items', 'terrain-harvest', 'village-drops'],
+            // 比較表は一覧から直接開けるよう、品目マスタと収穫時間の間に置く。
+            '収穫・アイテム' => ['items', 'terrain-drops', 'terrain-harvest', 'village-drops'],
             'ショップ' => ['shop-bundles', 'shop-gachas'],
         ];
         $menu = [];

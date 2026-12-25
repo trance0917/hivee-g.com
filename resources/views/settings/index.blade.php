@@ -45,7 +45,7 @@
                     // 出現場所と報酬は開催単位で登録する。
                     'settings.bosses' => 'ボス討伐の管理',
                     'settings.treasures' => '隠し宝箱',
-                    'settings.gifts' => 'アイテム配布',
+                    'settings.gifts' => 'プレゼント管理',
                     'settings.forge' => '討伐工房の必要素材数',
                     // ログイン間隔が空いても日数を引き継ぐので、受取画面と呼び名を揃える。
                     'settings.login-bonuses.index' => '通算ログインボーナス',
@@ -58,6 +58,8 @@
                     'settings.villages' => '村の開村設定・登録・削除',
                     // 見た目の比較と、全村に反映される成長条件の変更を分ける。
                     'settings.spirit-tree.index' => '精霊樹の成長条件',
+                    // 奉納数による成長と、個人の累計祝福報酬を分けて管理する。
+                    'settings.blessings.index' => '祝福の累計報酬',
                     'settings.spirit-tree-sizes' => '精霊樹のサイズ比較',
                 ],
             ],
@@ -65,6 +67,8 @@
                 'icon' => 'M20 3C16 6 4 2 4 13a7 7 0 0 0 7 7c9 0 11-10 9-17Z M2 22 15 9',
                 'links' => [
                     'settings.items.index' => 'アイテムマスタ管理',
+                    // 村独自の設定とは別に、通常の地形ごとの全枠を比較する。
+                    'settings.terrain-drops.index' => '地形別ドロップ一覧',
                     'settings.terrain-harvest.index' => '地形別の収穫時間',
                     // 限定品の確率と残数は村ごとに分けて管理する。
                     'settings.village-drops.index' => '村独自ドロップ（妖精・GPS）',

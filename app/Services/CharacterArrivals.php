@@ -48,7 +48,9 @@ class CharacterArrivals
             // 遅れて処理しても、実際の到着予定から自然回復する。
             Bosses\FairyHealth::resume($fairy, $fairy->arrives_at->timestamp);
             // 移動中に開村や周辺への編入があっても、出発時と同じマスの駐屯条件で確定する。
-            if ($destination?->allowsStationing()) {
+            // 一斉移籍後に駐屯可否が変更されても、所属済みの新村に全員を到着させる。
+            if (($destination && ($fairy->travel_path['transfer'] ?? false) && $destination->id === $owner->village_id)
+                || $destination?->allowsStationing()) {
                 $fairy->village_id = $destination->id;
             } elseif ($fairy->station_lost && $owner->village_id) {
                 // 移動元も廃村になっていた場合は、現在の所属村を帰還先にする。

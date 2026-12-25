@@ -15,7 +15,7 @@ class VillageTravelRoutes
     private const COST_SCALE = 10_000;
 
     /** 妖精を先に選ぶ場合は経路列を作らず、到達可能な候補だけを一括で返す。 */
-    public function destinations(string $origin, bool $harvest, bool $allowLocal): array
+    public function destinations(string $origin, bool $harvest, bool $allowLocal, ?int $range = null, ?string $home = null): array
     {
         $cells = DB::table('villages as v')->join('terrains as t', 't.code', '=', 'v.terrain_code')
             ->where('t.movement_cost', '>=', 0)
@@ -67,7 +67,47 @@ class VillageTravelRoutes
                 $result[] = $hex;
             }
         }
-        return $result;
+        if ($range === null) {
+            return $result;
+        }
+        // 遠くの駐屯地からでも、所属村への帰還だけは可能にする。
+        $distance = $this->directDistances($origin, $result, $out);
+        $eligible = array_filter($result, static fn ($hex) =>
+            (!$harvest && $hex === $home) || ($distance[$hex] ?? PHP_INT_MAX) <= $range);
+        // 駐屯を繰り返しても所属村の半径を越えない。狩場は駐屯地だけを起点にする。
+        if (!$harvest && $home !== null && $home !== $origin) {
+            $fromHome = $this->directDistances($home, array_values($eligible), $out);
+            $eligible = array_filter($eligible, static fn ($hex) => ($fromHome[$hex] ?? PHP_INT_MAX) <= $range);
+        }
+        return array_values($eligible);
+    }
+
+    /** 所属村からの距離判定は通行可能な経路を要求しない。 */
+    public function directDistances(string $origin, array $targets, ?array $out = null): array
+    {
+        $distance = FairyRange::distances($origin, $targets);
+        // H3以前の独自キーでは、通行不可を含む隣接関係で最小マス数を求める。
+        if (count($distance) < count($targets)) {
+            if ($out === null) {
+                $out = [];
+                foreach (DB::table('village_neighbors')->select('hex_id', 'neighbor_hex_id')->cursor() as $edge) {
+                    $out[$edge->hex_id][] = $edge->neighbor_hex_id;
+                }
+            }
+            $queue = [$origin];
+            $depth = [$origin => 0];
+            for ($i = 0; isset($queue[$i]); $i++) {
+                $at = $queue[$i];
+                foreach ($out[$at] ?? [] as $next) {
+                    if (!isset($depth[$next])) {
+                        $depth[$next] = $depth[$at] + 1;
+                        $queue[] = $next;
+                    }
+                }
+            }
+            $distance += $depth;
+        }
+        return $distance;
     }
 
     /**
@@ -143,6 +183,9 @@ class VillageTravelRoutes
 
         $routes = [];
         $hexes = array_flip($ids);
+        // 距離は片道だけ計算し、復路には出発時の範囲を再適用しない。
+        $distance = $returnFromDestination ? [] : FairyRange::distances((string) $hexes[$destination],
+            array_map('strval', array_intersect_key($hexes, array_flip($origins))));
         foreach ($origins as $origin) {
             if (isset($best[$origin])) {
                 // 先頭は出発マス。移動距離には次のマスから目的地までを数える。
@@ -158,6 +201,9 @@ class VillageTravelRoutes
                 $seconds = $total * self::SECONDS_PER_COST / (100 * self::COST_SCALE);
                 $route = ['steps' => count($cells) - 1, 'seconds' => (int) ceil($seconds),
                     'path' => array_map(static fn ($id) => (string) $hexes[$id], $cells)];
+                if (!$returnFromDestination) {
+                    $route['distance'] = $distance[$hexes[$origin]] ?? $route['steps'];
+                }
                 $timed = $discounts && array_intersect_key(array_flip(array_slice($cells, 1)), $discounts);
                 $retrace = $withRetrace && $route['steps'] > 1 && ($timed || isset($discounts[$origin]));
                 if ($timed || $retrace) {

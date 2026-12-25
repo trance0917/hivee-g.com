@@ -148,6 +148,36 @@ final class LoginBonusTest extends TestCase
         $this->assertDatabaseMissing('user_harvest_collection', ['user_id' => 1, 'item_id' => 4]);
     }
 
+    public function test_today_previews_effects_per_item_without_changing_the_calendar_or_claim_history(): void
+    {
+        // 同じ日に鈴・花蜜・大鷲・効果のない素材が並んでも、選択前にそれぞれの説明が届く。
+        DB::table('item_categories')->insert(['id' => 2, 'code' => 'other', 'name' => 'その他']);
+        DB::table('items')->insert([
+            ['id' => 7, 'category_id' => 1, 'code' => 'basket_eagle', 'name' => '籠持ちの大鷲', 'description' => null],
+            ['id' => 8, 'category_id' => 2, 'code' => 'stone', 'name' => '石', 'description' => '製作に使う石。'],
+        ]);
+        DB::table('consumable_effects')->insert([
+            ['item_id' => 1, 'effect_code' => 'additional_harvest_draws', 'value' => 1],
+            ['item_id' => 5, 'effect_code' => 'expedition_exp_percent', 'value' => 150],
+        ]);
+        $this->withBasicAuth('editor', 'test')->put(self::SETTINGS, $this->settings(1, 2, [1, 5, 7, 8], 3))->assertRedirect();
+        $this->actingAs(User::findOrFail(1));
+        $offer = $this->postJson(self::API)->assertOk()
+            ->assertJsonPath('items.0.effects.0', '遠征に参加する全員の通常抽選 +1回')
+            ->assertJsonPath('items.1.effects.0', '遠征に参加する全員の獲得経験値が通常の150%に')
+            ->assertJsonPath('items.2.effects.0', '駐屯中の妖精1体のバッグの中身をすべて倉庫へ転送')
+            ->assertJsonPath('items.3.effects', [])->assertJsonPath('items.3.description', '製作に使う石。')
+            ->assertJsonMissingPath('calendar.0.items.0.effects')->assertJsonMissingPath('tomorrow.0.effects')->json();
+        $this->assertDatabaseCount('user_items', 0);
+
+        // 表示専用の説明を更新しても選択は有効で、付与数量や受領済み明細には影響しない。
+        DB::table('items')->where('id', 8)->update(['description' => '新しい説明']);
+        $this->postJson(self::CLAIM, $this->selection($offer, [1, 8]))->assertOk()
+            ->assertJsonPath('rewards.0.quantity', 3)->assertJsonMissingPath('rewards.0.effects')
+            ->assertJsonMissingPath('rewards.1.description');
+        $this->postJson(self::API)->assertOk()->assertJsonPath('received', true)->assertJsonMissingPath('items.0.effects');
+    }
+
     public function test_invalid_or_stale_selections_never_grant_rewards(): void
     {
         $this->withBasicAuth('editor', 'test')->put(self::SETTINGS, $this->settings(1, 2, [1, 2, 3]))->assertRedirect();

@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\DB;
 
 final class AdventureRewards
 {
+    public function __construct(private readonly OperatorGifts $gifts) {}
+
     // 進捗を別カウンターに複写せず、取り消しを除いた実際の帰着・奉納履歴から判定する。
     public function progress(User $player): array
     {
@@ -43,16 +45,7 @@ final class AdventureRewards
             $reward['claimed'] = $claims->contains($id);
         }
         unset($reward);
-        // 配布時点で存在した本人分か全員分だけ。受取済みの大量の配布履歴は表示しない。
-        $gifts = DB::table('operator_gifts as g')->join('items as i', 'i.id', '=', 'g.item_id')
-            ->where(fn ($q) => $q->where('g.user_id', $owner)->orWhere(fn ($all) => $all->whereNull('g.user_id')->where('g.last_user_id', '>=', $owner)))
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('player_reward_claims as c')->where('c.user_id', $owner)
-                ->whereColumn('c.reward_key', 'g.reference'))
-            ->orderBy('g.id')->limit(50)->get(['g.*', 'i.name']);
-        foreach ($gifts as $gift) {
-            $rewards[$gift->reference] = ['key' => $gift->reference, 'label' => $gift->title, 'ready' => true,
-                'claimed' => false, 'item' => $gift->name, 'quantity' => $gift->quantity, 'item_id' => $gift->item_id];
-        }
+        $rewards += $this->gifts->pending($player);
 
         return ['steps' => $steps, 'day' => $day, 'rewards' => array_values($rewards)];
     }
@@ -63,6 +56,12 @@ final class AdventureRewards
             $player = User::lockForUpdate()->findOrFail($owner);
             $claim = ['user_id' => $owner, 'reward_key' => $key];
             if (DB::table('player_reward_claims')->where($claim)->exists()) {
+                return;
+            }
+            // 配布回の番号で再照合し、一覧の件数制限や週替わりの影響を受けないようにする。
+            if (\Illuminate\Support\Str::isUuid($key)) {
+                $this->gifts->claim($player, $key);
+
                 return;
             }
             // 日付を含むキーを照合し、日付変更前のボタンから翌日分を消費させない。
