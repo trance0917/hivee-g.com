@@ -64,6 +64,9 @@ final class ResetTestVillagesTest extends TestCase
             CREATE TABLE notifications (notification_type INTEGER, related_id INTEGER, mail_due_at TEXT);
             INSERT INTO notifications VALUES (400, 8, 'later'), (600, 8, 'later'), (300, 8, 'later');
             SQL);
+        // 旧村の募集文もテスト用初期化で消す。新しい開村時に公開しない。
+        (require database_path('migrations/2026_12_26_080000_add_recruitment_message_to_villages.php'))->up();
+        DB::table('villages')->where('id', 8)->update(['recruitment_message' => '若葉村へ', 'recruitment_updated_at' => now()]);
     }
 
     public function test_preview_and_incorrect_confirmation_never_change_data(): void
@@ -115,6 +118,7 @@ final class ResetTestVillagesTest extends TestCase
             'village_joined_at' => null, 'village_transfer_available_at' => null, 'village_transfer_token' => null]);
         $this->assertDatabaseHas('villages', ['id' => 8, 'hex_id' => 'a', 'center_village_id' => null,
             'mayor_user_id' => null, 'has_had_residents' => 0, 'name' => null, 'flag_filename' => null,
+            'recruitment_message' => null, 'recruitment_updated_at' => null,
             'name_changed_at' => null, 'level' => 1, 'exp' => 0, 'terrain_code' => 'plain',
             'is_developable' => 1, 'is_territory_eligible' => 0]);
         $this->assertDatabaseHas('villages', ['id' => 9, 'terrain_code' => 'river', 'is_territory_eligible' => 1]);

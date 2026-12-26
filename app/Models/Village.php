@@ -16,6 +16,8 @@ use Illuminate\Support\Carbon;
  * @property string $hex_id
  * @property string|null $name
  * @property Carbon|null $name_changed_at
+ * @property string|null $recruitment_message
+ * @property Carbon|null $recruitment_updated_at
  * @property string $terrain_code
  * @property int $level
  * @property int $exp
@@ -75,6 +77,7 @@ class Village extends Model
             'founded_at' => 'datetime',
             'disbands_at' => 'datetime',
             'name_changed_at' => 'datetime',
+            'recruitment_updated_at' => 'datetime',
             'longitude' => 'float',
         ];
     }
@@ -92,6 +95,15 @@ class Village extends Model
     }
 
     public const RENAME_COOLDOWN_DAYS = 14;
+
+    /** 村詳細・入村・移籍の確認で同じ募集文を使う。入村の可否には関係しない。 */
+    public function recruitmentDetails(): array
+    {
+        return [
+            'recruitment_message' => $this->recruitment_message,
+            'recruitment_updated_at' => $this->recruitment_updated_at?->toISOString(),
+        ];
+    }
 
     public function flagUrl(): ?string
     {

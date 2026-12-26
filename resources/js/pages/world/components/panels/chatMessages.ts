@@ -1,4 +1,5 @@
 import type {Notice} from '../social/worldSocial';
+import type {ActiveBoss} from '../bosses/state';
 
 /** タブの履歴は切替ごとに取得し、リアルタイム配信と同じ時系列にまとめる。 */
 export type ChatKind = keyof typeof CHAT_TYPES;
@@ -26,11 +27,27 @@ export function matchesChatVillage(message: Pick<ChatMessage, 'type' | 'village_
     return message.type !== 2 || (villageId != null && message.village_id === villageId);
 }
 
+// 出現のお知らせから移動できるのは地図まで。派遣用の署名や送信先は持たない。
+export type BossAppearance = Pick<ActiveBoss, 'id'|'name'|'place'|'hex'|'lat'|'lng'>;
+
 // 操作案内はチャットと同じ時系列に積み、ヘルプは別の小窓に表示する。
 export type TimelineItem =
     | {kind: 'guide'; id: number; text: string}
+    | {kind: 'boss'; boss: BossAppearance}
     | { kind: 'message'; message: ChatMessage }
     | { kind: 'notice'; notice: Notice };
+
+// キューの再送や接続の切替時も同じ開催を二重に表示しない。
+export function addBossAppearance(rows: TimelineItem[], boss: BossAppearance): TimelineItem[] {
+    return rows.some(row => row.kind === 'boss' && row.boss.id === boss.id)
+        ? rows : trimTimeline([...rows, {kind: 'boss', boss}]);
+}
+
+// 縮小時にも出現に気づけるようにし、その後の会話が届いたら通常のプレビューに戻す。
+export function latestBossAppearance(rows: readonly TimelineItem[]) {
+    const last = rows.findLast(row => row.kind === 'message' || row.kind === 'boss');
+    return last?.kind === 'boss' ? last.boss : undefined;
+}
 
 // 発信者で除外し、自分から相手へ送った控えやシステム行は残す。設定取得前の本文は表示しない。
 export function receivedTimeline(rows:readonly TimelineItem[], muted:ReadonlySet<number>, ready:boolean) {

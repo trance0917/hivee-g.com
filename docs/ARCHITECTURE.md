@@ -101,7 +101,7 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 | 認証が必要なAPI | サーバーの処理 |
 |---|---|
 | `GET /api/villages/{hex_id}` | [VillageMembershipController](../app/Http/Controllers/Api/VillageMembershipController.php) が村の名前・現村長・地形ボーナス・所属する村人数・村のレベルなどを返す。`villages.name` がNULLなら `Village::terrain()`（`villages.terrain_code → terrains.code`）を経由して `terrains.name` を使う。未登録セルは404 |
-| `GET /api/world/villages?selection=1` | [VillageFounding](../app/Services/VillageFounding.php) が表示範囲内の各マスに、中心拠点のH3と開村可否を付ける。隣接する6マスは表示範囲外も調べる。範囲指定は[通常の地図](API.md#map)と同じ |
+| `GET /api/world/villages?layer=dynamic&selection=1` | [VillageFounding](../app/Services/VillageFounding.php) が中心拠点と開村可能な候補を返す。隣接する6マスは表示範囲外も調べる。範囲指定は[通常の地図](API.md#map)と同じ |
 | `GET /api/villages/{hex_id}/selection` | 既存村なら周囲のマスも中心に結び付ける。候補の範囲、地形ボーナス、開村時に照合する `version` を返す。選択だけでは土地を確保しない |
 | `POST /api/villages/{hex_id}/found` | [開村処理](#village-territory)で中心と周囲6マスを確保し、開村したユーザーを村長にする |
 | `POST /api/villages/{hex_id}/join` | 開村済みの中心に入村する。認証ユーザーの行をロックし、所属村IDと初回入村日時（`users.village_joined_at`）を同時に保存する。同じ村への再送は日時を保持して成功扱い。別の村に所属済みなら409。導入前の入村日時はNULL |
@@ -200,7 +200,8 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 | `resources/js/pages/world/map/config.ts` | 地図中心・ズーム・H3解像度・スタイルURL |
 | `resources/js/pages/world/map/h3Grid.ts` | 選択セルをH3境界からGeoJSONへ変換、描画更新 |
 | `resources/js/pages/world/map/villageMenuLayout.ts` | 初期表示用の地図余白を考慮して選択村を画面中央へ移す。到着時にH3セルの頂点を画面に投影し、表示幅をメニューに渡す。 |
-| `resources/js/pages/world/map/registeredHexLayer.ts` | 登録済みセルをAPI取得し、地形色で描画 |
+| `resources/js/pages/world/map/registeredHexLayer.ts` | `terrainCache.ts` から保存地形を読み、`terrainData.ts` で村の状態を合成して描画 |
+| [TerrainPublisher](../app/Services/TerrainPublisher.php) | [地形ファイルの発行と復旧手順](TERRAIN_DATA.md)。編集確定後の一括発行と金曜の定期照合 |
 | `resources/js/pages/world/stores/useWorldStore.ts` | ワールドで選択中のセルIDを1件保持。未選択時は `null` |
 | `resources/js/pages/world/stores/useWorldUIStore.ts` | パネルの開閉状態 |
 | `resources/js/pages/world/components/panels/HexInfoPanel.tsx` | 選択した村の名前・精霊樹画像とLvを表示。地図と同じ成長段階を使い、画像は `public/assets/images/trees/stage-{段階}.webp` に配置する。村人・妖精の件数と一覧の切り替えは `VillageStats`、通常収穫枠と村独自アイテムの表示は `VillageHarvestItems` が担当 |
@@ -255,7 +256,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 - `/world` のマスは第1段階（種）が0m、第2段階（発芽）が50m。以降は精霊樹の成長表に従って1段階ごとに25m上がり、第3段階は75m、第4段階は100m、第10段階は250m。精霊樹のないマスは0mのまま。同じ段階内のサイズ変更や代用GLBには左右されない。精霊樹・妖精・ボス・村旗もこの高さに合わせる。表示専用で距離や移動時間には影響しない。
 - 第一段階（村Lv1〜2）の種が見えているとき、その村をクリックまたはタップすると金色の筋が一度光って元に戻る。地図の描画側で村ごとに再生し、成長度や経験値には影響しない。
 - ワールドでは最後にクリックしたセル1件をGeoJSONソース `hex-grid`、レイヤー `hex-fill` で強調し、村情報も同じセルを参照する。別のセルをクリックすると選択が入れ替わり、同じセルを押し直すと選択を維持する。
-- ワールドは初回と `moveend` で `GET /api/world/villages` を呼ぶ。必須の `south`・`north`・`west`・`east` で村の中心座標を絞り込み、取得した一覧をソース `registered-hex` の塗り・輪郭と精霊樹で共用する。セル境界用の余白に加え、表示範囲の各辺に約20%の余白を先読みする。読み込み済みの範囲内なら再取得せず、移動で不要になったリクエストは中断する。既存の `GET /api/get-registed-villages` と管理用 `GET /settings/api/villages` は従来の一覧を返す。
+- ワールドは初回と先読み範囲を越えた `moveend` で `GET /api/world/villages?layer=dynamic` を呼ぶ。必須の `south`・`north`・`west`・`east` で絞り込んだ現在値を、IndexedDBの検証済み地形と合成し、ソース `registered-hex` の塗り・輪郭と精霊樹で共用する。セル境界用の余白に加え、表示範囲の各辺に約20%の余白を先読みする。読み込み済みの範囲内なら再取得せず、移動で不要になったリクエストは中断する。静的データを使えないときは同APIの `layer` を省略する。既存の `GET /api/get-registed-villages` と管理用 `GET /settings/api/villages` は従来の一覧を返す。
 - 緯度・経度の範囲検索を支える複合インデックスは `2026_11_29_000001_add_coordinates_index_to_villages_table` を参照。
 - 地図が破棄されるときにイベント解除・API abort・`map.remove()` の処理がある。
 
@@ -474,7 +475,9 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 
 ### 所属村の移籍
 
-[FairyRange](../app/Services/FairyRange.php) はH3の直線距離と装備込みの範囲を判定する。解像度8の同一基底内は整数座標、五角形周辺・基底をまたぐ場合は既存のNodeとh3-jsで一括計算。駐屯候補は所属村と駐屯地の両方から届くマスに限定する。収穫・討伐の上限は所属村の精霊樹Lv5ごとに1増やし、予約時にも再計算する。装備効果は station_range（駐屯）と hunting_range（収穫・討伐）。加算と割合に対応。
+村の中心に `villages.recruitment_message` と `recruitment_updated_at` を保存する。村詳細・既存村の入村・移籍の確認で `Village::recruitmentDetails()` を共用する。[更新API](../app/Http/Controllers/Api/VillageRecruitmentController.php)では本人、中心の順にロックし、所属と村長権限、編集前の文面を再確認する。募集文による入村制限は設けない。
+
+[FairyRange](../app/Services/FairyRange.php) はH3の直線距離と装備込みの範囲を判定する。解像度8の同一基底内は整数座標、五角形周辺・基底をまたぐ場合は既存のNodeとh3-jsで一括計算。駐屯候補は所属村と駐屯地の両方から届くマスに限定する。収穫の上限は所属村の精霊樹Lv5ごとに1増やし、予約時にも再計算する。装備効果は station_range（駐屯）と hunting_range（収穫）。加算と割合に対応。ボス討伐の `Dispatch` は `withDistance: false` で往復経路を求め、最終戦までに到着できるかを検証する。
 
 移籍の時刻と経路は users.village_journey、同行者は通常の移動列と travel_path.transfer に記録する。所属変更と出発は同じ取引で確定し、期限到来後は CharacterArrivals が所有者単位で駐屯を確定する。
 
@@ -497,6 +500,9 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 装備・製作・手動荷下ろしの旧画面は撤去済み。妖精手帳に装備変更を追加するときは、既存の `GET /api/characters/{character}/weapons` で倉庫の武器、現在の装備、レシピ、帰還状態を取得できる。同じURLへのPUTには変更前と次の品目ID・装備個体IDを送る。`POST /api/characters/{character}/unload` は所属村での一括回収、`POST /api/workshop/crafts` は倉庫材料によるユーザー単位の製作を担当する。[武器と効果](INVENTORY.md#武器)
 
 ### ワールドボスの進行
+
+- [ActiveBosses](../app/Services/Bosses/ActiveBosses.php) が全国一覧と出現案内の対象・地図の位置を共通化する。`GET /api/world/bosses/active` は帰還前の所有者の実人数を副問い合わせで一括集計する。画面の一覧は表示中だけ15秒ごとに更新し、地図へ移動してから従来の地図APIの署名を取得する。
+- `world:boss-appearances` は30秒ごとに出現後120秒未満の開催を確認し、開催IDごとに `Cache::add` で重複を抑止する。[BossAppeared](../app/Events/BossAppeared.php) はキュー配信時にも有効な開催・都道府県を照合し、所属村または有効な駐屯地が同じ都道府県の本人の `chat.user.{id}` だけに送る。退会、移転中の拠点、未選択枠、喪失した駐屯地は除外する。`ChatPanel` は同じ開催IDの再送をまとめ、チャットの一時行に「地図へ」を出す。ブラウザ通知・メール・DM既読・村チャットの権限には影響しない。
 
 - `Dispatch` は派遣確定時の往復経路を `boss_sorties.stats.route` に保存し、`BossSortie::retreat` は帰還開始秒を同じJSONに記録する。`BossTravel` は `GET /api/expeditions` で本人の未帰着分を一括取得する。経路未保存の旧派遣に限り現行の通行条件で補完し、開催・出発地・目的地ごとにキャッシュする。
 - 複数マスの短縮経路では、通常の復路と異なる道を引き返す場合に備え、派遣時の `stats.retrace` に往路を逆走する時間配分を保存する。途中撤退時は往路で進んだ区間数と端数から逆向きの位置を計算し、`turn_offsets, turn_from` を本人の地図に渡す。戦闘参加者には経路・撤退用の計算データを公開しない。
@@ -632,6 +638,13 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 | 毎秒 | `characters:arrive` | [駐屯地への到着](../app/Services/CharacterArrivals.php)と所属村での荷下ろし |
 | 毎秒 | `harvest:advance` | [遠征時計](../app/Services/ExpeditionClock.php)による出発、収穫、帰着の確定 |
 | 10秒 | `world:bosses` | 期限が来た回・帰着・未精算の処理。対象があるときだけ別プロセスで実行。[停止時の再開手順](WORLD_BOSSES.md#operations) |
+| 30秒 | `world:boss-appearances` | 出現後120秒未満の開催を確認。地域を絞った[チャットの一時案内](#ワールドボスの進行)をキューへ送る |
+| 毎分 | `villages:disband-due` | 廃村期限を迎えた村の進行・募集文を消去し、土地を解放 |
+| 毎分 | `gifts:publish` | 予約・定期配布の確認 |
+| 毎分 | `shop:expire-coins` | 期限を過ぎたコインの整理 |
+| 毎分 | `chat:expire-locations` | 期限を過ぎた通常チャットの位置情報を削除 |
+| 毎分 | `terrain:publish --pending` | 変更予約がある場合に[地形データ](TERRAIN_DATA.md)を更新 |
+| 毎週金曜 04:30（日本時間） | `terrain:publish` | 直接更新された地形も含めて照合 |
 | 毎分 | `world:send-notification-emails` | 配信予定・未読・受信設定を再確認してメール送信。同時実行を抑止 |
 | 毎日 | `telescope:prune --hours=24` | 監視記録の整理 |
 

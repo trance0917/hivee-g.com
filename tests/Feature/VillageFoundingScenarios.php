@@ -77,6 +77,10 @@ trait VillageFoundingScenarios
 
         // 通常の地図は所属のある7マスだけに同じ中心を付け、精霊樹は中央の1本だけにする。
         $map = '/api/world/villages?south=34.68&north=34.71&west=135.48&east=135.50';
+        // 静的地形を持つ端末にも、領域全体を同じ中心に結び付けて渡す。
+        $dynamic = collect($this->getJson($map.'&layer=dynamic')->assertOk()->json('cells'));
+        $this->assertEqualsCanonicalizing([self::CENTER_A, ...self::RING_A],
+            $dynamic->where('center_hex_id', self::CENTER_A)->pluck('hex_id')->all());
         $cells = collect($this->getJson($map)->assertOk()->json())->keyBy('hex_id');
         $this->assertEqualsCanonicalizing([self::CENTER_A, ...self::RING_A],
             $cells->where('center_hex_id', self::CENTER_A)->keys()->all());
@@ -91,6 +95,7 @@ trait VillageFoundingScenarios
         // 定期処理の実行前でも期限を過ぎた村の周囲が地図に残らない。
         DB::table('villages')->where('hex_id', self::CENTER_A)->update(['disbands_at' => now()]);
         $expired = collect($this->getJson($map)->assertOk()->json());
+        $this->getJson($map.'&layer=dynamic')->assertJsonFragment(['expired' => true]);
         $this->assertCount($cells->count(), $expired);
         $this->assertCount(0, $expired->where('center_hex_id', self::CENTER_A));
     }
@@ -103,6 +108,9 @@ trait VillageFoundingScenarios
         $url = '/api/villages/'.self::CENTER_A;
         $this->getJson(self::MAP)->assertOk()->assertJsonCount(1)
             ->assertJsonPath('0.can_found', true)->assertJsonPath('0.center_hex_id', null);
+        // 初回選択の候補は地形ファイルから推測せず、画面外の隣接地もサーバーで照合する。
+        $this->getJson(self::MAP.'&layer=dynamic')->assertOk()->assertJsonCount(1, 'cells')
+            ->assertJsonPath('cells.0.can_found', true)->assertJsonMissingPath('cells.0.terrain_code');
         $this->postJson($url.'/join')->assertUnprocessable();
         $selection = $this->getJson($url.'/selection')->assertOk()->assertJsonPath('kind', 'found')
             ->assertJsonPath('name', '農地')->assertJsonPath('terrain_name', '農地')->assertJsonCount(7, 'cells')->json();

@@ -6,13 +6,13 @@ import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import PanelFrame from './PanelFrame';
 import { orderReference } from '../shop/shopTypes';
 import TerritoryBonuses, { type TerrainBonus } from './TerritoryBonuses';
+import VillageRecruitment, { type Recruitment } from './VillageRecruitment';
 import { travelDuration } from './travelDuration';
 
 type TransferPreview = {
     seconds: number; path: string[];
     origin_id: number; previous_transfer: string | null; cooldown_hours: number;
-    founding_version?: string; bonus_terrains?: TerrainBonus[];
-};
+} & ({ founding_version: string; bonus_terrains: TerrainBonus[] } | ({ founding_version?: never } & Recruitment));
 type Succession = {
     is_mayor: boolean;
     candidates: { id: number; text_id: string; name: string; contribution: number }[];
@@ -87,10 +87,14 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
         <PanelFrame scrollBody title="所属村の移籍" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
             <div className="space-y-3 px-3 py-3">
                 {preview && <>
-                    {preview.transfer.founding_version ? <>
+                    {preview.transfer.founding_version !== undefined ? <>
                         <p>「{name}」を中心に周囲6マスと合わせて開村し、移籍しますか？ あなたが最初の村長になります。</p>
                         <TerritoryBonuses bonuses={preview.transfer.bonus_terrains ?? []} />
-                    </> : <p>「{name}」に移籍しますか？</p>}
+                    </> : <>
+                        <p>「{name}」に移籍しますか？</p>
+                        {/* 地図で開いたときから変更されていても、直近の移籍確認に含まれる案内を使う。 */}
+                        <VillageRecruitment village={preview.transfer} />
+                    </>}
                     {/* 所属の変更時刻と、妖精が再び行動できる時刻は異なる。 */}
                     <div className="rounded-md border border-amber-800/25 bg-amber-50/70 p-3 text-sm">
                         <strong>妖精全員と移動　{travelDuration(preview.transfer.seconds)}</strong>

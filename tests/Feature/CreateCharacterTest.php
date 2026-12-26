@@ -7,6 +7,7 @@ use App\Models\Character;
 use App\Models\User;
 use App\Models\Village;
 use App\Services\ExperienceService;
+use App\Services\TerrainPublisher;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -112,6 +113,8 @@ class CreateCharacterTest extends TestCase
         (require database_path('migrations/2026_12_07_030000_track_village_name_changes.php'))->up();
         (require database_path('migrations/2026_12_10_040000_add_flag_to_villages.php'))->up();
         (require database_path('migrations/2026_12_21_010000_schedule_village_disbandment.php'))->up();
+        // 募集メッセージの未設定・更新・廃村は実際の差分を適用した村で確認する。
+        (require database_path('migrations/2026_12_26_080000_add_recruitment_message_to_villages.php'))->up();
         // 初回入村と移籍の従来ケースは、どちらも開村済みの中心を指す。廃村期限は最後の退村時に設定する。
         DB::table('villages')->update(['center_village_id' => DB::raw('id')]);
         // 駐屯移動は本人と所属村それぞれの狩場熟練度を参照する。
@@ -649,6 +652,50 @@ class CreateCharacterTest extends TestCase
         $this->assertSame('光の村', $village->fresh()->name);
     }
 
+    public function test_only_the_current_mayor_can_edit_recruitment_and_it_never_closes_membership(): void
+    {
+        $this->prepareLand();
+        $url = '/api/villages/'.self::CENTER_A;
+        $outer = '/api/villages/'.self::RING_A[0];
+        $edit = $url.'/recruitment';
+        $message = str_repeat('🌱', 100);
+        $input = ['message' => $message, 'previous_message' => null, 'recruiting' => false];
+        $this->putJson($edit, $input)->assertUnauthorized();
+        $mayor = User::create(['name' => '村長']);
+        $version = $this->actingAs($mayor)->getJson($url.'/selection')->assertOk()->json('version');
+        $this->postJson($url.'/found', compact('version'))->assertOk();
+
+        // 保存できる上限は日本語・絵文字とも100文字。周辺のマスには独自の募集文を持たせない。
+        $this->putJson($outer.'/recruitment', $input)->assertForbidden();
+        $this->putJson($edit, ['message' => $message.'あ'] + $input)->assertUnprocessable()->assertJsonValidationErrors('message');
+        $this->putJson($edit, ['message' => "歓迎\u{202E}"] + $input)->assertUnprocessable()->assertJsonValidationErrors('message');
+        $at = $this->freezeSecond()->toISOString();
+        $this->putJson($edit, $input)->assertOk()->assertJsonPath('recruitment_message', $message)
+            ->assertJsonPath('recruitment_updated_at', $at);
+        $this->travel(1)->minute();
+        $this->putJson($edit, $input)->assertOk()->assertJsonPath('recruitment_updated_at', $at);
+        $this->putJson($edit, ['message' => '古い画面'] + $input)->assertConflict();
+
+        // 入村前から村長の案内を読める。停止フラグを送信されても入村は可能。
+        $visitor = User::create(['name' => '新しい人']);
+        $this->actingAs($visitor);
+        $clear = ['message' => '   ', 'previous_message' => $message];
+        $this->putJson($edit, $clear)->assertForbidden();
+        foreach ([$url, $outer, $outer.'/selection'] as $path) {
+            $this->getJson($path)->assertOk()->assertJsonPath('recruitment_message', $message)
+                ->assertJsonPath('recruitment_updated_at', $at);
+        }
+        $this->postJson($url.'/join')->assertOk();
+        $this->putJson($edit, $clear)->assertForbidden();
+
+        // 交代時に本文は残し、次の村長だけが変更・削除できる。
+        $mayor->fresh()->village->update(['mayor_user_id' => $visitor->id]);
+        $this->actingAs($mayor->fresh())->putJson($edit, $clear)->assertForbidden();
+        $this->actingAs($visitor->fresh())->putJson($edit, $clear)->assertOk()
+            ->assertJsonPath('recruitment_message', null)->assertJsonPath('recruitment_updated_at', null);
+        $this->getJson($url)->assertOk()->assertJsonPath('can_join', true)->assertJsonPath('recruitment_message', null);
+    }
+
     public function test_only_current_residents_can_replace_or_remove_the_current_flag(): void
     {
         if (! extension_loaded('gd')) {
@@ -771,7 +818,11 @@ class CreateCharacterTest extends TestCase
         $this->getJson($home.'/transfer')->assertConflict();
         $this->assertNull($owner->fresh()->village_transfer_available_at);
         $this->travel(1)->second();
-        $quote = $this->getJson($away.'/transfer')->assertOk()->assertJsonPath('cooldown_hours', 3)->json();
+        // 既存村への移籍プレビューでも募集文とその更新時刻を返し、移籍そのものの条件には含めない。
+        $at = now();
+        Village::findOrFail(9)->update(['recruitment_message' => 'はじめての方も歓迎', 'recruitment_updated_at' => $at]);
+        $quote = $this->getJson($away.'/transfer')->assertOk()->assertJsonPath('cooldown_hours', 3)
+            ->assertJsonPath('recruitment_message', 'はじめての方も歓迎')->assertJsonPath('recruitment_updated_at', $at->toISOString())->json();
         $input = $quote + ['reference' => (string) \Illuminate\Support\Str::uuid()];
         DB::table('villages')->where('id', 9)->update(['is_developable' => false]);
         $this->postJson($away.'/transfer', $input)->assertUnprocessable();
@@ -879,6 +930,82 @@ class CreateCharacterTest extends TestCase
         $this->assertTrue($villages['882e60eaa3fffff']['can_pass']);
         $this->assertSame(2, $villages['882e60eaa3fffff']['level']);
         $this->postJson('/api/villages/882e60eaa1fffff/join')->assertUnprocessable();
+    }
+
+    // 入村テストと同じスキーマを利用し、本物の配信先には書き込まない。
+    public function test_terrain_snapshot_is_split_deterministic_and_recoverable(): void
+    {
+        $publisher = TerrainPublisher::local();
+        $directory = storage_path('framework/testing/terrain-'.getmypid().'/public/');
+        DB::table('villages')->where('id', 8)->update(['prefecture_id' => 27]);
+        DB::table('villages')->where('id', 9)->update(['center_village_id' => null]);
+        $manifest = $publisher->publish();
+        $this->assertSame(['global', 'unassigned', 'jp-27'], array_column($manifest['files'], 'region'));
+        foreach ($manifest['files'] as $f) {
+            $gzip = file_get_contents($directory.$f['file']);
+            $raw = gzdecode($gzip);
+            $this->assertSame($f['size'], strlen($gzip));
+            $this->assertSame($f['raw_size'], strlen($raw));
+            $this->assertSame($f['checksum'], 'sha256:'.hash('sha256', $raw));
+            $rows = json_decode($raw, true);
+            $this->assertCount($f['count'], $rows);
+            if ($f['type'] === 'cells') {
+                $this->assertSame(['hex_id', 'terrain_code'], array_keys($rows[0]));
+            }
+        }
+        Village::findOrFail(8)->forceFill(['name' => '更新後の村'])->save();
+        $this->assertFalse($publisher->needsPublish());
+        $this->travel(1)->hour();
+        $this->assertSame($manifest, $publisher->publish());
+
+        // ロールバックした変更では発行しない。同じトランザクションの大量編集は1回だけ生成する。
+        DB::beginTransaction();
+        Village::findOrFail(8)->forceFill(['prefecture_id' => 28])->save();
+        DB::rollBack();
+        $this->assertFalse($publisher->needsPublish());
+        DB::transaction(function () use ($publisher) {
+            \App\Models\Terrain::findOrFail('plain')->forceFill(['color' => '#123456'])->save();
+            Village::findOrFail(8)->forceFill(['prefecture_id' => 28])->save();
+            $this->assertFalse($publisher->needsPublish());
+        });
+        $changed = $publisher->publish(true);
+        $this->assertNotNull($changed);
+        $this->assertNull($publisher->publish(true));
+        $this->assertNotSame($manifest['version'], $changed['version']);
+        $this->assertSame($manifest['files'][1], $changed['files'][1]);
+        $this->assertFileExists($directory.$manifest['files'][2]['file']);
+
+        // 生成失敗後も公開中のmanifestと旧版は読め、修正後の再試行で削除も反映される。
+        DB::table('villages')->where('id', 9)->update(['hex_id' => 'broken']);
+        try {
+            $publisher->publish();
+            $this->fail('不正なマスを含む版を公開しました');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('broken', $e->getMessage());
+        }
+        $this->assertTrue($publisher->needsPublish());
+        $this->assertSame($changed, json_decode(file_get_contents($directory.'manifest.json'), true));
+        Village::findOrFail(9)->delete();
+        $this->assertCount(2, $publisher->publish(true)['files']);
+    }
+
+    public function test_dynamic_map_only_returns_exceptions_without_terrain_queries(): void
+    {
+        $this->createHarvestPreviewTables();
+        $url = '/api/world/villages?layer=dynamic&south=34&north=35&west=135&east=136';
+        DB::table('villages')->where('id', 8)->update(['level' => 3, 'flag_filename' => 'flag.png']);
+        DB::table('villages')->where('id', 9)->update(['center_village_id' => null]);
+        DB::enableQueryLog();
+        $this->getJson($url)->assertOk()->assertJsonCount(1, 'cells')
+            ->assertJsonPath('cells.0.level', 3)->assertJsonPath('cells.0.name', '若葉村')
+            ->assertJsonPath('cells.0.flag_url', asset('storage/villages/8/flag.png'))
+            ->assertJsonMissingPath('cells.0.terrain_code')->assertJsonMissingPath('cells.0.terrain_color');
+        $this->assertStringNotContainsString('terrains', implode(' ', array_column(DB::getQueryLog(), 'query')));
+        DB::disableQueryLog();
+        DB::table('villages')->where('id', 9)->update(['can_pass' => false, 'is_developable' => true, 'is_territory_eligible' => false]);
+        $this->getJson($url)->assertOk()->assertJsonCount(2, 'cells')->assertJsonFragment([
+            'hex_id' => '882e60eaa3fffff', 'can_pass' => false, 'is_developable' => true, 'is_territory_eligible' => false,
+        ]);
     }
 
     public function test_world_village_list_filters_by_latitude_and_longitude(): void

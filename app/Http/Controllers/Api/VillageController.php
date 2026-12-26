@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\VillageDropSource;
 use App\Http\Controllers\Controller;
 use App\Models\Terrain;
 use App\Models\Village;
 use App\Models\VillageNeighbor;
 use App\Services\VillageFounding;
+use App\Services\TerrainPublisher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -230,12 +232,60 @@ class VillageController extends Controller
                 ->orWhere('longitude', '<=', $east));
         }
 
+        // 地形を検証済みの端末には差分のみ。旧端末・初回の静的配信障害時は従来の一覧を維持する。
+        if ($request->query('layer') === 'dynamic') {
+            $cells = $request->boolean('selection')
+                ? VillageFounding::selection($query, dynamic: true)
+                : $this->dynamicCells($query);
+
+            return response()->json(['cells' => $cells])->header('Cache-Control', 'private, no-store');
+        }
+
         // 初回の村選択では表示範囲の外にある隣接マスも含めて開村可否を確認する。
         if ($request->boolean('selection')) {
             return response()->json(VillageFounding::selection($query));
         }
 
         return response()->json($this->getRegisteredVillagesResponse($query));
+    }
+
+    /** 地形マスタの結合と全空き地のモデル化を避ける。限定品は未開村のマスにも設定できる。 */
+    private function dynamicCells(Builder $query): array
+    {
+        $villages = $query->where(function (Builder $q) {
+            $q->whereNotNull('center_village_id')->orWhereNotNull('disbands_at')
+                ->orWhereNotNull('name')->orWhereNotNull('flag_filename')->orWhere('level', '<>', 1)
+                ->orWhereNotNull('can_pass')->orWhereNotNull('is_developable')->orWhereNotNull('is_territory_eligible');
+            foreach (VillageDropSource::cases() as $source) {
+                $q->orWhereIn('id', DB::table($source->itemsTable())->select('village_id')->where('remaining_quantity', '>', 0));
+            }
+        })->select(['id', 'hex_id', 'center_village_id', 'disbands_at', 'name', 'flag_filename',
+            'level', 'can_pass', 'is_developable', 'is_territory_eligible'])
+            ->withExists(['availableSpecialDropItems as has_village_items', 'availableGpsDropItems as has_gps_items'])
+            ->get();
+
+        $centers = $villages->filter(fn (Village $v) => $v->id === $v->center_village_id)->pluck('hex_id', 'id');
+        $cells = [];
+        foreach ($villages as $v) {
+            // NULL（地形を継承）と明示的な禁止を区別し、アクセサの地形別追加クエリを発生させない。
+            $cell = ['hex_id' => $v->hex_id];
+            foreach (['can_pass', 'is_developable', 'is_territory_eligible'] as $key) {
+                if ($v->getRawOriginal($key) !== null) {
+                    $cell[$key] = (bool) $v->getRawOriginal($key);
+                }
+            }
+            $cell += array_filter([
+                'center_hex_id' => $centers->get($v->center_village_id),
+                'expired' => $v->disbands_at && ! $v->disbands_at->isFuture(),
+                'name' => $v->name, 'flag_url' => $v->flag_filename ? $v->flagUrl() : null,
+                'level' => (int) $v->level === 1 ? null : (int) $v->level,
+                'has_village_items' => $v->has_village_items || $v->has_gps_items,
+            ], fn ($value) => $value !== null && $value !== false && $value !== '');
+            if (count($cell) > 1) {
+                $cells[] = $cell;
+            }
+        }
+        return $cells;
     }
 
     public function saveVillages(Request $request)
@@ -272,6 +322,7 @@ class VillageController extends Controller
 
                 // マス本体の削除
                 Village::whereIn('hex_id', $hexIds)->delete();
+                TerrainPublisher::local()->changed();
             }, 3);
 
             return $this->getVillageSettings();
@@ -326,6 +377,8 @@ class VillageController extends Controller
 
             // 重複した hex_id は更新し、マスと隣接関係を同じトランザクションで保存する。
             Village::upsert($insertData, ['hex_id']);
+            // upsert はモデルの saved を発火しない。何マス登録しても予約は一度だけ。
+            TerrainPublisher::local()->changed();
 
             // 隣接関係の登録
             $neighbors = $validated['neighbors'] ?? [];

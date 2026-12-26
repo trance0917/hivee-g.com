@@ -13,7 +13,6 @@ use App\Services\TravelBonuses;
 use App\Services\VillageTerritory;
 use App\Services\WarehouseStock;
 use App\Services\WeaponEffects;
-use App\Services\FairyRange;
 use Illuminate\Support\Facades\DB;
 
 final class Dispatch
@@ -34,14 +33,13 @@ final class Dispatch
         // 攻撃・報酬の初回派遣補正とは別に、移動は派遣ごとに所属村と往復の各マスで決める。
         $paths = $event && $fairies->count() ? $this->booking->journeys(Village::findOrFail($event->village_id),
             $fairies->pluck('village_id')->unique()->values()->all(), TravelBonuses::forOwner($u->id, $u->village_id),
-            withRetrace: $only !== null) : [];
+            withRetrace: $only !== null, withDistance: false) : [];
 
         // 表示HPと次の回復予定を同じ時刻で計算し、詳細画面での再取得を必要な時だけ行う。
         $now = now()->timestamp;
 
-        // 討伐も収穫と同じく所属村の精霊樹で範囲が広がる。
-        $treeLevel = $u->village?->level ?? 0;
-        return $fairies->map(function ($f) use ($u, $paths, $only, $now, $treeLevel) {
+        // 討伐には精霊樹や装備による収穫範囲を適用せず、往復できる全候補の所要時間を見積もる。
+        return $fairies->map(function ($f) use ($u, $paths, $only, $now) {
             $effects = WeaponEffects::active($f, $f->equippedItems);
             $max = FairyHealth::max($f, $effects);
             $leg = $paths[$f->village_id] ?? null;
@@ -53,9 +51,8 @@ final class Dispatch
                 'hp' => $hp, 'next_recovery_at' => $nextRecovery, 'revision' => $f->hp_revision,
                 'weapon' => (int) $effects->where('stat_code', 'boss_attack_pct')->sum('value'),
                 'armor' => (int) $effects->where('stat_code', 'boss_hp_pct')->sum('value')];
-            // HP回復の表示には範囲外の妖精も残すが、派遣の見積もりは付けない。
-            $base += ['distance' => $leg['out']['distance'] ?? null, 'range' => FairyRange::limit($f->level, $effects, true, $treeLevel)];
-            if (! $leg || $base['distance'] > $base['range']) {
+            // HP回復の表示には往復経路のない妖精も残すが、派遣の見積もりは付けない。
+            if (! $leg) {
                 return $base;
             }
             $speed = ExpeditionRules::speed($effects);
@@ -130,10 +127,10 @@ final class Dispatch
             abort_unless($quote['home'] === $u->village_id && $event->village_id === $e->village_id, 409, '村が変わりました。派遣先を確認してください。');
             abort_unless(self::available($f) && $quote['origin'] === $f->village_id && $quote['level'] === $f->level && $u->village_id, 409, '妖精の状態が変わりました。');
             $effects = WeaponEffects::active($f);
-            abort_if($quote['distance'] > FairyRange::limit($f->level, $effects, true, $u->village?->level ?? 0), 409, '討伐できる範囲を超えています。');
             $max = FairyHealth::max($f, $effects);
             $hp = intdiv(FairyHealth::units($f, $u->village_id, $at, $max), 100);
             abort_if($hp * 2 < $max, 409, '派遣にはHPが50%以上必要です。');
+            // 距離の上限はなくても、実際の往路で最終戦に間に合うことを確定時に再確認する。
             $arrival = $at + $quote['seconds'];
             $last = $e->starts_at + intdiv($e->ends_at - $e->starts_at, $e->period) * $e->period;
             abort_if($arrival > $last, 409, '最終戦に間に合いません。');

@@ -6,6 +6,7 @@ import CharacterCreationModal from './CharacterCreationModal';
 import { firstFairyDraft, rememberFirstFairy, type FirstFairy } from './firstFairy';
 import PanelFrame from './PanelFrame';
 import TerritoryBonuses, { type TerrainBonus } from './TerritoryBonuses';
+import VillageRecruitment, { type Recruitment } from './VillageRecruitment';
 import './VillageSelectionPanel.css';
 
 export type VillagePick = { hex: string; kind: 'join' | 'found' };
@@ -30,7 +31,7 @@ type VillageCandidate = {
     disbands_at: string | null;
     bonus_terrains: TerrainBonus[];
     cells: string[];
-} & ({ kind: 'join' } | { kind: 'found'; version: string });
+} & ({ kind: 'join' } & Recruitment | { kind: 'found'; version: string });
 
 /** 地図の操作はWorldMapに任せ、未所属の間だけ村選択の案内と確認を表示する。 */
 export default function VillageSelectionPanel({ owner, needsFairy, candidate, picking, showMap, showGuide }: SelectionProps) {
@@ -222,6 +223,8 @@ function VillageSummary({ village }: { village: VillageCandidate }) {
                 </dd></>}
             </dl>
         )}
+        {/* 初回の村選びでは既存村だけに村長の案内を添える。 */}
+        {!founding && <VillageRecruitment village={village} />}
         {/* 周囲の地形・マス数・補正は確定処理と同じサーバーの集計を使う。 */}
         <TerritoryBonuses bonuses={village.bonus_terrains} />
     </>;

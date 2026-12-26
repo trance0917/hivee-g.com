@@ -17,6 +17,7 @@ type TopPanelProps = {
     onFairiesClick?: () => void;
     onCollectionClick?: () => void;
     onJournalClick?: () => void;
+    onBossListClick?: () => void;
     hasActiveTrips: boolean;
     warehouseOverCapacity: boolean;
     unreadCount: number;
@@ -87,7 +88,7 @@ function HomeVillage({ onOpen }: { onOpen: () => void }) {
 }
 
 export default function TopPanel({ onHomeVillageClick, onLocalHarvest, onShopClick, onInventoryClick, onFairiesClick,
-    onCollectionClick, onJournalClick, hasActiveTrips, warehouseOverCapacity, unreadCount, profileId,
+    onCollectionClick, onJournalClick, onBossListClick, hasActiveTrips, warehouseOverCapacity, unreadCount, profileId,
     onSettingsClick, onLeaveClick }: TopPanelProps) {
     const { openProfile, openInbox, unread } = useWorldSocial();
     const menu = useRef<HTMLDialogElement>(null);
@@ -105,6 +106,9 @@ export default function TopPanel({ onHomeVillageClick, onLocalHarvest, onShopCli
             icon={<Icon><path d="M8 7V5a4 4 0 0 1 8 0v2M5 7h14l2 13H3L5 7zM4 12h16M10 12v3h4v-3" /></Icon>}/>}
         {onJournalClick && <MenuButton label="遠征手帳" title={hasActiveTrips ? '遠征手帳、進行中の遠征あり' : '遠征手帳'}
             onClick={choose(onJournalClick)} icon={<JournalIcon/>} inProgress={hasActiveTrips} unread={unreadCount}/>}
+        {/* 地図の表示範囲に関係なく、全国の出現中のボスを遠征手帳の隣から探せる。 */}
+        {onBossListClick && <MenuButton label="ボス一覧" onClick={choose(onBossListClick)}
+            icon={<Icon><path d="M3 3l4 1 12 13-2 2L4 7 3 3Zm12 17 5-5m-2 3 3 3M14 7l3-3 4-1-1 4-3 3M10 14l-5 5-2 2m1-6 5 5" /></Icon>}/>}
     </>;
     const guide = <div className="world-top-guide"><WorldMapGuide /></div>;
     // 右上に折り畳んだ機能の印も残す。通知ベルの件数は村民手帳の通知のみ。
@@ -114,7 +118,7 @@ export default function TopPanel({ onHomeVillageClick, onLocalHarvest, onShopCli
 
     return <nav className="world-top" aria-label="ワールドメニュー">
         {onHomeVillageClick && <HomeVillage onOpen={onHomeVillageClick} />}
-        {(onLocalHarvest || onShopClick || (wide && (onInventoryClick || onJournalClick))) &&
+        {(onLocalHarvest || onShopClick || (wide && (onInventoryClick || onJournalClick || onBossListClick))) &&
             <ul className="world-top-actions">
                 {/* 現地収穫は妖精を選ばずに開く。スマホでも最初に見える位置に置く。 */}
                 {onLocalHarvest && <MenuButton label="現地収穫" onClick={onLocalHarvest} icon={<Icon>

@@ -68,6 +68,8 @@ final class VillageDisbandment
         $center->update([
             'center_village_id' => null, 'mayor_user_id' => null, 'founded_at' => null, 'disbands_at' => null,
             'name' => null, 'name_changed_at' => null, 'has_had_residents' => false, 'flag_filename' => null,
+            // 再開村したときに前の村の呼びかけを残さない。
+            'recruitment_message' => null, 'recruitment_updated_at' => null,
             'level' => 1, 'exp' => 0,
         ]);
         // ロールバック時は画像を残す。再開村後の旗を巻き込まないよう旧ファイルだけを指定する。

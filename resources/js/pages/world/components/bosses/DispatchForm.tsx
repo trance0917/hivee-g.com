@@ -2,6 +2,7 @@ import {useState} from 'react';
 import axios from 'axios';
 import {path,when,type Fairy,type Detail,type Act,type Supply,type Party} from './state';
 import {bossHit} from './bossProgress';
+import {travelDuration} from '../panels/travelDuration';
 
 function Limit({max,value,set}:{max:number;value:number;set:(n:number)=>void}) {
     return <label>攻撃回数　{max===1?'1回':<select value={value} onChange={e=>set(Number(e.target.value))}>
@@ -55,10 +56,12 @@ export function Deploy({data,act,headers}:{data:Detail;act:Act;headers:Record<st
         <div className="raid-grid">{fairies.map(row=><button key={row.id} className="raid-card" aria-pressed={f.id===row.id}
             onClick={()=>{select(row.id);setLimit(undefined);choose([]);}}>
             <span><b>{row.name}</b>　Lv {row.level} · {row.type===1?'狩猟':'採集'}<small>HP {row.hp} / {row.max}</small></span>
-            {/* 徒歩経路があっても駐屯地から遠すぎる場合は上限を案内する。 */}
-            <small>{row.distance!=null && row.range!=null && row.distance>row.range
-                ? '範囲外（直線'+row.distance+'／上限'+row.range+'マス）'
-                : row.seconds==null?'経路なし':row.seconds+data.now>last?'最終戦に間に合いません':'片道 '+row.seconds+'秒'}</small>
+            {/* 駐屯地から遠くても徒歩経路があれば往復時間を示し、間に合わない場合は最終戦を案内する。 */}
+            <small className="text-right tabular-nums">{row.seconds==null?'経路なし':<>
+                行き {travelDuration(row.seconds)}
+                {row.back!=null && <span className="block">帰り {travelDuration(row.back)}</span>}
+                {row.seconds+data.now>last && <span className="block text-red-800">最終戦に間に合いません</span>}
+            </>}</small>
         </button>)}</div>
         {f.hp<f.max && <Heals items={items} heal={item=>act(()=>axios.post(path+'/base/'+f.id,{code:item.code,revision:f.revision}))}/>}
         <h3>持ち込み品 <small>各効果1点 · 派遣中は連戦でも有効</small></h3>

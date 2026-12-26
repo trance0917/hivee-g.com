@@ -61,6 +61,7 @@ final class VillageTerritory
             : ($cell->center_village_id ? Village::find($cell->center_village_id) : null);
         if (! $center) {
             return ['center_hex_id' => null, 'center_name' => null, 'mayor_name' => null, 'mayor_user_id' => null,
+                'recruitment_message' => null, 'recruitment_updated_at' => null,
                 'founded_at' => null, 'disbands_at' => null, 'bonus_terrains' => [], 'cells' => []];
         }
 
@@ -74,6 +75,8 @@ final class VillageTerritory
         return [
             'center_hex_id' => $center->hex_id, 'center_name' => $center->display_name,
             'mayor_name' => $mayor?->name, 'mayor_user_id' => $mayor?->id, 'founded_at' => $center->founded_at?->toISOString(),
+            // 村の周辺から選択した人にも、その村の中心に登録した募集文を見せる。
+            ...$center->recruitmentDetails(),
             // 周囲のマスから開いた場合も同じ廃村予定日時を示す。
             'disbands_at' => $center->disbands_at?->toISOString(),
             'bonus_terrains' => self::bonuses($outer->pluck('terrain_code')),

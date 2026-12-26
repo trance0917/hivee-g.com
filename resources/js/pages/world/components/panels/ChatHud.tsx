@@ -9,7 +9,8 @@ export type ChatHudProps = {
 };
 
 // 縮小欄には時刻を除いた最新の発言と見出しだけを渡し、受信行の既読判定から切り離す。
-type Preview = {kind: ChatKind; isSentDirect: boolean; label: string; partner: string; body: string};
+// ボス出現は縮小欄にも表示するが、送信先や未読件数には加えない。
+type Preview = {kind: ChatKind | 'boss'; isSentDirect: boolean; label: string; partner: string; body: string};
 
 function SpeechIcon() {
     return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">

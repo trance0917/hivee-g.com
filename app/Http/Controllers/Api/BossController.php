@@ -6,6 +6,7 @@ use App\Models\BossEvent;
 use App\Models\BossSortie;
 use App\Models\ChatBan;
 use App\Models\User;
+use App\Services\Bosses\ActiveBosses;
 use App\Services\Bosses\Battle;
 use App\Services\Bosses\Dispatch;
 use App\Services\Bosses\RewardRates;
@@ -60,6 +61,24 @@ final class BossController
         return $events->map(fn ($e) => ['id' => $e->id, 'hex' => $e->hex_id, 'lat' => (float) $e->latitude, 'lng' => (float) $e->longitude,
             'hp' => $e->hp, 'max' => $e->rules['hp'], 'name' => $e->rules['name'], 'code' => $e->rules['code'], 'preview' => $now < $e->starts_at,
             'ticket' => $this->ticket($r->user()->id, $e->id, intdiv($now, 900))])->all();
+    }
+
+    public function active(): array
+    {
+        $now = now()->timestamp;
+        // 帰還開始時に参加から外す。移動中と現地の両方に妖精がいても同じ人は1人。
+        $participants = DB::table('boss_sorties as s')->whereColumn('s.event_id', 'b.id')
+            ->whereNull('s.returns_at')->selectRaw('COUNT(DISTINCT s.user_id)');
+
+        // 全国分でも開催中の概要と人数を1回で取得。予告・報酬表・詳細用の署名は一覧に含めない。
+        $events = ActiveBosses::query($now)
+            ->orderBy('b.ends_at')->orderBy('b.id')
+            ->selectSub($participants, 'participants')->get();
+
+        return ['now' => $now, 'events' => $events->map(fn ($e) => ActiveBosses::pin($e) + [
+            'code' => $e->code, 'hp' => (int) $e->hp, 'max' => (int) $e->max,
+            'starts_at' => $e->starts_at, 'ends_at' => $e->ends_at, 'participants' => (int) $e->participants,
+        ])->all()];
     }
 
     public function history(Request $r): array

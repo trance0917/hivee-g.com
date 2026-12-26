@@ -13,6 +13,7 @@ import {useExpeditions} from './components/expeditions/useExpeditions';
 import {isMyActiveTrip, type ExpeditionScreen} from './components/expeditions/types';
 import MapActionMenu from './components/MapActionMenu';
 import BossBoard from './components/bosses/BossBoard';
+import ActiveBosses from './components/bosses/ActiveBosses';
 import {useBossBoard} from './components/bosses/state';
 import CharacterTravelModal from './components/panels/CharacterTravelModal';
 import { openVillageInfo, type MapMenuAnchor } from './map/villageMenuLayout';
@@ -58,6 +59,7 @@ export default function Index() {
     const shopOpen = !!user && !!user.village_id && characters.length > 0 && !pendingFairy && (params.get('shop') === '1' || params.has('shop_order'));
     const [inventoryOpen, setInventoryOpen] = useState(false);
     const [collectionOpen, setCollectionOpen] = useState(false);
+    const [bossListOpen, setBossListOpen] = useState(false);
     const [bonusOpen, setBonusOpen] = useState(false);
     const [bonusDate, setBonusDate] = useState('');
     // 端末の現在地と直近の収穫結果は利用中のアカウントの画面でのみ扱う。
@@ -113,7 +115,7 @@ export default function Index() {
     });
     const travelOpen = travel !== null;
     const villageDialogOpen = !!villageSettingsHex || !!treeHex;
-    const pickingBlocked = villageDialogOpen || !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen || settingsOpen || collectionOpen || bonusOpen || gpsOpen || !canOpenInventory;
+    const pickingBlocked = villageDialogOpen || !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen || settingsOpen || collectionOpen || bossListOpen || bonusOpen || gpsOpen || !canOpenInventory;
     const {setSelection} = picker;
     const clearFairySelection = useCallback(() => {
         setSelection(null);
@@ -189,6 +191,7 @@ export default function Index() {
             <div className="world-screen relative h-dvh w-screen overflow-hidden">
                 {/* 同じ階層の画面は種類とIDで区別する。持ち物とログインボーナスのように同じIDでも、閉じた画面を確実に取り除く。 */}
                 {canOpenInventory && boss && <BossBoard key={`boss-${boss.id}`} target={boss} refresh={expeditions.refresh}/>}
+                {canOpenInventory && bossListOpen && <ActiveBosses close={() => setBossListOpen(false)} />}
                 <WorldMap destinationMode={picker.selection?.mode} destinations={picker.hexes} onDestination={chooseDestination} mapFairy={mapFairy} onMapFairy={setMapFairy} trips={expeditions.trips} clockOffset={expeditions.offset} onRecruit={target=>openExpedition({kind:'board',target})}
                     cellSelectionLocked={(needsVillage && (!choosingVillage || !!candidate)) || villageDialogOpen || !!expedition || travelOpen || shopOpen || inventoryOpen || fairiesOpen || gpsOpen}
                     onVillagePick={needsVillage ? selectVillage : undefined} villageCandidate={candidate?.hex} onMenu={setMenuAnchor} />
@@ -246,6 +249,12 @@ export default function Index() {
                             } : undefined}
                             onSettingsClick={canOpenInventory ? () => setSettingsOpen(true) : undefined}
                             onCollectionClick={canOpenInventory ? () => setCollectionOpen(true) : undefined}
+                            onBossListClick={canOpenInventory ? () => {
+                                // 出現場所へ移動したらそのままボスを選べるよう、行き先選択と村の詳細を閉じる。
+                                clearFairySelection();
+                                useWorldUIStore.getState().closeWindow('hexInfo');
+                                setBossListOpen(true);
+                            } : undefined}
                             onFairiesClick={canOpenInventory ? () => setFairiesOpen(true) : undefined}
                             onInventoryClick={canOpenInventory ? () => setInventoryOpen(true) : undefined}
                             onShopClick={canOpenInventory ? () => toggleShop(true) : undefined} />
@@ -273,7 +282,7 @@ export default function Index() {
                 {shopOpen && <ShopModal userId={user.id} onClose={() => toggleShop(false)}/>}
                 {/* アカウントを切り替えたときは選択中の報酬と受取状態も初期化する。 */}
                 {user && !user.profile_setup_required && <LoginBonus key={`login-bonus-${user.id}`} owner={user.id} open={bonusOpen}
-                    canAnnounce={canOpenInventory && !user.village_naming_pending && !nameNotice && !shopOpen && !inventoryOpen && !collectionOpen && !settingsOpen && !villageDialogOpen && !fairiesOpen && !expedition && !travelOpen && !gpsOpen}
+                    canAnnounce={canOpenInventory && !user.village_naming_pending && !nameNotice && !shopOpen && !inventoryOpen && !collectionOpen && !bossListOpen && !settingsOpen && !villageDialogOpen && !fairiesOpen && !expedition && !travelOpen && !gpsOpen}
                     onClose={() => setBonusOpen(false)} onReceipt={setBonusDate}/>}
             </div>
             </WorldSocialProvider>

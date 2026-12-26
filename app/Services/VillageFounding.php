@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 final class VillageFounding
 {
     /** @param Builder<Village> $visible */
-    public static function selection(Builder $visible): Collection
+    public static function selection(Builder $visible, bool $dynamic = false): Collection
     {
         // Village のアクセサを通らない候補一覧も、中心・隣接地・既存の入村先に同じ固定制限を適用する。
         $excluded = Terrain::NO_SETTLEMENT;
@@ -31,11 +31,12 @@ final class VillageFounding
                 AND COALESCE(land.is_territory_eligible, kind.is_territory_eligible) = 1
                 THEN 1 ELSE 0 END) = 6', $excluded);
 
-        return DB::query()->fromSub($visible, 'v')
+        $choices = DB::query()->fromSub($visible, 'v')
             ->join('terrains as t', 't.code', '=', 'v.terrain_code')
             ->leftJoin('villages as center', 'center.id', '=', 'v.center_village_id')
             ->leftJoin('terrains as home', 'home.code', '=', 'center.terrain_code')
-            ->select(['v.id', 'v.hex_id', 'v.name', 'v.terrain_code', 'v.level', 'v.center_village_id',
+            ->select($dynamic ? ['v.hex_id', 'v.name', 'v.level', 'v.center_village_id']
+                : ['v.id', 'v.hex_id', 'v.name', 'v.terrain_code', 'v.level', 'v.center_village_id',
                 't.name as terrain_name', 't.color as terrain_color'])
             // 入村不可の旧村があれば、所属済みの周辺を含めて選択対象から外す。
             ->selectRaw('CASE WHEN center.center_village_id = center.id AND COALESCE(center.is_developable, home.is_developable) = 1
@@ -43,8 +44,24 @@ final class VillageFounding
                 AND (center.disbands_at IS NULL OR center.disbands_at > ?)
                 THEN center.hex_id END AS center_hex_id', [...$excluded, now()])
             ->selectRaw('CASE WHEN t.code IN ('.$slots.') THEN 0 ELSE COALESCE(v.is_developable, t.is_developable, 0) END as center_allowed', $excluded)
-            ->selectSub($ring, 'ring_available')
-            ->get()->map(fn ($cell) => [
+            ->selectSub($ring, 'ring_available');
+
+        if ($dynamic) {
+            // 新規候補になり得ない空き地では6マスの照合を省く。未掲載のマスは開村不可として扱う。
+            return $choices->where(function ($q) use ($excluded) {
+                $q->whereNotNull('v.center_village_id')->orWhereNotNull('v.name')->orWhere('v.level', '<>', 1)
+                    ->orWhere(fn ($land) => $land->whereNotIn('t.code', $excluded)
+                        ->whereRaw('COALESCE(v.is_developable, t.is_developable, 0) = 1'));
+            })->get()->map(fn ($cell) => array_filter([
+                'hex_id' => $cell->hex_id, 'name' => $cell->name,
+                'level' => (int) $cell->level === 1 ? null : (int) $cell->level,
+                'center_hex_id' => $cell->center_hex_id,
+                'can_found' => $cell->center_village_id === null && $cell->center_allowed && $cell->ring_available,
+            ], fn ($value) => $value !== null && $value !== false && $value !== ''))
+                ->filter(fn ($cell) => count($cell) > 1)->values();
+        }
+
+        return $choices->get()->map(fn ($cell) => [
                 'hex_id' => $cell->hex_id,
                 'terrain_code' => $cell->terrain_code,
                 'terrain_name' => $cell->terrain_name,

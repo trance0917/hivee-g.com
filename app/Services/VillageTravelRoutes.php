@@ -115,9 +115,9 @@ class VillageTravelRoutes
      * マス数・所要時間・描画用のセル列は、すべて同じ最小コスト経路から返す。
      *
      * @param array<int, int> $origins
-     * @return array<int, array{steps: int, seconds: int, path: list<string>, segments?: list<array{int,int}>, retrace?: list<array{int,int}>}>
+     * @return array<int, array{steps: int, seconds: int, path: list<string>, distance?: int, segments?: list<array{int,int}>, retrace?: list<array{int,int}>}>
      */
-    public function toDestination(int $destination, array $origins, ?int $harvestEndpoint = null, bool $returnFromDestination = false, ?TravelBonuses $bonuses = null, bool $withRetrace = false): array
+    public function toDestination(int $destination, array $origins, ?int $harvestEndpoint = null, bool $returnFromDestination = false, ?TravelBonuses $bonuses = null, bool $withRetrace = false, bool $withDistance = true): array
     {
         if ($origins === []) {
             return [];
@@ -184,7 +184,8 @@ class VillageTravelRoutes
         $routes = [];
         $hexes = array_flip($ids);
         // 距離は片道だけ計算し、復路には出発時の範囲を再適用しない。
-        $distance = $returnFromDestination ? [] : FairyRange::distances((string) $hexes[$destination],
+        // 基底セルをまたぐ長距離でも、範囲判定をしない討伐なら外部のH3計算は不要。
+        $distance = $returnFromDestination || ! $withDistance ? [] : FairyRange::distances((string) $hexes[$destination],
             array_map('strval', array_intersect_key($hexes, array_flip($origins))));
         foreach ($origins as $origin) {
             if (isset($best[$origin])) {
@@ -201,7 +202,7 @@ class VillageTravelRoutes
                 $seconds = $total * self::SECONDS_PER_COST / (100 * self::COST_SCALE);
                 $route = ['steps' => count($cells) - 1, 'seconds' => (int) ceil($seconds),
                     'path' => array_map(static fn ($id) => (string) $hexes[$id], $cells)];
-                if (!$returnFromDestination) {
+                if (! $returnFromDestination && $withDistance) {
                     $route['distance'] = $distance[$hexes[$origin]] ?? $route['steps'];
                 }
                 $timed = $discounts && array_intersect_key(array_flip(array_slice($cells, 1)), $discounts);

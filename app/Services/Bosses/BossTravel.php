@@ -42,7 +42,8 @@ final class BossTravel
     private function legacyRoute(int $event, int $origin, int $destination): array
     {
         return Cache::remember("boss-travel:{$event}:{$origin}:{$destination}", 86400, function () use ($origin, $destination) {
-            $leg = $this->booking->journeys(Village::findOrFail($destination), [$origin])[$origin] ?? null;
+            // 旧派遣の再現にも距離制限はなく、往復経路だけを使う。
+            $leg = $this->booking->journeys(Village::findOrFail($destination), [$origin], withDistance: false)[$origin] ?? null;
 
             return ['out' => $leg['out']['path'] ?? [], 'back' => $leg['back']['path'] ?? []];
         });

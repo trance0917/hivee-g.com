@@ -162,9 +162,9 @@
 .world-top-menu .world-top-guide > button::after { content: 'ガイド'; }
 .world-top-menu .world-top-signals { top: 17px; right: 14px; }
 
-/* 持ち物と遠征手帳も並ぶタブレットでは、村名が隠れないよう左右の余白を詰める。 */
+/* 持ち物・遠征手帳・ボス一覧も並ぶタブレットでは、村名が隠れないよう左右の余白を詰める。 */
 @media (48rem <= width < 56rem) {
-    .world-top-actions > li > button { padding: 0 7px; gap: 4px; }
+    .world-top-actions > li > button { padding: 0 4px; gap: 3px; }
 }
 
 /* 小型端末でも所属村・測位・通知・メニューはスクロールなしで操作できる。 */

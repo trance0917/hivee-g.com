@@ -33,6 +33,9 @@ final class WorldBossTest extends TestCase
         $this->start = now()->timestamp;
         DB::statement('ALTER TABLE villages ADD latitude FLOAT DEFAULT 34.5');
         DB::statement('ALTER TABLE villages ADD longitude FLOAT DEFAULT 135.5');
+        // 全国の開催一覧には都道府県未設定のマスも含める。
+        DB::statement('ALTER TABLE villages ADD prefecture_id INTEGER');
+        DB::statement('CREATE TABLE prefectures (id INTEGER PRIMARY KEY, name TEXT, deleted_at DATETIME)');
         (require database_path('migrations/2026_11_01_130600_create_chat_bans_table.php'))->up();
         (require database_path('migrations/2026_12_17_020000_create_boss_templates.php'))->up();
         // 討伐の発言にも通常チャットと同じミュート・通報を適用する。
@@ -309,20 +312,72 @@ final class WorldBossTest extends TestCase
         $this->assertSame($this->start + 82 + 67, $s->refresh()->returns_at);
     }
 
-    public function test_boss_range_rejects_a_direct_request_beyond_the_hunting_limit(): void
+    public function test_boss_dispatch_beyond_the_hunting_limit_still_requires_a_return_path_and_time(): void
     {
-        // 範囲外の派遣で消耗品や出撃記録を作らない。
-        $this->fourCellsAway();
-        $e = $this->spawn(village: 2);
+        // 妖精と精霊樹がLv1のまま、従来の収穫範囲を超える4マス先へ討伐に出られる。
+        $target = $this->fourCellsAway();
+        $e = $this->spawn(end: 900, village: 2);
         $this->withHeader('X-Boss-Ticket', $this->discover()[0]['ticket']);
-        $url = self::URL.$e->id.'/sorties';
-        $data = ['character' => 1, 'reference' => (string) Str::uuid()];
-        $this->postJson($url, $data)->assertConflict();
+        $url = self::URL.$e->id;
+        $item = DB::table('items')->where('code', 'boss_fruit_10')->value('id');
+        DB::table('user_items')->insert(['user_id' => 1, 'item_id' => $item, 'quantity' => 1]);
+        $data = ['character' => 1, 'reference' => (string) Str::uuid(), 'supplies' => ['boss_fruit_10']];
+
+        // 帰路が通れない派遣では消耗品を使わず、出撃記録も作らない。
+        $back = DB::table('village_neighbors')->where('hex_id', $target)->sole();
+        DB::table('village_neighbors')->where('hex_id', $back->hex_id)->delete();
+        $this->getJson($url)->assertOk()->assertJsonMissingPath('fairies.0.seconds');
+        $this->postJson($url.'/sorties', $data)->assertConflict();
+        DB::table('village_neighbors')->insert((array) $back);
+        $this->getJson($url)->assertOk()->assertJsonMissingPath('fairies.0.range')
+            ->assertJsonPath('fairies.0.seconds', 10)->assertJsonPath('fairies.0.back', 10);
+
+        // 最終戦に1秒遅れる場合だけ拒否し、定刻ちょうどに到着できれば受け付ける。
+        $this->travelTo(now()->setTimestamp($this->start + 891));
+        $this->postJson($url.'/sorties', $data)->assertConflict()->assertJsonPath('message', '最終戦に間に合いません。');
         $this->assertDatabaseCount('boss_sorties', 0);
-        // 妖精はLv1のまま、所属村の精霊樹がLv5で4マス先に派遣可能。
-        DB::table('villages')->where('id', 1)->update(['level' => 5]);
-        $this->actingAs(\App\Models\User::findOrFail(1));
-        $this->postJson($url, $data)->assertOk();
+        $this->assertDatabaseHas('user_items', ['item_id' => $item, 'quantity' => 1]);
+        $this->travelTo(now()->setTimestamp($this->start + 890));
+        $this->postJson($url.'/sorties', $data)->assertOk();
+        $this->assertSame($e->ends_at, BossSortie::sole()->arrives_at);
+    }
+
+    public function test_active_list_includes_remote_bosses_without_granting_map_access(): void
+    {
+        // 地図の外でも、出現時刻から終了時刻の直前まで表示。早期討伐済みと予告中は除外する。
+        DB::table('prefectures')->insert(['id' => 47, 'name' => '沖縄県']);
+        DB::table('villages')->where('id', 2)->update(['latitude' => 26.2, 'longitude' => 127.7, 'prefecture_id' => 47, 'name' => '']);
+        $local = $this->spawn();
+        $away = $this->spawn(end: 900, village: 2);
+        $this->spawn()->update(['starts_at' => $this->start + 1]);
+        $this->spawn()->update(['ended_at' => $this->start, 'hp' => 0]);
+        $this->spawn()->update(['ends_at' => $this->start]);
+        $this->getJson(self::URL.'active')->assertOk()->assertJsonPath('now', $this->start)->assertJsonCount(2, 'events')
+            ->assertJsonPath('events.0.id', $away->id)->assertJsonPath('events.0.name', '栄螺鬼')
+            ->assertJsonPath('events.0.place', '沖縄県 平地')->assertJsonPath('events.0.hex', 'away')
+            ->assertJsonPath('events.0.lat', 26.2)->assertJsonPath('events.0.lng', 127.7)
+            ->assertJsonPath('events.0.ends_at', $this->start + 900)->assertJsonPath('events.0.participants', 0)
+            ->assertJsonMissingPath('events.0.ticket')->assertJsonMissingPath('events.0.rules')
+            ->assertJsonPath('events.1.id', $local->id)->assertJsonPath('events.1.place', '所属村');
+        $this->getJson(self::URL.$away->id)->assertForbidden();
+        $this->postJson(self::URL.$away->id.'/sorties', ['character' => 1, 'reference' => (string) Str::uuid()])->assertForbidden();
+    }
+
+    public function test_active_list_counts_people_once_until_their_last_fairy_heads_back(): void
+    {
+        // 同じ人が現地と往路に1体ずつ、別の人が往路に1体。帰還を始めた時点で人数から外す。
+        $e = $this->spawn();
+        DB::table('characters')->insert([['user_id' => 1, 'village_id' => 1], ['user_id' => 2, 'village_id' => 1]]);
+        foreach ([1 => 1, 2 => 1, 3 => 2] as $character => $user) {
+            BossSortie::create(['event_id' => $e->id, 'user_id' => $user, 'character_id' => $character,
+                'reference' => (string) Str::uuid(), 'stats' => [], 'sent_at' => $this->start,
+                'arrives_at' => $this->start + ($character === 1 ? 0 : 10), 'hp' => 100, 'hit_limit' => 1]);
+        }
+        $this->getJson(self::URL.'active')->assertOk()->assertJsonPath('events.0.participants', 2);
+        BossSortie::where('user_id', 2)->update(['returns_at' => $this->start + 10]);
+        $this->getJson(self::URL.'active')->assertOk()->assertJsonPath('events.0.participants', 1);
+        BossSortie::where('user_id', 1)->update(['returns_at' => $this->start, 'settled_at' => $this->start]);
+        $this->getJson(self::URL.'active')->assertOk()->assertJsonPath('events.0.participants', 0);
     }
 
     public function test_map_journey_and_combat_start_only_after_arrival(): void
@@ -900,7 +955,13 @@ final class WorldBossTest extends TestCase
         $row['village_id'] = 2;
         DB::table('boss_events')->insert(array_fill(0, 499, $row));
         $this->assertCount(1, $this->discover());
+        // 同時に500開催でも全地域の概要と人数をまとめて読み、個体ごとのSQLを発行しない。
+        DB::enableQueryLog();
+        $this->getJson(self::URL.'active')->assertOk()->assertJsonCount(500, 'events');
+        $this->assertCount(1, array_filter(DB::getQueryLog(), fn ($query) => str_contains($query['query'], 'boss_sorties')));
+        DB::disableQueryLog();
         $this->step(900);
+        $this->getJson(self::URL.'active')->assertOk()->assertJsonPath('events', []);
         $this->assertSame(500, BossEvent::whereNotNull('ended_at')->count());
         foreach ([1, 3, 7, 15, 25] as $i => $cut) {
             $this->assertSame($i, Battle::draws($cut * 100 - 1, 10000));

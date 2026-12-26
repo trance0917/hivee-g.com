@@ -1,4 +1,16 @@
-import type { Detail } from './state';
+import { cellToLatLng, isValidCell } from 'h3-js';
+import type { ActiveBoss, Detail } from './state';
+
+// 全国一覧から移動する座標は地図上のピンと同じH3中心。MapLibreには経度を先に渡す。
+export function bossCenter({hex, lat, lng}: Pick<ActiveBoss, 'hex'|'lat'|'lng'>): [number, number] {
+    const [y, x] = isValidCell(hex) ? cellToLatLng(hex) : [lat, lng];
+    return [x, y];
+}
+
+// 端末とサーバーの時計がずれても、一覧の再取得を待たず終了時刻ちょうどで取り除く。
+export function activeBossesAt(events: ActiveBoss[], now: number) {
+    return events.filter(event => event.hp > 0 && event.starts_at <= now && now < event.ends_at);
+}
 
 // 派遣確定時の Dispatch と同じ順序で、地形を含む全倍率を掛けた後に一度だけ切り捨てる。
 export function bossHit(level: number, weapon: number, fruit: number, affinity: number, terrain: number) {

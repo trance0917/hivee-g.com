@@ -5,6 +5,8 @@ import type { Feature, FeatureCollection, Polygon } from 'geojson';
 import { VILLAGE_STOCK_CHANGED } from '../villageStockEvents';
 import { BG_GRID_MIN_ZOOM, MAP_MIN_ZOOM, MAP_ZOOM, VILLAGE_FLAG_MIN_ZOOM } from './config';
 import { attachVillageChoices, villageChoice } from './villageSelection';
+import { getTerrain, watchTerrain } from './terrainCache';
+import { combineTerrain } from './terrainData';
 
 /** MapSample3 と同じAPIレスポンス。 */
 export type RegisteredHex = {
@@ -15,6 +17,9 @@ export type RegisteredHex = {
     name?: string | null;
     flag_url?: string;
     is_developable?: boolean;
+    // 表示用の実効値。移動・領地の確定はLaravelが再判定する。
+    can_pass?: boolean;
+    is_territory_eligible?: boolean;
     // 通常地図の駐屯可否。精霊樹のないマスにも駐屯できる。
     can_station?: boolean;
     // 通常の地図でも既存村の各マスに中心が付く。入村先を決めるときだけ開村可否も返る。
@@ -212,12 +217,24 @@ export function attachRegisteredHexLayer(
         pending = { bounds: requested, controller };
         try {
             // 通信中も取得済みのマスと地図を表示し、全画面スピナーを重ねない。
+            // 保存版がない時だけ全項目を要求する。更新通知で旧版の進行中リクエストも破棄する。
+            const atlas = await getTerrain();
+            if (controller.signal.aborted) return;
+            const bounds = apiBounds(requested);
             const { data: raw } = await axios.get<unknown>(API_URL, {
-                params: selectingVillage ? { ...apiBounds(requested), selection: 1 } : apiBounds(requested),
+                params: { ...bounds, ...(selectingVillage && { selection: 1 }), ...(atlas && { layer: 'dynamic' }) },
                 loadingScope: false,
                 signal: controller.signal,
                 headers: { Accept: 'application/json' },
             });
+            if (controller.signal.aborted) return;
+            if (atlas && !Array.isArray(raw)) {
+                // 版全体で一意性とH3を検証済み。地形と村を一度の描画で入れ替える。
+                const cells = combineTerrain(atlas, bounds, raw, selectingVillage);
+                loadedBounds = requested;
+                onRegisteredHexes(cells);
+                return;
+            }
             if (!Array.isArray(raw)) throw new Error('登録済みマスAPIは配列を返す必要があります');
 
             // 同一H3マスの重複排除。無効なH3は描画しない。
@@ -249,11 +266,13 @@ export function attachRegisteredHexLayer(
         pending = null;
         void refreshViewport();
     }
+    const stopWatching = watchTerrain(refreshVillages);
     window.addEventListener(VILLAGE_STOCK_CHANGED, refreshVillages);
     window.addEventListener(VILLAGE_FLAG_CHANGED, refreshVillages);
     map.on('moveend', refreshViewport);
     void refreshViewport();
     return () => {
+        stopWatching();
         window.removeEventListener(VILLAGE_STOCK_CHANGED, refreshVillages);
         window.removeEventListener(VILLAGE_FLAG_CHANGED, refreshVillages);
         map.off('moveend', refreshViewport);

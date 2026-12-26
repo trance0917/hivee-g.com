@@ -1,4 +1,6 @@
 import {DESTINATION_GUIDE} from '../../hooks/useFairyDestinations';
+import {useWorldMapController} from '../../context/WorldMapContext';
+import {bossCenter} from '../bosses/bossProgress';
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useReducer, useState, type FormEvent } from 'react';
 import { PanelLoadingScope } from '@/stores/useApiLoading';
 import axios from 'axios';
@@ -13,7 +15,7 @@ import { chatError } from './chatError';
 import { CHAT_MESSAGE_LIMIT, chatComposerReducer, chatMessageLength, draftKey, initialComposer, makeChatPayload, type ChatDestination, type ChatRecipient } from './chatComposer';
 import { useUser } from '@/stores/useInitialDataStore';
 import { ChatHelp, ChatLauncher, ChatWindow, ChatPortrait, type ChatHudProps } from './ChatHud';
-import { CHAT_TYPES, HISTORY_LIMIT, chatByline, latestChatMessage, matchesChatVillage, receivedTimeline, replaceChatHistory, tabTimeline, trimTimeline, type ChatKind, type ChatMessage, type TimelineItem } from './chatMessages';
+import { CHAT_TYPES, HISTORY_LIMIT, addBossAppearance, chatByline, latestBossAppearance, latestChatMessage, matchesChatVillage, receivedTimeline, replaceChatHistory, tabTimeline, trimTimeline, type BossAppearance, type ChatKind, type ChatMessage, type TimelineItem } from './chatMessages';
 import './ChatPanel.css';
 
 type ChatHistoryResponse = {
@@ -33,6 +35,7 @@ export default function ChatPanel(props: ChatHudProps) {
 }
 
 function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnType<typeof useUser>}) {
+    const map = useWorldMapController();
     const isVisible = mode === 'open';
     // 送信中はフレーム、履歴の取得中は本文だけに表示し、続けて別タブを選べるようにする。
     const loadingScope = useContext(PanelLoadingScope);
@@ -177,7 +180,12 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
         // DM・所属村・通常を同じ個人チャンネルで受信。配信先の判定はサーバーで行う。
         if (user) {
             userChannel = `chat.user.${user.id}`;
-            echo.private(userChannel).listen('.chat-message', (message: ChatMessage) => {
+            const personal = echo.private(userChannel);
+            // 地域を照合したサーバーからの案内だけを受け取る。DMの通知や既読処理は通さない。
+            personal.listen('.boss-appeared', (boss: BossAppearance) => {
+                if (active) setTimeline(previous => addBossAppearance(previous, boss));
+            });
+            personal.listen('.chat-message', (message: ChatMessage) => {
                 receive(message);
                 const notice = directNotice(user.id, message);
                 if (!active || !notice) return;
@@ -291,13 +299,17 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
     if (!isVisible) {
         // 表示中のタブを問わず最新の1件を残す。アイコンだけのときは本文を描画しない。
         const latest = mode === 'mini' ? latestChatMessage(received) : undefined;
+        const boss = mode === 'mini' ? latestBossAppearance(received) : undefined;
         // 送信日時は履歴に残し、縮小欄と会話の見出しでは種類と相手の名前を優先する。
-        const preview = latest && {
+        const preview = boss ? {
+            kind: 'boss' as const, label: 'ボス出現', isSentDirect: false,
+            partner: boss.name + 'が出現', body: boss.place,
+        } : latest && {
             ...chatByline(latest, user?.id),
             body: latest.message,
         };
         return <ChatLauncher mode={mode} unread={unread} preview={preview} onModeChange={onModeChange}
-            onPreview={() => { if (preview) setFilter(preview.kind); onModeChange('open'); }} />;
+            onPreview={() => { if (preview && preview.kind !== 'boss') setFilter(preview.kind); onModeChange('open'); }} />;
     }
 
     return <>
@@ -325,6 +337,16 @@ function ChatSession({ mode, onModeChange, user }: ChatHudProps & {user: ReturnT
                 </p>}
                 {!loading && visibleTimeline.map((item) => {
                     if (item.kind === 'guide') return <p key={'guide-'+item.id} className="text-amber-900">{item.text}</p>;
+                    if (item.kind === 'boss') {
+                        const {boss} = item;
+                        // 地図を見渡せるように縮小し、一覧から選んだときと同じマスの中心へ移動する。
+                        return <p key={'boss-'+boss.id} className="text-amber-900">
+                            <button type="button" disabled={!map.ready} className="py-1 text-left disabled:opacity-60"
+                                onClick={() => { onModeChange('mini'); map.focusVillage(bossCenter(boss)); }}>
+                                <strong>［ボス出現］</strong>{boss.place}に{boss.name}が現れました。<span className="underline">地図へ</span>
+                            </button>
+                        </p>;
+                    }
                     if (item.kind === 'notice') {
                         return <p key={'notice-'+item.notice.id} className="text-amber-900">
                             <button type="button" className="text-left hover:underline" onClick={() => openNotice(item.notice)}>［通知］{item.notice.message}</button>

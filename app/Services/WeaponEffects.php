@@ -15,7 +15,8 @@ final class WeaponEffects
         'move_speed' => '移動速度',
         // 範囲はマス数。移動速度や実際の経路長とは別の装備効果。
         'station_range' => '駐屯範囲（マス）',
-        'hunting_range' => '収穫・討伐範囲（マス）',
+        // ボス討伐には距離の上限がないため、狩場の範囲だけを案内する。
+        'hunting_range' => '収穫範囲（マス）',
         'bag_capacity' => 'カバンの重量上限',
         'hunting_normal_quantity' => '狩猟ノーマルの獲得数',
         'hunting_rare_quantity' => '狩猟レアの獲得数',

@@ -9,12 +9,12 @@
 | トップに公開したお知らせを読む | [お知らせの取得](#initial) |
 | 初回登録、名前・自己紹介・サムネイル・通知設定を変更する | [プロフィールと設定](#settings) |
 | 地図を描く、村の詳細・住民を調べる | [地図と村の照会](#map) |
-| 開村する、入村する、命名する、村旗を変える、移籍する | [村への操作](#membership) |
+| 開村する、入村する、命名する、村旗・募集文を変える、移籍する | [村への操作](#membership) |
 | 村ごとの功績と精霊樹の歴史を見る、倉庫から奉納する | [精霊樹](#spirit-tree) |
 | 妖精を迎える、バッグを確認する、駐屯地を変える | [妖精・移動](#fairies) |
 | GPSで現在地の収穫物を確認し、収穫する | [現地収穫](#gps-harvest) |
 | 遠征を作る、合流する、結果を既読にする | [収穫遠征](#expeditions) |
-| ボスを地図で探す、派遣・回復・帰還・討伐結果・専用チャット | [ワールドボス](#bosses) |
+| 全国のボス一覧、地図での発見、派遣・回復・帰還・討伐結果・専用チャット | [ワールドボス](#bosses) |
 | 倉庫・装備・製作・図鑑・ボーナスを扱う | [アイテムと報酬](#inventory) |
 | 商品・排出率を見る、購入する、注文を照会する | [ショップ](#shop) |
 | チャットを送受信する | [チャット](#chat) |
@@ -190,13 +190,16 @@ Content-Type: application/json
 
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
-| `GET /api/world/villages` | 公開 | 数値 `south, north` は−90〜90、`north > south`。`west, east` は−180〜180。村選択では `selection=1` | 範囲内のマスの配列。日付変更線をまたぐときは `west > east` も可。 |
+| `GET /game-data/terrain/manifest.json` | 公開・静的 | なし | [地形の配信仕様](TERRAIN_DATA.md)。地域別ファイルも同じディレクトリから配信 |
+| `GET /api/world/villages` | 公開 | 数値 `south, north` は−90〜90、`north > south`。`west, east` は−180〜180。通常は `layer=dynamic`、村選択ではさらに `selection=1` | `{cells:[...]}`。日付変更線をまたぐときは `west > east` も可。layer 省略時は従来の配列 |
 | `GET /api/get-registed-villages` | 公開 | なし | 登録村全件の配列。URLの `registed` は実装どおり。範囲取得用の旗・独自品フラグは含まない。 |
 | `GET /api/villages/{hex}` | 認証 | `with_harvest_items?, with_stationed_preview?, with_hunting_mastery?`。必要なものに1を指定 | 村詳細。下記の例と追加項目を参照。 |
 | `GET /api/villages/{hex}/residents` | 認証 | `cursor?` 512文字以内 | `{data:[{id,name,avatar_url,joined_on,is_mayor}],next_cursor}`。入村日は日付またはnull。 |
 | `GET /api/villages/{hex}/fairies` | 認証 | `cursor?` 512文字以内 | `{data:[{id,name,level,specialty,home_name,steps}],next_cursor}`。所属村からの距離は同村なら0、不明ならnull。 |
 
-地図は `GET /api/world/villages?south=34.6&north=34.8&west=135.4&east=135.6` のように呼ぶ。配列の各要素は `hex_id, terrain_code, terrain_name, terrain_color, name, can_pass, is_developable, level`。無名なら `name` は空文字。範囲取得は `has_village_items` と、村旗のあるマスだけ `flag_url` も返す。`can_pass` は通行の実効値。通常の範囲取得ではマスごとの駐屯可否 `can_station` も返す。通常の地図での `is_developable` は精霊樹がある中心拠点を示す。管理画面の開村条件とは用途が異なる。
+通常は `GET /api/world/villages?south=34.6&north=34.8&west=135.4&east=135.6&layer=dynamic` を呼ぶ。`cells` は範囲内の例外と村の現在値の全件で、前回応答に足し込まない。キーは `hex_id`。地形コード・色・地形名は含めない。マスの `can_pass, is_developable, is_territory_eligible` は個別指定だけを返し、省略は地形の既定値を継承する。中心と周囲には `center_hex_id` を付け、中心の `expired` と実効開村可否を照合して表示する。その他は `name`（既定は空文字）、`level`（1）、`flag_url`（なし）、`has_village_items`（false）。`selection=1` 併用時はサーバーが判定した `center_hex_id`（既定はnull）と `can_found`（false）、名前・レベルを使う。未掲載でも未登録とは限らない。
+
+地形を利用できない場合と旧版向けの `layer` 省略時は配列を返す。各要素は `hex_id, terrain_code, terrain_name, terrain_color, name, can_pass, is_developable, level`。無名なら `name` は空文字。範囲取得は `has_village_items` と、村旗のあるマスだけ `flag_url` も返す。`can_pass` は通行の実効値。通常の範囲取得ではマスごとの駐屯可否 `can_station` も返す。従来の配列と合成後の `is_developable` は精霊樹がある中心拠点を示す。管理画面の開村条件とは用途が異なる。
 
 通常の地図では、取得範囲に有効な中心拠点がある村の各マスに `center_hex_id` を付ける。中心では自身の `hex_id`、周囲では所属する村の中心の `hex_id` になる。村に属さない土地、中心が範囲外の土地、廃村期限に達した村では省略する。地図一覧の `can_found` は村選択時だけ返す。通常プレイでは選択中のマスの詳細で取得する。
 
@@ -231,6 +234,8 @@ Content-Type: application/json
 
 **周囲のマスを開いたとき**、上記の村長や領域の項目はその土地を持つ村の情報。`id, name, level, can_join, can_station, can_found, flag_url` や人数・収穫物・理解度はクリックしたマスの情報。中心の村名を表示するときは `center_name` を使う。
 
+村詳細・既存村への初回入村と移籍の確認では、村の中心の `recruitment_message`（募集文）と `recruitment_updated_at`（ISO 8601）を返す。未設定の場合はどちらもnull。
+
 詳細の `name` は未命名時に地形名で補う。命名済みかは `has_name`、自分が実行できる操作は `naming_action`（`name`、`rename`、null）で判断する。以下はフラグを付けたときだけ返る。
 
 - `stationed_preview` は自分の妖精を優先して最大10体。各妖精の `specialty, level` から系統と紋章の段階を決める。全件は `/fairies` で取得。
@@ -251,6 +256,7 @@ Content-Type: application/json
 | `PUT /api/villages/{hex}/name` | 設定済 15 | `decision` は `name`、`rename`、`skip`。`name` は見送り以外で必須、1〜32文字、制御文字・改行不可。改名には `version`（0以上の整数）も必須 | 初期データ。権限不足403、競合409、同名への改名422。 |
 | `POST /api/villages/{hex}/flag` | 設定済 15 | multipartの `flag` と `version`。画像条件は[設定](#settings)を参照 | `{flag_url,flag_version}`。所属村のみ。 |
 | `DELETE /api/villages/{hex}/flag` | 設定済 15 | `version` のみ。`flag` は送らない | `{flag_url:null,flag_version:null}`。 |
+| `PUT /api/villages/{hex}/recruitment` | 設定済 15・所属村の村長 | 中心マスを指定。`message` と編集前の `previous_message` は両方必須、各100文字以内またはnull。空欄は削除 | `{recruitment_message,recruitment_updated_at}`。村長以外は403、編集競合は409。同文の再送では日時を更新しない。 |
 | `GET /api/villages/mayor/successors` | 設定済 30 | なし | `{is_mayor,candidates:[{id,text_id,name,contribution}]}`。現村長だけに後任候補を返す。`id` は固定のユーザーID（整数）、`text_id` は表示用の公開ID。`contribution` は村民手帳と同じ、その村の精霊樹への熟練度貢献（pt）。 |
 | `GET /api/villages/{hex}/transfer` | 設定済 | なし | 移籍可能なら `{origin_id,previous_transfer,cooldown_hours,seconds,path}`。開村を伴う場合は `founding_version`（64文字）と `bonus_terrains` も返す。未入村・同村・待機中は409、移籍不可は422。 |
 | `POST /api/villages/{hex}/transfer` | 設定済 15 | 移籍確認の5項目と `reference`。開村時のみ `founding_version` も必須。村長は任意で `successor_id`（正整数/null）。元村IDは整数、`previous_transfer` はUUID/null、待機時間は0以上の整数 | 初期データ。所属村、前回の移籍、待機条件が変わっていれば409。移籍先が入村不可なら422。 |
@@ -338,7 +344,7 @@ Content-Type: application/json
 
 駐屯先は実効 `is_developable` が真のマス。空き地や周囲のマスも対象で、開発不可でも収穫は可能。出発時にサーバーが経路と所要時間を再計算する。帰還時も目的地の駐屯可否を確認する。[到着処理](../app/Services/CharacterArrivals.php)で目的地が存在しないか駐屯不可なら、駐屯地は出発元のまま移動状態を解除する。
 
-駐屯は現在地からの `distance` と所属村からの `home_distance` が両方とも `range` 以下（所属村への帰還を除く）。収穫と討伐は現在の駐屯地からの `distance` のみを使い、所属村の精霊樹Lv5ごとに `range` が1増える。収穫の範囲外候補は `out_of_range`、討伐も距離と上限を提示する。
+駐屯は現在地からの `distance` と所属村からの `home_distance` が両方とも `range` 以下（所属村への帰還を除く）。収穫は現在の駐屯地からの `distance` のみを使い、所属村の精霊樹Lv5ごとに `range` が1増える。収穫の範囲外候補は `out_of_range`。ボス討伐は距離上限を設けず、候補に `distance,range` を返さない。経路があれば `seconds`（往路）と `back`（復路）を秒単位で返す。
 
 `GET /api/villages/{hex}/travel` の `characters[]` は各候補の `id, name, level, specialty, origin_id, steps, distance, home_distance, range, seconds, path, unavailable` を歩数順に返す。経路がない場合などは距離・時間・経路がnullになり得る。`unavailable` がnullの候補から選び、提示値をPOSTする。所属村への帰還では `return_home:true` を付けると、確認中の移籍も検出できる。
 
@@ -361,6 +367,7 @@ Content-Type: application/json
 | API | 条件 | 入力 | 主な成功応答 |
 | --- | --- | --- | --- |
 | `GET /api/world/bosses/map` | 設定済 120 | `south,north,west,east`。南北10度、東西14度以内。`north > south, east > west` が必須 | 予告・出現中の `[{id,hex,lat,lng,hp,max,name,code,preview,ticket}]` |
+| `GET /api/world/bosses/active` | 設定済 30 | なし | `{now,events:[{id,name,place,hex,lat,lng,code,hp,max,starts_at,ends_at,participants}]}`。全国の開催中のみ、終了予定・開催IDの昇順。署名は含まない。 |
 | `GET /api/world/bosses/history` | 設定済 | `before?` より小さいID | 本人が参加した `[{id,name,code,start,end,hp,max}]` をID降順で最大30件。未終了の `end` はnull |
 | `GET /api/world/bosses/base` | 設定済 | なし | `{fairies,items}` 駐屯地での回復用 |
 | `POST /api/world/bosses/base/{fairy}` | 設定済 30 | `code,revision` 回復品とHPの版 | 更新後の `{fairies,items}` |
@@ -372,6 +379,8 @@ Content-Type: application/json
 | `POST /api/world/bosses/{event}/chat` | 設定済 15・派遣者 | `body` 1〜100文字 | 取得と同じ形式。ワールドチャットと独立し、送信禁止は共通 |
 
 **ボス詳細とランキングの読み方**
+
+- 一覧の `participants` は往路・現地の妖精の所有者を重複なしで数えた現在の人数。地域の出現案内は `chat.user.{userId}` の `.boss-appeared` で `{id,name,place,hex,lat,lng}` だけを送信する。一覧と案内から地図へ移動し、現地のピンを選んで詳細へ進む。初回の詳細取得・派遣には地図の署名が必要。
 
 - 詳細と駐屯地の `fairies[].next_recovery_at` は次の自然回復のUNIX秒。満タンまたは回復開始時刻がない場合は `null`。`status=1` では候補を省略するため、回復時には通常の詳細を再取得する。
 - [詳細](../app/Http/Controllers/Api/BossController.php)の `count` はその開催に派遣された妖精の実数。未攻撃や帰還済みも含み、再派遣は重複して数えない。ランキングの各行の `count` はそのユーザーまたは村の実ダメージが1以上の派遣に限って数えた妖精の実数。村別は派遣ごとの出発時の所属村で集計する。
@@ -392,7 +401,7 @@ Content-Type: application/json
 | --- | --- | --- |
 | `GET /settings/bosses` | 任意の `code`、`status`（scheduled / preview / active / settling / won / timeout）、`q`（村名・H3 ID）、`from`・`to`（開始日、日本時間）、`page` | 開催一覧HTML。開始日時の降順で25件ずつ |
 | `GET /settings/bosses/form` | `code`、任意の `template` ID、または単独の `copy` 開催ID | 未登録のフォームHTML。ボスとテンプレートの組が違う場合は404 |
-| `GET /settings/bosses/cells` | `q`（村名・地形名・H3 IDの一部、1〜64文字） | `[{hex_id,name,terrain_name,latitude,longitude}]`。村名・IDの完全一致優先で最大12件。地図の色分けには既存の `GET /api/world/villages` を使う |
+| `GET /settings/bosses/cells` | `q`（村名・地形名・H3 IDの一部、1〜64文字） | `[{hex_id,name,terrain_name,latitude,longitude}]`。村名・IDの完全一致優先で最大12件。地図の色分けにはワールドと共通の保存地形を使う |
 | `POST /settings/bosses/templates` | 下記の設定と `template_name`（1〜60文字、同一ボス内で一意）。`hex,start,day,hour` は省略可 | 201 `{id,name}`。開催の追加なし |
 | `POST /settings/bosses` | 下記の設定 | 201 `{id}`（開催ID）。通常のフォーム送信時は一覧へリダイレクト |
 

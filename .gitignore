@@ -17,6 +17,9 @@
 
 /public/fonts-manifest.dev.json
 /public/hot
+# 各環境のDBから生成する読取専用の地形配信データ。
+/public/game-data/terrain/
+/storage/app/terrain-publish/
 /public/storage
 /storage/*.key
 /storage/pail

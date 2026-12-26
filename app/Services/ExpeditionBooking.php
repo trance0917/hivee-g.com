@@ -14,10 +14,11 @@ final class ExpeditionBooking
     public function __construct(private VillageTravelRoutes $routes, private CharacterBag $bags, private ExpeditionClock $clock) {}
 
     /** 収穫地だけ通行不可でも端点に使える。逆向きの道が無ければ遠征できない。 */
-    public function journeys(Village $target, array $origins, ?TravelBonuses $bonuses = null, bool $withRetrace = false): array
+    public function journeys(Village $target, array $origins, ?TravelBonuses $bonuses = null, bool $withRetrace = false, bool $withDistance = true): array
     {
         // 往復とも予約者の同じ補正で探索する。駐屯地内の収穫には進入するマスがない。
-        $out = $this->routes->toDestination($target->id, $origins, $target->id, bonuses: $bonuses, withRetrace: $withRetrace);
+        // 収穫では直線距離で範囲も確認し、討伐では遠方でも通れる経路と実際の所要時間だけを求める。
+        $out = $this->routes->toDestination($target->id, $origins, $target->id, bonuses: $bonuses, withRetrace: $withRetrace, withDistance: $withDistance);
         $returns = $this->routes->toDestination($target->id, array_keys($out), $target->id, returnFromDestination: true, bonuses: $bonuses);
         $pairs = [];
         foreach ($out as $origin => $leg) {

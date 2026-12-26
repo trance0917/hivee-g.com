@@ -65,6 +65,8 @@ Route::middleware('auth:sanctum')->group(function () {
         // 参加記録と地図での発見を開催ごとに検証する。通常チャットとは別の履歴。
         Route::prefix('world/bosses')->controller(\App\Http\Controllers\Api\BossController::class)->group(function () {
             Route::get('map', 'map')->middleware('throttle:120,1,boss-map-');
+            // 全国の開催一覧からは地図へ案内し、派遣には引き続き地図で発行した署名を使う。
+            Route::get('active', 'active')->middleware('throttle:30,1,boss-active-');
             Route::get('history', 'history');
             Route::get('base', 'base');
             Route::post('base/{fairy}', 'heal')->whereNumber('fairy')->middleware('throttle:30,1,boss-heal-');
@@ -157,6 +159,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/villages/{village:hex_id}/join', [VillageMembershipController::class, 'join'])->middleware('throttle:15,1,village-membership-');
         Route::match(['post', 'delete'], '/villages/{village:hex_id}/flag', \App\Http\Controllers\Api\VillageFlagController::class)->middleware('throttle:15,1,village-flag-');
         Route::put('/villages/{village:hex_id}/name', [VillageMembershipController::class, 'name'])->middleware('throttle:15,1,village-name-');
+        // 募集文は村長だけが編集する。閲覧は村詳細・入村・移籍の確認に含める。
+        Route::put('/villages/{village:hex_id}/recruitment', \App\Http\Controllers\Api\VillageRecruitmentController::class)
+            ->middleware('throttle:15,1,village-recruitment-');
         Route::post('/characters', \App\Http\Controllers\Api\CreateCharacterController::class)->middleware('throttle:15,1,character-create-');
         Route::get('/villages/{village:hex_id}/travel', [CharacterTravelController::class, 'candidates'])->middleware('throttle:15,1,travel-preview-');
         Route::post('/villages/{village:hex_id}/travel/{character}', [CharacterTravelController::class, 'depart'])

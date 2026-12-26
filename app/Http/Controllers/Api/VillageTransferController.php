@@ -49,7 +49,9 @@ class VillageTransferController extends Controller
             'origin_id' => $user->village_id,
             'previous_transfer' => $user->village_transfer_token,
             'cooldown_hours' => config('village.transfer_cooldown_hours'),
-            ...($land ? ['founding_version' => $land['version'], 'bonus_terrains' => $land['bonus_terrains']] : []),
+            // 既存村へ移籍する場合だけ、確認時点の募集文を読む。移籍の条件には使わない。
+            ...($land ? ['founding_version' => $land['version'], 'bonus_terrains' => $land['bonus_terrains']]
+                : $village->recruitmentDetails()),
         ]);
     }
 

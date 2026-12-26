@@ -136,6 +136,8 @@ final class ResetTestVillages extends Command
                 // 初期化したマスの廃村予定も解除する。
                 'center_village_id' => null, 'mayor_user_id' => null, 'has_had_residents' => false, 'disbands_at' => null,
                 'name' => null, 'name_changed_at' => null, 'flag_filename' => null, 'level' => 1, 'exp' => 0,
+                // 初期化した旧村の募集文も未設定へ戻す。
+                'recruitment_message' => null, 'recruitment_updated_at' => null,
             ]);
         if ($updated !== count($ids)) {
             throw new RuntimeException('旧村の件数が変わりました。');

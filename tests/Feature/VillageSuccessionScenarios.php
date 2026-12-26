@@ -41,6 +41,8 @@ trait VillageSuccessionScenarios
         $home = $founder->fresh()->village;
         $id = $home->id;
         $home->update(['name' => '朝日村', 'name_changed_at' => $at, 'flag_filename' => 'old.png', 'exp' => 500, 'level' => 2]);
+        // 同じ場所の再開村に、以前の村長の呼びかけが残らないことも確認する。
+        $home->update(['recruitment_message' => '朝日村へようこそ', 'recruitment_updated_at' => $at]);
         $disk->put("villages/{$id}/old.png", 'old');
         $away = '/api/villages/882e60eaa3fffff/transfer';
         $quote = $this->getJson($away)->assertOk()->json();
@@ -93,6 +95,7 @@ trait VillageSuccessionScenarios
         $disk->assertMissing("villages/{$id}/old.png");
         $this->assertDatabaseMissing('villages', ['center_village_id' => $id]);
         $this->assertDatabaseHas('villages', ['id' => $id, 'name' => null, 'name_changed_at' => null, 'level' => 1,
+            'recruitment_message' => null, 'recruitment_updated_at' => null,
             'exp' => 0, 'disbands_at' => null, 'mayor_user_id' => null, 'founded_at' => null, 'flag_filename' => null]);
         foreach (['spirit_tree_events', 'spirit_tree_progress'] as $table) {
             $this->assertDatabaseCount($table, 1);

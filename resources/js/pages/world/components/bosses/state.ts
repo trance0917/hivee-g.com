@@ -5,6 +5,10 @@ import {create} from 'zustand';
 export const path = '/api/world/bosses';
 export type Target = {id:number; ticket?:string};
 export type Pin = Target & {name:string; hex:string; lat:number; lng:number; hp:number; max:number; preview:boolean; code:string};
+// 全国一覧には詳細を開く署名を含めない。参加人数は移動中を含むユーザー数。
+export type ActiveBoss = Omit<Pin, 'ticket'|'preview'> & {
+    place:string; starts_at:number; ends_at:number; participants:number;
+};
 type Deployment = {character_id:number; event_id:number; returns_at:number|null; arrives_at:number};
 export type BossJourney = Deployment & {
     name:string; target:string; sent_at:number; return_started_at:number|null; next_at:number|null;
@@ -39,8 +43,8 @@ export type Supply={name:string;code:string;kind:'fruit'|'guard'|'dew'|'wing'|'h
 // カテゴリ未記録の旧開催・獲得履歴はすべて other のボス専用素材。
 export type Reward={name:string;code:string;category?:string;rarity:string;pool:number;character:number|null};
 // 回復時刻はサーバー秒。満タンや回復停止中の妖精は予約しない。
-// 迂回距離とは別に、駐屯地からの直線距離と装備込みの上限を受け取る。
-export type Fairy={id:number;name:string;level:number;hp:number;max:number;next_recovery_at:number|null;type:number;weapon:number;armor:number;revision:number;seconds?:number;back?:number;distance?:number|null;range?:number};
+// 駐屯地からの直線距離と装備込みの上限は収穫のみ。討伐は実際の経路の往路・復路の時間を受け取る。
+export type Fairy={id:number;name:string;level:number;hp:number;max:number;next_recovery_at:number|null;type:number;weapon:number;armor:number;revision:number;seconds?:number;back?:number};
 export type Party=Deployment & {id:number;hp:number;damage:number;xp:number;settled_at:number|null;reason:string|null;lost:boolean;revision:number;hit_limit:number;
     stats:{name:string;level:number;max:number;cap:number;hit:number;taken:number;buffs:Record<string,number>;items:number[]};
     last_round:{hits:number;damage:number;time:number;limit:number}|null};

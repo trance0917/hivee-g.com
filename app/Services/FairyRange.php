@@ -7,10 +7,10 @@ use Illuminate\Support\Facades\Process;
 
 final class FairyRange
 {
-    /** 駐屯は5レベル、狩場と討伐は3レベルごとに、通常の成長にもう1マス加算する。 */
+    /** 駐屯は5レベル、狩場は3レベルごとに、通常の成長にもう1マス加算する。討伐は距離上限なし。 */
     public static function limit(int $level, Collection $effects, bool $hunt, int $treeLevel = 0): int
     {
-        // 所属村の精霊樹は狩場・討伐の基礎範囲だけを拡張。駐屯先の村のLvは使わない。
+        // 所属村の精霊樹は狩場の基礎範囲だけを拡張。駐屯先の村のLvは使わない。
         $treeBonus = $hunt ? intdiv($treeLevel, 5) : 0;
         return WeaponEffects::count($effects, $hunt ? 'hunting_range' : 'station_range',
             2 + $level + intdiv($level, $hunt ? 3 : 5) + $treeBonus);

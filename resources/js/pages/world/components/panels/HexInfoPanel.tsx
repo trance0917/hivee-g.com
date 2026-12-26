@@ -16,8 +16,9 @@ import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { readSpiritTreeGrowth, treeAtLevel } from '../../map/spiritTreeGrowth';
 import { openVillageInfo } from '../../map/villageMenuLayout';
 import TerritoryBonuses, { type TerrainBonus } from './TerritoryBonuses';
+import VillageRecruitment, { type Recruitment } from './VillageRecruitment';
 
-type VillageDetails = {
+type VillageDetails = Recruitment & {
     id: number;
     name: string | null;
     flag_url: string | null;
@@ -155,6 +156,8 @@ export default function HexInfoPanel({ trips, onOpenFairy }: { trips: Trip[]; on
                                 {new Date(village.disbands_at).toLocaleString('ja-JP', {timeZone: 'Asia/Tokyo'})}（日本時間）廃村予定。入村で取り消されます。
                             </span>}
                         </div>}
+                        {/* 周囲のマスでも所属する村の募集文を確認できる。 */}
+                        <VillageRecruitment village={village} />
                         {/* 精霊樹の経験値は所属村だけに表示し、妖精と同じく同期した値を使う。 */}
                         {isHome && typeof user.village.exp_progress_percent === 'number' &&
                             <label className="world-tree-progress">精霊樹 EXP

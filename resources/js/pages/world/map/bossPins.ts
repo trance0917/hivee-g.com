@@ -1,7 +1,7 @@
 import {Marker,type Map as WorldMap} from 'maplibre-gl';
 import axios from 'axios';
 import {path,useBossBoard,type Pin} from '../components/bosses/state';
-import {cellToLatLng,isValidCell} from 'h3-js';
+import {bossCenter} from '../components/bosses/bossProgress';
 import {MAP_ZOOM,BG_GRID_MIN_ZOOM} from './config';
 
 export type BossMarker={
@@ -97,8 +97,7 @@ export function attachBossPins(map:WorldMap, markers:Map<number,BossMarker>){
                     if(current?.button===button)select(current);
                 };
                 // 登録時の代表緯度・経度に丸めがあっても、マスと精霊樹と同じH3中心を使う。
-                const [lat,lng]=isValidCell(p.hex)?cellToLatLng(p.hex):[p.lat,p.lng];
-                const marker=new Marker({element:button}).setLngLat([lng,lat]).addTo(map);
+                const marker=new Marker({element:button}).setLngLat(bossCenter(p)).addTo(map);
                 row={marker,button,pin:p,bar};markers.set(p.id,row);
             }
             row.pin=p;
