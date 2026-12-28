@@ -36,7 +36,8 @@ export default function ChatRecipientLookup({ onSelect }: { onSelect: (user: Cha
 
     return (
         <form onSubmit={find} className="flex flex-wrap items-center gap-1 px-2 pt-1 text-[13px]">
-            <input aria-label="相手の公開ID" placeholder="相手の公開ID" value={textId} autoFocus
+            {/* 候補一覧に重ねてスマホのキーボードを出さず、検索したいときだけ入力する。 */}
+            <input aria-label="相手の公開ID" placeholder="相手の公開ID" value={textId}
                 autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={busy}
                 onChange={(event) => { setTextId(event.target.value); setError(''); }}
                 className="min-w-0 flex-1 rounded border border-slate-300 bg-white/70 px-2 py-1" />

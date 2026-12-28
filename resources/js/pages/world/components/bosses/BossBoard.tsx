@@ -4,8 +4,9 @@ import DismissibleDialog from '@/components/DismissibleDialog';
 import ItemArtwork from '../ItemArtwork';
 import {rarities} from '../itemRarity';
 import PanelFrame from '../panels/PanelFrame';
+import PanelGuide from '../guides/PanelGuide';
 import {useBossBoard,path,when,message,type Detail,type Target,type Rules,type Fairy,type Supply,type Act} from './state';
-import {BossChat} from './BossChat';
+import {OPEN_BOSS_CHAT} from '../panels/chatRoomState';
 import {Deploy,Waiting,Heals} from './DispatchForm';
 import {contributionPercent, nextBossPoll} from './bossProgress';
 // 旧開催の履歴も新しい立ち絵を表示し、地図のモデルと同じ名前で解決する。
@@ -172,7 +173,7 @@ function DetailView({target,data,act}:{target:Target;data:Detail;act:Act}){
 export default function BossBoard({target,refresh}:{target:Target;refresh:()=>Promise<void>}){
     const dialog=useRef<HTMLDialogElement>(null);
     const open=useBossBoard(s=>s.open);
-    const [data,set]=useState<Detail>(),[error,fail]=useState(''),[busy,working]=useState(false),[chat,toggle]=useState(false);
+    const [data,set]=useState<Detail>(),[error,fail]=useState(''),[busy,working]=useState(false);
     const pending=useRef<AbortController|null>(null);
     const load=useCallback(async(status=false)=>{
         if(!target.id)return;
@@ -200,17 +201,23 @@ export default function BossBoard({target,refresh}:{target:Target;refresh:()=>Pr
         finally{await load();working(false);}
     };
     const close=()=>{if(!busy)open(null);};
-    return <DismissibleDialog ref={dialog} aria-label="ボス討伐" onCancel={ev=>{ev.preventDefault();if(chat)toggle(false);else close();}}
+    // 詳細とチャットを重ねず、メインの討伐タブでこの開催だけを選ぶ。
+    const showChat=()=>{
+        close();
+        window.dispatchEvent(new CustomEvent(OPEN_BOSS_CHAT,{detail:target.id}));
+    };
+    return <DismissibleDialog ref={dialog} aria-label="ボス討伐" onCancel={ev=>{ev.preventDefault();close();}}
         className="fixed inset-0 m-auto max-h-[95dvh] w-[min(99vw,45rem)] border-0 bg-transparent p-3 backdrop:bg-white/40 backdrop:backdrop-blur-[2px]">
         <PanelFrame scrollBody title={target.id?'ボス討伐':'討伐履歴・HP回復'} onClose={busy?undefined:close}
-            headerAction={target.id?<div className="mr-9 flex shrink-0 gap-3 text-xs">
-                {!!data?.party.length && <button className="underline" onClick={()=>toggle(!chat)}>討伐チャット</button>}
+            // 討伐と同じマスでも通常の収穫を選べることを案内する。
+            help={<PanelGuide topic="boss" related={['terrain', 'results']}/>}
+            headerAction={target.id?<div className="flex shrink-0 gap-3 text-xs">
+                {!!data?.party.length && <button className="underline" disabled={busy} onClick={showChat}>討伐チャット</button>}
                 <button className="underline" disabled={busy} onClick={()=>open({id:0})}>履歴</button></div>:undefined}>
             <fieldset disabled={busy} className="raid-content">
                 {error && <p className="text-red-800" role="alert">{error} <button className="underline" onClick={()=>{fail('');void load();}}>再読み込み</button></p>}
                 {!target.id?<History act={act}/>:data?<DetailView data={data} target={target} act={act}/>:!error && '読み込み中…'}
             </fieldset>
         </PanelFrame>
-        {chat && data && <BossChat id={target.id} name={data.event.rules.name} close={()=>toggle(false)}/>}
     </DismissibleDialog>;
 }

@@ -164,6 +164,8 @@
 .home-chapters small { font: italic 24px Georgia, serif; color: #96632a; }
 .home-chapters h3 { font-size: clamp(17px,1.42vw,21px); font-weight: 700; }
 .home-chapters p { font-size: 15px; line-height: 2; color: #334336; }
+/* プレイボタンとの間隔を保ち、キーボードでも解説に移れるようにする。 */
+.home-guide a.home-play-guide { display: block; width: fit-content; margin: 0 auto 1rem; padding: .65rem; text-decoration: underline; text-underline-offset: .3em; }
 .home-footer { padding: 22px 6vw max(22px,env(safe-area-inset-bottom)); background: #133c34; color: #fbefd7; display:flex; flex-wrap: wrap; gap: 0 1.5rem; justify-content:space-between; align-items:center; }
 .home-footer a { padding: 12px 0; font-size: 14px; }
 .home-footer a:hover { color: #ffd887; }

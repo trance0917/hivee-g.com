@@ -12,7 +12,6 @@ import './TopPanel.css';
 
 type TopPanelProps = {
     onHomeVillageClick?: () => void;
-    onLocalHarvest?: () => void;
     onInventoryClick?: () => void;
     onFairiesClick?: () => void;
     onCollectionClick?: () => void;
@@ -87,7 +86,7 @@ function HomeVillage({ onOpen }: { onOpen: () => void }) {
     </div>;
 }
 
-export default function TopPanel({ onHomeVillageClick, onLocalHarvest, onShopClick, onInventoryClick, onFairiesClick,
+export default function TopPanel({ onHomeVillageClick, onShopClick, onInventoryClick, onFairiesClick,
     onCollectionClick, onJournalClick, onBossListClick, hasActiveTrips, warehouseOverCapacity, unreadCount, profileId,
     onSettingsClick, onLeaveClick }: TopPanelProps) {
     const { openProfile, openInbox, unread } = useWorldSocial();
@@ -118,14 +117,9 @@ export default function TopPanel({ onHomeVillageClick, onLocalHarvest, onShopCli
 
     return <nav className="world-top" aria-label="ワールドメニュー">
         {onHomeVillageClick && <HomeVillage onOpen={onHomeVillageClick} />}
-        {(onLocalHarvest || onShopClick || (wide && (onInventoryClick || onJournalClick || onBossListClick))) &&
+        {(onShopClick || (wide && (onInventoryClick || onJournalClick || onBossListClick))) &&
             <ul className="world-top-actions">
-                {/* 現地収穫は妖精を選ばずに開く。スマホでも最初に見える位置に置く。 */}
-                {onLocalHarvest && <MenuButton label="現地収穫" onClick={onLocalHarvest} icon={<Icon>
-                    <path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 1 1 16 0Z"/>
-                    <path d="M8 14c2-4 4-4 7-7M9 12c-1-4 2-5 7-6 0 5-2 8-7 6Z"/>
-                </Icon>}/>}
-                {/* ショップは画面幅にかかわらず、現地収穫の隣から直接開く。 */}
+                {/* ショップは画面幅にかかわらず直接開く。現地収穫は右下の独立ボタンへ移した。 */}
                 {onShopClick && <MenuButton label="ショップ" onClick={onShopClick} icon={<Icon>
                     <path d="M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM9 10l1-6m5 6-1-6"/>
                     <path d="M5 13v8h14v-8M10 21v-5h4v5"/>
@@ -162,6 +156,11 @@ export default function TopPanel({ onHomeVillageClick, onLocalHarvest, onShopCli
                     <circle cx="12" cy="12" r="3.2"/>
                 </Icon>}/>}
                 {!wide && <li>{guide}</li>}
+                {/* このタブの地図を維持し、解説ページの検索へ直接進める。 */}
+                <li><a href="/guide" target="_blank" rel="noopener" onClick={() => menu.current?.close()}>
+                    <Icon><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14M5 9l4 1m-4 3 4 1"/></Icon>
+                    遊び方ガイド ↗
+                </a></li>
                 <li><Link to="/" onClick={event => { menu.current?.close(); onLeaveClick('/')(event); }}>
                     <Icon><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9"/></Icon>トップページへ
                 </Link></li>

@@ -54,8 +54,13 @@ class ChatMessage extends Model
             'id' => $this->id,
             'type' => (int) $this->getRawOriginal('type'),
             // 個人チャンネルへ送信済みの旧村の発言を、移籍後の画面で識別する。
-            ...($this->type === ChatMessageType::VillageMember ? ['village_id' => (int) $this->target_id] : []),
+            // 交流広場は所属村とは別の宛先を持ち得るため、必ず発言自身に中心IDを付ける。
+            ...(in_array($this->type, [ChatMessageType::VillageMember, ChatMessageType::Plaza], true)
+                ? ['village_id' => (int) $this->target_id] : []),
             'user_id' => $this->user_id,
+            // 村全体に表示したまま、相手本人の画面でだけメンションを強調できるようにする。
+            ...($this->type === ChatMessageType::VillageMember && $this->mention_user_id
+                ? ['mention' => ['id' => (int) $this->mention_user_id, 'name' => $this->mention_name]] : []),
             'sender_user_name' => $this->user?->name,
             // 全体チャットは未ログインでも購読できるため、画像URLは参加者限定の配信だけに添える。
             'sender_avatar_url' => $this->type === ChatMessageType::Global ? null : $this->user?->avatar_url,

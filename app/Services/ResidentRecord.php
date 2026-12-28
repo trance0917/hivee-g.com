@@ -12,19 +12,23 @@ final class ResidentRecord
     private const MASTERED_BPS = 10_000;
 
     /** 手帳の件数と地図で同じ個人の収穫実績を使う。通過・駐屯だけのマスは含めない。 */
-    private static function visitedGrounds(User $resident, ?User $viewer): Builder
+    private static function visitedGrounds(User $resident, ?User $viewer, ?string $source = null): Builder
     {
+        // 両方で収穫したマスは本人の両地図に載せる。手帳の総数には従来どおり1回だけ加算する。
+        $owner = $resident->is($viewer);
+        abort_if($source === 'gps' && ! $owner, 403);
         // 現実の生活圏を推測されないよう、他人の手帳では妖精も収穫したマスだけを数える。
         return DB::table('user_hunting_masteries as m')
             ->where('m.user_id', $resident->id)->where('m.harvest_count', '>', 0)
-            ->when(! $resident->is($viewer), fn (Builder $query) => $query->whereColumn('m.harvest_count', '>', 'm.gps_harvest_count'));
+            ->when(! $owner || $source === 'fairy', fn (Builder $query) => $query->whereColumn('m.harvest_count', '>', 'm.gps_harvest_count'))
+            ->when($source === 'gps', fn (Builder $query) => $query->where('m.gps_harvest_count', '>', 0));
     }
 
     /** @return list<array{hex_id:string, mastered:bool}> */
-    public static function huntingGrounds(User $resident, ?User $viewer = null): array
+    public static function huntingGrounds(User $resident, ?User $viewer = null, ?string $source = null): array
     {
         // 地図には二段階の区分だけを公開し、個々の狩場での回数や熟練度は返さない。
-        return self::visitedGrounds($resident, $viewer)
+        return self::visitedGrounds($resident, $viewer, $source)
             ->join('villages as v', 'v.id', '=', 'm.target_id')
             ->orderBy('m.target_id')
             ->get(['v.hex_id', 'm.mastery_bps'])

@@ -49,6 +49,10 @@ React ← Reverb/Echo ← Laravel Broadcast Event
 
 ### トップページとお知らせ
 
+公開の `/guide` は `routes/web.php` の固定ルートから `resources/views/guide.blade.php` を返す。専用のViteエントリー `resources/js/pages/PlayGuide.tsx` で検索と項目の展開を行い、ゲームの初期化・音声・ログイン報酬を起動しない。トップからは同じタブ、ワールドからは別タブで開く。
+
+解説の本文は `resources/js/pages/world/components/guides/playGuide.ts` に集約し、ページと小窓の両方で `GuideAnswer.tsx` を表示する。項目IDは `/guide#storage` などのリンクにも使う。各小窓は `PanelGuide` に主題の `topic` と補足の `related` を指定する。`GuideModal` は本文をポータルに出し、Esc・閉じる操作を元の小窓に伝播させない。
+
 - [トップ](../resources/js/pages/Index.tsx) は横画面に `valley.webp`、縦画面に `valley-mobile.webp` を使う。ロゴは `hivee.webp`、プレイボタンは `journey.webp` にログイン状態に応じた文字を重ねる。画像は `public/assets/images/index/` に置く。
 - [お知らせ欄](../resources/js/pages/Announcements.tsx) は[公開API](API.md#initial)から記事を取得する。取得失敗時はこの欄だけ再読み込みでき、ログインやゲーム紹介はそのまま使える。
 - 管理画面の「イベント・報酬」→「トップのお知らせ」→「新規投稿」で種類、タイトル（100文字以内）、本文（プレーンテキストで5,000文字以内）を入力する。日時を空にして公開すると即時公開。未来の日本時間を指定すると公開予約になる。編集画面で下書きに戻すと公開や予約を取り下げられる。
@@ -209,7 +213,7 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 ### 表示と操作
 
 - `TopPanel` の村名は視点を保ったまま村の詳細を開き、隣の照準は地図を所属村へ戻す。`useWorldUIStore` で `windows.hexInfo` と `fairyPanel` を排他的に開く。村詳細の位置はチャットの開閉で変えず、重なった部分ではチャットを手前に出す。
-- [村民手帳](../resources/js/pages/world/components/social/ResidentBook.tsx)の「探索実績」から[狩場の地図](../resources/js/pages/world/components/social/ResidentGroundMap.tsx)を開いたときにだけ、手帳の対象者の `hunting-grounds` を取得する。[実績の集計](../app/Services/ResidentRecord.php)と訪問・達成の条件を共有し、[H3セルと中心点](../resources/js/pages/world/map/residentGrounds.ts)を2色で描画する。ワールドの選択・視点は維持し、閉じると地図を破棄する。現地収穫だけで訪れた狩場は本人以外の地図・探索集計から除く。
+- [村民手帳](../resources/js/pages/world/components/social/ResidentBook.tsx)の「探索実績」から[狩場の地図](../resources/js/pages/world/components/social/ResidentGroundMap.tsx)を開いたときにだけ、手帳の対象者の `hunting-grounds` を取得する。[実績の集計](../app/Services/ResidentRecord.php)と訪問・達成の条件を共有し、[H3セルと中心点](../resources/js/pages/world/map/residentGrounds.ts)を2色で描画する。ワールドの選択・視点は維持し、閉じると地図を破棄する。本人は `source=fairy` と `source=gps` の地図を切り替える。表示中だけ方式別に取得結果を再利用する。現地収穫だけで訪れた狩場は本人以外の地図・探索集計から除く。
 - 村の詳細は最初に件数・収穫品を取得する。村人か妖精を開いた時だけ `GET /api/villages/{hex}/residents` または `GET /api/villages/{hex}/fairies` を呼ぶ。応答は `data` と `next_cursor`。「もっと見る」は `next_cursor` を次のリクエストの `cursor` に渡す。1回50件で、末尾では `next_cursor` がNULLになる。[一覧API](../app/Http/Controllers/Api/VillageRosterController.php)・[一覧の画面部品](../resources/js/pages/world/components/panels/VillageRoster.tsx)
 - 村詳細の `can_join` は中心の「村人」、`can_station` はそのマスの「駐屯中の妖精」と名前プレビューを制御する。空き地・周囲では駐屯欄のみ表示できる。収穫品の表示は独立。村長名は在籍確認済みの `mayor_user_id` で村民手帳を開き、村人一覧は各行の `is_mayor` で印を付ける。
   - 名前プレビューと駐屯一覧は、所有する妖精のIDに一致する名前・紋章だけをボタンにする。押すと行き先選択を解除し、村の情報から右下の顔と同じ `FairyDock` の操作カードに切り替える。
@@ -278,9 +282,12 @@ Axiosの送信処理を [bootstrap.ts](../resources/js/bootstrap.ts) で包み�
 
 ### GPSによる現地収穫
 
-- ワールドの「現地収穫」ボタンと画面はプロフィール設定と所属村の確定後に有効になる。妖精の作成状況には依存しない。状態取得・プレビュー・確定は [GpsHarvestController](../app/Http/Controllers/Api/GpsHarvestController.php) で未所属なら409を返す。
+- [GPS収穫のAPI試験](../tests/Feature/GpsHarvestTest.php)と[手帳の公開範囲](../tests/Feature/ResidentHuntingGroundsTest.php)はテスト用SQLiteで実行する。[別マスへの同時送信](../tests/Feature/GpsHarvestRaceTest.php)は、空の専用MariaDBの `harvest_test` に接続できる隔離ソケット `EXPEDITION_TEST_SOCKET` を指定し、Nodeと `h3-js` を利用できる環境で単独実行する。
+
+- ワールド右下の「GPS収穫」ボタンと画面はプロフィール設定と所属村の確定後に有効になる。妖精の作成状況には依存しない。状態取得・プレビュー・確定は [GpsHarvestController](../app/Http/Controllers/Api/GpsHarvestController.php) で未所属なら409を返す。
 - [現地収穫画面](../resources/js/pages/world/components/GpsHarvest.tsx)が操作時だけ測位し、[API](API.md#gps-harvest)へ送る。実機ではHTTPSと位置情報の許可が必要。[サーバーのマス判定](../app/Services/GpsCellResolver.php)は `node` と既存の `h3-js` を使う。PHP実行ユーザーからNodeと [変換スクリプト](../resources/js/support/gps-harvest-cell.mjs)を使えるようにする。緯度経度は標準入力で渡し、DBに保存しない。対象パスをTelescopeの記録から除外する。申告された座標自体の真偽は保証できない。
-- [収穫処理](../app/Services/GpsHarvest.php)はユーザー行をロック後に所属村と待機時間を再確認し、倉庫・図鑑・在庫・熟練度と `gps_harvest_states` を同一トランザクションで更新する。ユーザーごとに直近の受付IDと時刻、村名・地形名を含む結果を1件だけ保持する。地形補正前の通常抽選率には [設定](../config/gps-harvest.php) を共用する。 測位後のプレビューと確定時は [TerrainDropBonus](../app/Services/TerrainDropBonus.php) を使う。
+- [地図の表示](../resources/js/pages/world/map/gpsHarvestView.ts)は既存のMapLibre上に測位点とサーバー確定のH3境界を投影する。終了時に視点を戻し購読を解除する。確認・再測位・収穫時のみ測位する。待ち時間はレスポンスのサーバー時刻を基準に画面内で更新し、定期通信しない。
+- [収穫処理](../app/Services/GpsHarvest.php)はユーザー行をロック後に所属村と待機時間を再確認し、倉庫・図鑑・在庫・熟練度と `gps_harvest_states` を同一トランザクションで更新する。ユーザーごとに直近の受付IDと時刻、村名・地形名を含む結果を1件だけ保持する。`harvested_at` から共通の5分、`cell_cooldowns` のH3別Unixミリ秒から各3時間の期限を判定する。成功ごとに期限切れを除去し、最大36マスを保持する。切替前の行はNULLで、旧3時間が経過するまで全マスで待機する。先に [差分migration](../database/migrations/2026_12_27_140000_add_cell_cooldowns_to_gps_harvest_states.php) を適用し、旧処理と新処理を混在させずにサーバーと画面を切り替える。地形補正前の通常抽選率には [設定](../config/gps-harvest.php) を共用する。 測位後のプレビューと確定時は [TerrainDropBonus](../app/Services/TerrainDropBonus.php) を使う。
 - `user_hunting_masteries.harvest_count` は両方式の合計、`gps_harvest_count` はその内数。本人以外は両者の差が正の狩場だけを参照する。実績の区別を失わないよう、GPS実績がある場合はこの列のロールバックを止める。
 
 ### アイテム図鑑と村詳細の収穫枠
@@ -477,6 +484,8 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 
 村の中心に `villages.recruitment_message` と `recruitment_updated_at` を保存する。村詳細・既存村の入村・移籍の確認で `Village::recruitmentDetails()` を共用する。[更新API](../app/Http/Controllers/Api/VillageRecruitmentController.php)では本人、中心の順にロックし、所属と村長権限、編集前の文面を再確認する。募集文による入村制限は設けない。
 
+村の方針は中心の `policy_message` と `policy_updated_at` に保存し、`Village` の通常のJSON出力では隠す。`VillageTerritory::details` は閲覧者の所属がその村の中心IDと一致するときだけ `policyDetails()` を含める。更新は募集文と別の[村長専用API](API.md#membership)で同じ権限・競合判定を使う。廃村・初期化時は両方の本文と日時を消去する。
+
 [FairyRange](../app/Services/FairyRange.php) はH3の直線距離と装備込みの範囲を判定する。解像度8の同一基底内は整数座標、五角形周辺・基底をまたぐ場合は既存のNodeとh3-jsで一括計算。駐屯候補は所属村と駐屯地の両方から届くマスに限定する。収穫の上限は所属村の精霊樹Lv5ごとに1増やし、予約時にも再計算する。装備効果は station_range（駐屯）と hunting_range（収穫）。加算と割合に対応。ボス討伐の `Dispatch` は `withDistance: false` で往復経路を求め、最終戦までに到着できるかを検証する。
 
 移籍の時刻と経路は users.village_journey、同行者は通常の移動列と travel_path.transfer に記録する。所属変更と出発は同じ取引で確定し、期限到来後は CharacterArrivals が所有者単位で駐屯を確定する。
@@ -528,23 +537,33 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 
 | ファイル | 役割 |
 |---|---|
-| `app/Enums/ChatMessageType.php` | ワールドチャットの4区分を定義。通常 1、村 2、全体 3、個人 4。討伐チャットは別管理 |
+| `app/Enums/ChatMessageType.php` | ワールドチャットの5区分を定義。通常 1、村 2、全体 3、個人 4、交流 9。旧区分5〜8を再利用せず、討伐は別管理 |
 | `app/Models/ChatMessage.php` | チャット履歴モデル、soft delete、公開除外属性 |
 | `app/Models/ChatBan.php` | ユーザー単位の茶禁モデル、期限内の判定 |
 | `app/Http/Requests/Api/StoreChatMessageRequest.php` | 送信種別と本文、宛先フィールドを検証 |
 | `app/Http/Middleware/EnsureChatAllowed.php` | 連投判定前に茶禁の残り時間を通知。保存時にも管理操作と同じ送信者行をロックして再確認する |
-| `app/Http/Controllers/Api/ChatController.php` | 履歴取得、公開IDの宛先確認、所属村・DM相手の再確認、保存と配信 |
+| `app/Http/Controllers/Api/ChatController.php` | 履歴取得、公開IDの宛先確認、所属村・交流広場・DM相手の再確認、保存と配信 |
+| `app/Http/Controllers/Api/ChatRoomController.php`・`app/Services/ChatRoomState.php` | 本人が参加できる広場・討伐の一覧、横断表示用の討伐履歴、部屋別の既読位置、アカウント別の表示設定 |
+| `app/Events/ChatRoomsChanged.php` | 所属・駐屯・表示設定が変わった本人の各端末に部屋一覧の再取得を促す |
+| `app/Services/ChatReactions.php`・`app/Events/ChatReactionChanged.php` | 発言の閲覧権限を再確認し、リアクションの集計・更新と変更通知を行う |
+| `app/Services/PlazaChat.php` | 所属村と駐屯中の妖精の村を中心IDに集約。履歴・通報・保存・配信時の資格を判定 |
+| `app/Services/Bosses/BossChat.php`・`app/Events/BossChatMessage.php` | 討伐の参加記録・集計・終了時刻から履歴と配信の対象を判定。保存確定後に本人チャンネルへ配信 |
 | `app/Services/ChatMutes.php` | ワールド・討伐チャットの取得件数や既読処理の前に、閲覧者がミュートした発言者を除外。DMメールの予約と送信時にも確認 |
 | `app/Http/Controllers/Api/UserModerationController.php` | 本人のミュート一覧、登録と解除、通報受付。[交流API](API.md#social) |
 | `app/Services/ReportEvidence.php` | 発言者と閲覧資格を照合。村は現在の所属、通常は送信時の閲覧者、DMは受信者、討伐は開催ごとの参加記録と入室可能時間を確認 |
 | `app/Events/ChatMessage.php` | Reverb向けブロードキャストイベント、イベント名 `chat-message` |
-| `routes/channels.php` | 通常・村・個人の共通配信先 `chat.user.{userId}` は本人だけが購読可能 |
-| `resources/js/pages/world/components/panels/ChatPanel.tsx` | 履歴・フィルタ・リアルタイム受信・送信UI |
-| `resources/js/pages/world/components/panels/ChatHud.tsx` | PCは左下に直近4〜5行と入力欄を表示し、「開く」で拡大、「戻す」で最新の発言へ戻る。右上の「？」と `/help` は共通のヘルプを別窓に表示し、会話には追加しない。「−」で最新1件、「×」で吹き出しだけに縮小する。個人宛の既読は開いたチャットで受信行が見えたときだけ送る |
-| `resources/js/pages/world/components/panels/chatMessages.ts` | 受信・送信済みの発言からタブを問わず最大IDの1件を選ぶ。通知・操作案内は除外。発言の種類と個人の送受信は展開時と同じ色にし、種別はツールチップと読み上げに残す |
+| `routes/channels.php` | 通常・村・個人・交流・討伐の共通配信先 `chat.user.{userId}` は本人だけが購読可能 |
+| `resources/js/pages/world/components/panels/ChatPanel.tsx` | 6タブの履歴・フィルター・リアルタイム受信・送信UI |
+| `resources/js/pages/world/components/panels/ChatRooms.tsx`・`chatRoomState.ts` | 部屋選択・絞り込み・表示対象と送信先の対応。公開は全体と近く（通常）に分ける |
+| `resources/js/pages/world/components/panels/useChatDirectory.ts` | 駐屯・遠征の変化と復帰時に一覧を更新。閉室タイマーはサーバー時刻との差を使う |
+| `resources/js/pages/world/components/bosses/BossChat.tsx` | 選択した討伐の履歴を開室・復帰時と「前の発言」で60件ずつ取得。送信結果と配信を発言IDで統合 |
+| `resources/js/pages/world/components/panels/useChatPreferences.ts`・`useReadDirectMessages.ts` | サーバーの表示設定と既読位置を参照。個人の受信行と村・交流・討伐の最終表示位置を別のAPIに送る |
+| `resources/js/pages/world/components/panels/MentionPicker.tsx`・`ChatReactions.tsx` | 村人一覧から宛名を選ぶ。表示中の発言に対するリアクションをまとめて照会する |
+| `resources/js/pages/world/components/panels/ChatHud.tsx` | PCは左下で会話を表示し、「開く」で拡大、「戻す」で最新の発言へ戻る。右上の「？」と `/help` は共通のヘルプを別窓に表示し、会話には追加しない。「−」で最新1件、「×」で吹き出しだけに縮小する。個人の本文は「すべて」と縮小時に伏せ、相手を開いて受信行が見えたときだけ既読にする |
+| `resources/js/pages/world/components/panels/chatMessages.ts` | 送受信と討伐の発言を日時順に統合。討伐の発言IDは画面内でのみ負数にし、通報には元のIDを使う。通知・操作案内は除外。発言の種類と個人の送受信は展開時と同じ色にし、種別はツールチップと読み上げに残す |
 | `resources/js/pages/world/components/panels/BottomPanel.tsx` | PCは地図操作中もチャットを残し、村詳細の高さを調整する。幅767px以下または高さ500px以下では初期表示を最新1件にし、地図操作で縮小。妖精の操作・バッグとチャットを切り替える。縮小しても受信・下書き・表示フィルターは維持する |
 | `resources/js/pages/world/components/panels/FairyDock.tsx` | 右下の顔を横送りし、移動・遠征・討伐に応じて状態と操作を切り替える。重量・経験値は初期データ、収穫バッグは本人用の詳細から読む |
-| `resources/js/pages/world/components/panels/TopPanel.tsx` | 所属村・照準・現地収穫・ショップ・通知などを配置。幅が狭いときもショップは上部に残し、持ち物・遠征手帳・ガイドを右上メニューに移す |
+| `resources/js/pages/world/components/panels/TopPanel.tsx` | 所属村・照準・ショップ・通知などを配置。幅が狭いときもショップは上部に残し、持ち物・遠征手帳・ガイドを右上メニューに移す |
 | `resources/js/bootstrap.ts` | AxiosとLaravel Echoの初期化 |
 
 ### 妖精のサムネイル
@@ -577,17 +596,35 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 
 - DMの宛先を `users.text_id` で検索し、送信時に公開IDと確認済みのユーザーIDが同じ相手を指すことを再確認する。宛先は `chat_messages.recipient_user_id` に保存する。妖精の有無は判定に使わない。
 - `ChatPanel` は公開の `chat.global` と、ログイン中は本人の `chat.user.{userId}` を購読する。DMは送受信者、村は所属する住民、通常は送信時の閲覧者が個人チャンネルで受け取る。旧「滞在村」（種別1で `target_id` あり）と廃止区分の発言は配信しない。
-- 村チャットは保存トランザクション内で送信者の `users.village_id` を `target_id` とし、住民を配信候補にする。キュー実行時に現在の住民との共通部分を取り、ミュートも再確認する。配信後の行き違いに備え、画面でも[村発言の所属を照合](CONSISTENCY_REVIEW.md#village-chat)する。
-- [履歴取得](../app/Http/Controllers/Api/ChatController.php)は全体、現在の所属村、本人が送受信したDM、送信時に閲覧対象だった通常の発言から、`filter` に該当する最新50件をID昇順で返す。ミュート中の相手の発言は件数を絞る前に除外する。ゲストは全体のみ。`unread_direct_ids` は表示タブを問わず、個人の最新50件のうち本人宛の未読DMを示す。
+- 村チャットは保存時に送信者をロックし、画面から渡された `village_id` と現在の所属を照合する。不一致なら409で拒否し、一致すれば所属村を `target_id` に保存する。配信対象は保存時とキュー実行時に両方とも在籍する村民。ミュートも再確認し、画面でも[村発言の所属を照合](CONSISTENCY_REVIEW.md#village-chat)する。
+- 村の宛名は `chat_messages.mention_user_id` と `mention_name` に記録する。送信時に同じ村の別の村人であることを確認し、その時の名前を保存する。個人用の `recipient_user_id` やメール予約は使わない。
+- 交流は `chat_messages.type=9`、`target_id` は村の中心ID。村民のほか、中心または周囲に駐屯中の妖精の所有者を対象に、保存時とキュー配信時の両方で資格を確認する。廃村・テスト村の初期化では村民専用の発言とともに広場の発言も削除する。
+- 討伐は `boss_messages` のまま、参加者の個人チャンネルに `.boss-chat-message` を送る。所属や駐屯で対象を決める出現案内とは独立。討伐詳細から `world:open-boss-chat` に開催IDを渡してメインの該当室を開く。
+- [履歴取得](../app/Http/Controllers/Api/ChatController.php)は全体、現在の所属村、参加可能な交流広場、本人が送受信したDM、送信時に閲覧対象だった通常の発言から、`filter` に該当する最新50件をID昇順で返す。ミュート中の相手の発言は件数を絞る前に除外する。ゲストは全体のみ。`unread_direct_ids` は表示タブを問わず、個人の最新50件のうち本人宛の未読DMを示す。
 - [ChatPanel](../resources/js/pages/world/components/panels/ChatPanel.tsx) はタブを切り替えるたびに前の履歴リクエストを中止する。リアルタイム購読は維持し、取得中に届いた発言と履歴をIDで重複排除する。案内・通知は50件に数えない。
 - [履歴・送信結果・配信の共通項目](../app/Models/ChatMessage.php)は現在の公開IDを優先し、取得できないときは保存時の控えを使う。全体では発言者の画像URLを返さない。名前から村民手帳を開き、返信アイコンで個人チャットに切り替える。送信済みDMには受信者名、受信DMには送信者名を表示する。自分が送ったDMは相手の発言として通報できない。
 - 未所属のユーザーは村チャットを利用できない。通常・個人・全体の送信APIは所属村を条件にしないが、[ワールドの村選択中](../resources/js/pages/world/Index.tsx)はチャット欄自体を表示しない。
-- 下書きは画面内で村・全体・DM相手・通常の送り先ごとに保持する。配信範囲と履歴の隔離は Laravel の機能テスト、下書きの切替は `node --test tests/chatComposer.test.mjs` で確認できる。
+
+#### 端末間の同期と未読
+
+- 入村・移籍、妖精の駐屯地移動、収穫・討伐の出発と帰着、開村・廃村、表示設定の変更が確定すると、[ChatRoomsChanged](../app/Events/ChatRoomsChanged.php) が本人に `.chat-rooms-changed` を送る。通知に本文や部屋情報は含めない。各端末は[参加先](API.md#chat-rooms)を再取得し、資格がなくなった広場を外す。所属が変わった端末は初期データも更新する。
+- 討伐の新着には個人チャンネルを使い、5秒ごとの履歴取得を廃止した。チャット展開中は通常60秒ごとに本文を含めず一覧を照会し、戦闘予定時刻付近は間隔を短縮する。`ChatRooms.tsx` はサーバー時刻と次回戦闘時刻の差を使い、表示中の部屋の残り時間だけを毎秒更新する。
+- 「すべて」と縮小表示から除く部屋は `chat_display_preferences.hidden` にユーザーごとに保存。初期設定は公開の2部屋を除外する。旧ブラウザに設定があればサーバー未登録時に限り取り込む。通常は1部屋ずつ更新し、別端末で変更したほかの部屋を上書きしない。下書きは画面内だけで部屋ごとに保持する。
+- 村・交流・討伐では、本人と部屋の組ごとに `chat_room_reads.message_id` を保存する。`ChatRoomState` は閲覧可能な他者の発言IDかを確認し、ロック下で既読位置を前にだけ進める。最新の発言IDは広場・討伐ごとに一括集計する。個人は従来の受信行ごとの既読を使う。[表示設定・既読・宛名のマイグレーション](../database/migrations/2026_12_27_120000_add_chat_room_state.php)
+- `ChatHud.tsx` で `visualViewport` と地図の表示領域を照合し、キーボードが地図に重なる分だけ入力欄を上げる。既読判定では画面のフォーカスと行の表示範囲を確認し、別のダイアログ等に隠れた行を除く。
+
+#### リアクション
+
+[通常の発言と討伐の専用テーブル](../database/migrations/2026_12_27_120300_create_chat_reactions.php)はそれぞれ `message_id,user_id` を主キーにする。保存時に茶禁・対象発言への閲覧権限を確認する。更新後は `.chat-reaction-changed` で発言元とIDだけを送り、画面で該当する行の[集計](API.md#chat-reactions)を再取得する。本人のミュートに応じて集計し、反応した人の一覧は返さない。
+
+配信範囲は[同期テスト](../tests/Feature/ChatRoomSyncTest.php)、既読・表示設定と討伐の閉室は[開催別テスト](../tests/Feature/WorldBossTest.php)、移籍時の誤送信とメンションは[村の発言テスト](../tests/Feature/ChatDisplayNameTest.php)、反応は[リアクションのテスト](../tests/Feature/ChatReactionTest.php)を参照。画面の判定は `node --test tests/chatComposer.test.mjs tests/chatRooms.test.mjs tests/chatReactions.test.mjs tests/chatHudMetrics.test.mjs` で確認できる。
+
+2026-12-27にEdgeでチャット部品単体を確認した。API・配信を模擬し、PC幅とスマホ縦横幅で既読、呼びかけ、反応の追加と解除、別端末の設定変更、移籍・広場退出時の表示、討伐の切替と閉室、再接続時の重複排除を確認した。キーボードは可視領域を縮めて再現した。実際のAPIとReverbを使う複数端末での検証と実機操作は[リリース前の確認事項](ROADMAP.md)に残す。
 
 <a id="normal-chat"></a>
 #### 通常（GPS半径5マス）
 
-- [測位処理](../resources/js/pages/world/components/panels/useChatLocation.ts)はチャットを開き、表示タブまたは送り先で「通常」を選んだときにだけ動く。「すべて」の閲覧だけでは測位しない。端末の許可が必要で、緯度・経度はブラウザで解像度8のH3セルへ変換する。45秒ごとと送信直前に測位し、最大30秒前までの測位結果を再利用する。拒否・失敗時には下書きを維持する。
+- [測位処理](../resources/js/pages/world/components/panels/useChatLocation.ts)はチャットを開き、「公開」の「近く（通常）」を開いたときにだけ動く。「すべて」の閲覧だけでは測位しない。端末の許可が必要で、緯度・経度はブラウザで解像度8のH3セルへ変換する。45秒ごとと送信直前に測位し、最大30秒前までの測位結果を再利用する。拒否・失敗時には下書きを維持する。
 - [NormalChat](../app/Services/NormalChat.php) は有効なセルかを検証し、[h3-js の gridDisk](../resources/js/support/normal-chat-cells.mjs) で中心から5マス先までを求める。セルごとの計算結果を1日共有する。`chat_locations` にアカウントごとの直近1マスを登録し、画面の非表示・チャット縮小・GPS停止時には解除する。最後の登録から75秒で無効となり、残った行は毎分削除する。
 - 送信者の有効な登録を照合し、範囲内で参加中のユーザーと送信者のIDを `chat_normal_readers` に本文と同じトランザクションで保存する。リアルタイム配信・履歴・通報でこの対象を共用する。所属村、妖精の位置、村登録の有無は判定に使わない。位置情報は発言や配信内容に残さない。端末が申告したマスは実際の所在地を保証しないため、報酬などの位置判定に流用しない。
 
@@ -604,7 +641,7 @@ ORDER BY COALESCE(h.specialty, 3), h.rarity;
 | 遠征と経験値 | `harvest_expeditions` は進行時刻、`harvest_expedition_members` は妖精別の受付番号・持ち込み・報酬・帰着を保持。`character_exp_awards` は妖精・付与元・付与元IDで一意。 |
 | 討伐 | `boss_events` が開催の条件と残HPを保持。`boss_rounds` は開催と定刻、`boss_sorties` は派遣の受付番号、`boss_payouts` は開催とユーザーで一意。 |
 | 倉庫・装備 | `user_items` と `character_items` は所有者と品目で一意。装備の現物は `equipment_instances`、装着中の部位は `character_equipment`。[持ち物の保存先](INVENTORY.md) |
-| 現地収穫と熟練度 | `gps_harvest_states` はユーザー単位。狩場の記録は `user_hunting_masteries` と `village_hunting_masteries`、所属村への貢献は `village_mastery_contributions`。 |
+| 現地収穫と熟練度 | `gps_harvest_states` はユーザー単位で直近の明細とマスごとの収穫期限を保持。狩場の記録は `user_hunting_masteries` と `village_hunting_masteries`、所属村への貢献は `village_mastery_contributions`。 |
 | 奉納 | `spirit_tree_events` のユーザーと受付番号で再送を識別。好み・必要数・累計の進捗は `spirit_tree_preferences`、`spirit_tree_requirements`、`spirit_tree_progress` に分ける。 |
 | ログイン報酬とショップ | `login_bonus_claims` は本人とログイン日、`shop_orders` は本人と受付番号、`shop_coin_entries` は注文で一意。 |
 | 交流 | `chat_messages` に本人・宛先の内部IDと公開IDの控えを保存。通常の一時位置は `chat_locations`、閲覧者は `chat_normal_readers`。討伐発言は `boss_messages`。ミュート、通報、禁止、通知は `user_mutes`、`user_reports`、`chat_bans`、`notifications`。 |

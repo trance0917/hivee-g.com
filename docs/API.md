@@ -9,7 +9,7 @@
 | トップに公開したお知らせを読む | [お知らせの取得](#initial) |
 | 初回登録、名前・自己紹介・サムネイル・通知設定を変更する | [プロフィールと設定](#settings) |
 | 地図を描く、村の詳細・住民を調べる | [地図と村の照会](#map) |
-| 開村する、入村する、命名する、村旗・募集文を変える、移籍する | [村への操作](#membership) |
+| 開村する、入村する、命名する、村旗・募集文・方針を変える、移籍する | [村への操作](#membership) |
 | 村ごとの功績と精霊樹の歴史を見る、倉庫から奉納する | [精霊樹](#spirit-tree) |
 | 妖精を迎える、バッグを確認する、駐屯地を変える | [妖精・移動](#fairies) |
 | GPSで現在地の収穫物を確認し、収穫する | [現地収穫](#gps-harvest) |
@@ -236,6 +236,8 @@ Content-Type: application/json
 
 村詳細・既存村への初回入村と移籍の確認では、村の中心の `recruitment_message`（募集文）と `recruitment_updated_at`（ISO 8601）を返す。未設定の場合はどちらもnull。
 
+所属村の中心・周囲の村詳細には `policy_message`（村の方針、200文字以内）と `policy_updated_at`（ISO 8601）も含む。未設定は両方null。他村、入村・移籍確認にはこれらの項目を返さない。妖精の駐屯では閲覧資格を付与しない。
+
 詳細の `name` は未命名時に地形名で補う。命名済みかは `has_name`、自分が実行できる操作は `naming_action`（`name`、`rename`、null）で判断する。以下はフラグを付けたときだけ返る。
 
 - `stationed_preview` は自分の妖精を優先して最大10体。各妖精の `specialty, level` から系統と紋章の段階を決める。全件は `/fairies` で取得。
@@ -257,6 +259,7 @@ Content-Type: application/json
 | `POST /api/villages/{hex}/flag` | 設定済 15 | multipartの `flag` と `version`。画像条件は[設定](#settings)を参照 | `{flag_url,flag_version}`。所属村のみ。 |
 | `DELETE /api/villages/{hex}/flag` | 設定済 15 | `version` のみ。`flag` は送らない | `{flag_url:null,flag_version:null}`。 |
 | `PUT /api/villages/{hex}/recruitment` | 設定済 15・所属村の村長 | 中心マスを指定。`message` と編集前の `previous_message` は両方必須、各100文字以内またはnull。空欄は削除 | `{recruitment_message,recruitment_updated_at}`。村長以外は403、編集競合は409。同文の再送では日時を更新しない。 |
+| `PUT /api/villages/{hex}/policy` | 設定済 15・所属村の村長 | 中心マスを指定。`message` と編集前の `previous_message` は両方必須、各200文字以内またはnull。空欄は削除 | `{policy_message,policy_updated_at}`。村長以外は403、編集競合は409。同文の再送では日時を更新しない。 |
 | `GET /api/villages/mayor/successors` | 設定済 30 | なし | `{is_mayor,candidates:[{id,text_id,name,contribution}]}`。現村長だけに後任候補を返す。`id` は固定のユーザーID（整数）、`text_id` は表示用の公開ID。`contribution` は村民手帳と同じ、その村の精霊樹への熟練度貢献（pt）。 |
 | `GET /api/villages/{hex}/transfer` | 設定済 | なし | 移籍可能なら `{origin_id,previous_transfer,cooldown_hours,seconds,path}`。開村を伴う場合は `founding_version`（64文字）と `bonus_terrains` も返す。未入村・同村・待機中は409、移籍不可は422。 |
 | `POST /api/villages/{hex}/transfer` | 設定済 15 | 移籍確認の5項目と `reference`。開村時のみ `founding_version` も必須。村長は任意で `successor_id`（正整数/null）。元村IDは整数、`previous_transfer` はUUID/null、待機時間は0以上の整数 | 初期データ。所属村、前回の移籍、待機条件が変わっていれば409。移籍先が入村不可なら422。 |
@@ -417,13 +420,14 @@ Content-Type: application/json
 
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
-| `GET /api/world/gps-harvest` | 設定済 60 | なし | `server_time, next_available_at, drop_rates, last_result`。`drop_rates` は地形補正前。待機なし、初回の結果はそれぞれnull |
-| `POST /api/world/gps-harvest/preview` | 設定済 20 | 測位値 | `hex_id, name, terrain_name, personal_bps, tree_bps, warehouse_full, special_items, terrain_bonus_percent, drop_rates`。`drop_rates` は現在地と所属村による補正後。在庫や待機時間を消費しない |
+| `GET /api/world/gps-harvest` | 設定済 60 | なし | `server_time, next_available_at, cell_available_at, drop_rates, last_result`。座標なしのため `cell_available_at` はnull。`drop_rates` は地形補正前。待機なし、初回の結果はそれぞれnull |
+| `POST /api/world/gps-harvest/preview` | 設定済 20 | 測位値 | 状態取得と同じ項目に `hex_id, name, terrain_name, personal_bps, tree_bps, warehouse_full, special_items, terrain_bonus_percent` を追加。`drop_rates` は現在地と所属村による補正後。在庫や待機時間を消費しない |
 | `POST /api/world/gps-harvest` | 設定済 15 | 新しい測位値と確認済みの `hex_id`、操作ごとのUUID `request_id` | 状態取得と同形式。`last_result` に村名・地形名・成功時刻・獲得品・個人と精霊樹の実増分を含む |
 
 [現地収穫の処理](../app/Services/GpsHarvest.php)で解像度8のマスを計算する。測位値不備・マス変更・対象外は422、別の操作で待機中または倉庫満杯なら409、座標変換を実行できない場合は503。直近の成功と同じ受付IDの再送には保存した結果を返す。[抽選ルール](GAME_RULES.md#gps-harvest)
 
-- 収穫の待機時間はマスを移動しても成功時から本人ごとに3時間。プレビューでの `special_items` は現地収穫で入手可能な独自品の `{code,name,category_code,rarity}` のみ。在庫数や抽選の重みは含まない。
+- `next_available_at` は全マス共通の期限（最後の成功から5分）、`cell_available_at` は照会・収穫したマスの期限（そのマスの成功から3時間）。期限切れ・未収穫はnull。両者の遅い方から収穫できる。旧記録は場所が不明のため最後の成功から3時間だけ共通制限を維持する。他のマスの期限は返さない。
+- プレビューでの `special_items` は現地収穫で入手可能な独自品の `{code,name,category_code,rarity}` のみ。在庫数や抽選の重みは含まない。
 - `last_result` は `name,terrain_name,harvested_at,rewards,personal_gain_bps,tree_gain_bps` を持つ。収穫確定時の所属村で地形ボーナスと精霊樹の加算先を再判定する。確定前に所属が解除された場合は付与せず、待ち時間も開始しない。
 
 [村詳細](#map)の村独自枠には `harvest_method` を返す。通常の範囲取得の `has_village_items` はどちらかで入手可能ならtrue。村選択用の `selection=1` では常にfalse。
@@ -647,7 +651,12 @@ Content-Type: application/json
 
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
-| `GET /api/chat/messages` | 公開 | 任意の `filter` は `all`（既定）・`village`・`direct`・`global`・`normal` のいずれか。不正値は422 | `{messages,village_id,unread_direct_ids}`。閲覧権限・ミュート・指定タブで絞ってから最新50件をID昇順で返す。個人は本人の送受信を合わせる。ゲストは全体のみ。通常は送信時に閲覧資格があった人だけ。未読IDはどのタブでも個人の最新50件に含まれる自分宛の未読分。所属村なしは `village_id:null`。 |
+| `GET /api/chat/messages` | 公開 | 任意の `filter` は `all`（既定）・`village`・`plaza`・`direct`・`global`・`normal`。交流は `village_id`（村の中心）、個人は `user_id`（相手）で絞れる。不正値は422 | `{messages,village_id,unread_direct_ids}`。閲覧権限・ミュート・指定タブで絞ってから最新50件をID昇順で返す。個人は本人の送受信を合わせる。ゲストは全体のみ。通常は送信時に閲覧資格があった人だけ。未読IDはどのタブでも個人の最新50件に含まれる自分宛の未読分。所属村なしは `village_id:null`。 |
+| `GET /api/chat/rooms` | 設定済 60 | 任意の `history=1` で参加中の討伐の直近50件も取得 | `{user_id,now,village_id,plazas,bosses,boss_messages,hidden,latest,reads}`。時刻はUnix秒。[部屋と絞り込み](#chat-rooms) |
+| `PUT /api/chat/preferences` | 設定済 60 | `room,hidden`（真偽値）。初回移行時だけ `initial`（非表示の部屋キー配列） | `{hidden}`。アカウント単位の表示設定。`X-World-User-Id` が本人と異なれば409。 |
+| `PUT /api/chat/rooms/read` | 設定済 90 | `room`（`village:12`、`plaza:12`、`boss:34` 等）、`message_id`（正整数） | `{message_id}`。その部屋で読める他者の発言まで既読。古い位置への更新は無視し、対象外は403。`X-World-User-Id` が本人と異なれば409。 |
+| `POST /api/chat/reactions/query` | 設定済 120 | `chat?`、`boss?`（各100件以内の重複しない正整数の発言ID配列） | `{chat,boss}`。発言IDをキーとする[リアクション集計](#chat-reactions)。 |
+| `PUT /api/chat/reactions` | 設定済 30 | `source`（`chat` または `boss`）、`message_id`（正整数）、`reaction`（種類またはnull） | `{counts,mine}`。現在読める発言だけを更新。茶禁を適用する。 |
 | `GET /api/chat/recipient` | 設定済 60 | `text_id` 半角英数字・`_`・`-` の3〜255文字。先頭の `@` は含めない | `{recipient:{id,name,text_id}}`。自分や見つからない相手は422。 |
 | `PUT /api/chat/location` | 設定済 30 | `location_id`（画面ごとのUUID）、`cell`（解像度8のH3セル） | 204。通常の現在地を更新。最後の登録から75秒で失効。 |
 | `DELETE /api/chat/location` | 設定済 30 | `location_id`（登録時のUUID） | 204。本人の一致する登録を解除。 |
@@ -658,14 +667,36 @@ Content-Type: application/json
 
 | 送信時の `type` | 応答の `type` | 追加項目と条件 |
 | --- | --- | --- |
-| `village` | 2 | 所属村が必要。村IDはサーバーが確定し、村発言のみ応答・履歴・配信に `village_id` を含める。 |
+| `village` | 2 | 画面で開いた所属村の `village_id` が必須。送信時の所属と違えば409、未所属なら422。任意の `mention_user_id` は自分以外の同村の1人。村と交流は応答・履歴・配信に `village_id` を含める。 |
+| `plaza` | 9 | `village_id`（広場の村の中心ID）が必須。所属または妖精の駐屯を保存時に再確認。不一致は422。 |
 | `global` | 3 | 追加なし。 |
 | `direct` | 4 | `recipient_text_id, recipient_user_id` の両方が必要。公開IDと相手の数値IDが一致しなければ422。 |
 | `normal` | 1 | `location_id` 必須。送信者の現在地を含め5マス先までで通常に参加中の人と本人に届く。 |
 
-個人宛ての2項目は `direct` だけに指定する。`normal` には現在地登録で使用した `location_id` を指定する。未登録・期限切れ・ID不一致は422。`origin_h3` による送信は受け付けない。旧区分7・8は配信・履歴の対象外。
+個人宛ての2項目は `direct` だけに指定する。`normal` には現在地登録で使用した `location_id` を指定する。未登録・期限切れ・ID不一致は422。`origin_h3` による送信は受け付けない。旧区分5〜8は配信・履歴の対象外。
 
 `/api/chat/location` は更新・解除ともにJSON本文と `X-World-User-Id` ヘッダー（ログイン中のユーザーID）が必要。アカウントの不一致は409。更新・解除で毎分30回の枠を共有する。直近の登録のみ有効。測位結果の緯度・経度は送らず、セルIDはチャット本文、受信データ、履歴へ記録しない。
+
+<a id="chat-rooms"></a>
+### メインチャットの部屋と絞り込み
+
+- `messages` の `all` と `direct` は、個人の直近50件の相手を `direct_partners: [{id,name,text_id}]` で返す。相手で絞っても候補と未読は全相手が対象。相手を開いて受信行が見えたときだけ `messages/read` に送る。
+- `rooms` の `plazas[]` は `village_id,name,is_home,stationed_count`。中心と周囲の駐屯数を合算する。所属村の広場と村民限定の履歴は別。`bosses[]` は開催ID、名前、場所、マス、開始・終了予定のほか `next`（次回戦闘）と `until`（終了後の閉室時刻）を返す。集計中は一覧に部屋を残し、発言と履歴取得を一時停止する。
+- 表示設定の `hidden` は部屋キーの配列。初期値は `global` と `normal` を除外し、未保存ならAPIはnullを返す。`initial` は既存設定を上書きしない。通常は `room` に `village`、`normal`、`global`、`plaza:12`、`direct:34`、`boss:56` のいずれか1つを指定する。`hidden=true` で「すべて」と縮小欄から外す。
+- 非表示は最大200件。履歴取得の `hidden` は任意のカンマ区切り。`messages?filter=all` には討伐以外の部屋キーを、`rooms?history=1` には討伐の開催IDを指定する。非表示の会話を50件の抽出前に除く。選択候補・参加権限・未読には影響しない。
+- `latest` と `reads` は部屋ごとの他者の最新発言IDと既読位置。既読のキーは村も中心ID付きで、`village:12` と `plaza:12` は別。`latest` が `reads` を超えたら未読。発言・既読のない部屋の省略値は0。本人の `chat.user.{id}` に `.chat-rooms-changed` が届いたら、参加先と表示設定を再取得する。
+- 討伐の発言は[開催別のAPI](#bosses)で読み書きする。`boss_messages[]` と本人の `chat.user.{id}` の `.boss-chat-message` は `id,event_id,user_id,name,body,sent_at`。発言者のないシステム行も含む。配信には `until` も付く。地域限定の出現案内 `.boss-appeared` とは別に扱う。
+
+### 村民へのメンション
+
+`POST /api/chat/send` に `{"type":"village","village_id":12,"mention_user_id":34,"message":"今夜の奉納をお願いできますか？"}` を送ると、応答・履歴・配信に `mention:{id,name}` が加わる。名前は送信時のもの。対象が移籍済み、自分自身、村以外の発言に宛名を指定した場合は422。本文中の `@` は宛名として解釈しない。村民全員への発言なので、個人の未読やメールは発生しない。
+
+<a id="chat-reactions"></a>
+### リアクション
+
+絵文字は `like`（👍）、`thanks`（🙏）、`cheer`（🔥）、`laugh`（😄）、`wow`（✨）、`leaf`（🌱）。同じ発言に1人1種類で、別の値なら変更、nullなら解除。同じ値の再送で反転しない。集計例は `{"chat":{"801":{"counts":{"thanks":2},"mine":"thanks"}},"boss":{}}`。反応ゼロや閲覧対象外の行は一括照会の結果から省く。システム行への操作は422。
+
+`.chat-reaction-changed` の内容は `{source,message_id}`。全体は `chat.global`、ほかは閲覧権限を確認した本人のチャンネルから受け取る。表示中の行だけまとめて再照会する。[部屋と既読](../app/Http/Controllers/Api/ChatRoomController.php)・[リアクション](../app/Http/Controllers/Api/ChatReactionController.php)
 
 ### 個人チャットの例
 
@@ -707,7 +738,7 @@ Content-Type: application/json
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
 | `GET /api/world/users/{user}` | 設定済 | なし | 村民手帳のユーザー情報（公開の `bio` を含む）・フォロー情報・所属村・記録・妖精を1オブジェクトで返す |
-| `GET /api/world/users/{user}/hunting-grounds` | 設定済 60 | なし | `{grounds:[{hex_id,mastered}]}`。本人は全収穫先、他人は妖精の収穫実績がある狩場のみ。個人熟練度が100%なら `mastered` は true。個別の熟練度・回数は返さない。 |
+| `GET /api/world/users/{user}/hunting-grounds` | 設定済 60 | `source` 任意 | `{grounds:[{hex_id,mastered}]}`。`fairy` は妖精、`gps` は本人のGPS収穫（他人への照会は403）。省略時は本人は全収穫先、他人は妖精の収穫実績がある狩場のみ。個人熟練度が100%なら `mastered` は true。個別の熟練度・回数は返さない。 |
 | `GET /api/world/users/{user}/connections` | 設定済 | `list` は `following` または `followers`。`before?` 正整数のユーザーID | `{members,has_more}` ユーザーID降順30人。各要素は下記のユーザー情報。 |
 | `PUT /api/world/users/{user}/follow` | 設定済 60 | なし | `{following,followers,is_following}`。初めてフォローしたときだけ相手に通知。 |
 | `DELETE /api/world/users/{user}/follow` | 設定済 60 | なし | `{following,followers,is_following}`。フォロー解除。 |

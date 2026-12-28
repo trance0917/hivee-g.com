@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\ChatRoomsChanged;
 use App\Models\Character;
 use App\Models\User;
 use App\Models\Village;
@@ -69,6 +70,9 @@ class CharacterArrivals
             $fairy->travel_path = null;
             $fairy->save();
         }
+        // 同じ所有者の同時到着は一度に通知する。移籍先に全員で到着した場合も同じ。
+        ChatRoomsChanged::notify($owner->id);
+
         return $fairies->count();
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\ChatRoomsChanged;
 use App\Models\Terrain;
 use App\Models\User;
 use App\Models\Village;
@@ -130,6 +131,8 @@ final class VillageFounding
             // 初入村者の命名権も、土地の確保・村長決定と同じトランザクションで確定。
             $user->enterVillage($center, $at);
             $user->save();
+            // 初めて村を作った本人にも、通常の入村と同じく所属確定を知らせる。
+            ChatRoomsChanged::notify($user->id);
         }, 3);
     }
 
@@ -148,6 +151,8 @@ final class VillageFounding
         $center->mayor_user_id = $user->id;
         $center->founded_at = $at;
         $center->save();
+        // 空き地に駐屯していた他の所有者にも広場が増える。開村者本人は入村・移籍側で通知する。
+        ChatRoomsChanged::notify(...array_diff(PlazaChat::stationOwners($center->id), [$user->id]));
 
         return $center;
     }

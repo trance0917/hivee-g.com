@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useExperienceSync } from '../../hooks/useExperienceSync';
 import { useWorldUIStore } from '../../stores/useWorldUIStore';
 import { OPEN_DIRECT_CHAT } from '../social/browserNotices';
+import { OPEN_BOSS_CHAT } from './chatRoomState';
 import ChatPanel from './ChatPanel';
 import type { ChatHudProps } from './ChatHud';
 import FairyDock, { type FairyDockProps } from './FairyDock';
@@ -46,7 +47,12 @@ export default function BottomPanel(props: FairyDockProps) {
     useEffect(() => {
         const showChat = () => changeChat('open');
         window.addEventListener(OPEN_DIRECT_CHAT, showChat);
-        return () => window.removeEventListener(OPEN_DIRECT_CHAT, showChat);
+        // 討伐詳細からも同じチャットを開き、スマホの妖精操作を手前に残さない。
+        window.addEventListener(OPEN_BOSS_CHAT, showChat);
+        return () => {
+            window.removeEventListener(OPEN_DIRECT_CHAT, showChat);
+            window.removeEventListener(OPEN_BOSS_CHAT, showChat);
+        };
     }, [changeChat]);
 
     // 表示と高さを別々に持ち、拡大中に閉じても同じ高さで開き直せるようにする。
@@ -76,7 +82,7 @@ export default function BottomPanel(props: FairyDockProps) {
             }} />
             {/* 左側：チャット。フレームごと隠してもChatPanelはマウントしたままなので、受信・下書き・フィルターを維持する。 */}
             <div hidden={coverChat}>
-                <ChatPanel mode={coverChat ? 'hidden' : chat} onModeChange={changeChat} />
+                <ChatPanel trips={props.trips} mode={coverChat ? 'hidden' : chat} onModeChange={changeChat} />
             </div>
             {/* 右側：討伐中は出発村の操作の代わりに本人の討伐状況へ案内する。荷下ろしに向かえるよう、満杯時も駐屯地の変更は残す。 */}
             {(!compact || (!villageOpen && chat !== 'open')) && <FairyDock {...props} />}

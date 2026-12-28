@@ -5,6 +5,7 @@ import { PanelLoadingScope, useApiLoading } from '@/stores/useApiLoading';
 type Props = PropsWithChildren<{
     title?: string;
     heading?: ReactNode;
+    help?: ReactNode;
     headerAction?: ReactNode;
     titleTooltip?: string;
     onClose?: () => void;
@@ -15,11 +16,12 @@ type Props = PropsWithChildren<{
 }>;
 
 /** 各パネルでスタイルを統一するための共通枠。配置位置は親コンポーネントで決定。 */
-export default function PanelFrame({ title, heading, headerAction, titleTooltip, onClose, isCenterDecoration = false, loadingScope, compactSpinner, scrollBody = false, children }: Props) {
+export default function PanelFrame({ title, heading, help, headerAction, titleTooltip, onClose, isCenterDecoration = false, loadingScope, compactSpinner, scrollBody = false, children }: Props) {
     // 親が通信する場合はそのIDを受け取り、子からの通信にはContextで同じIDを渡す。
     const frameId = useId();
     const scope = loadingScope ?? frameId;
     const loading = useApiLoading(scope);
+    const caption = <h2 className="min-w-0 break-words text-sm font-semibold" title={titleTooltip}>{heading ?? title}</h2>;
     return (
         <section className={`${scrollBody ? 'world-dialog-frame flex min-h-0 flex-col' : ''} relative pointer-events-auto w-full rounded-[10px] border border-amber-200/80 bg-gradient-to-b from-[rgba(255,254,250,0.8)] to-[rgba(251,248,234,0.7)] p-[5px_5px] text-slate-800 shadow-lg backdrop-blur-[4px]
             before:pointer-events-none before:absolute before:inset-[2px] before:rounded-[7px] before:border before:border-[rgba(194,159,102,0.3)] before:content-['']
@@ -38,8 +40,9 @@ export default function PanelFrame({ title, heading, headerAction, titleTooltip,
             <PanelLoadingScope.Provider value={scope}>
                 <div inert={loading} aria-busy={loading} className={`${scrollBody ? 'flex min-h-0 flex-col' : ''} ${loading ? 'opacity-80' : ''}`}>
                     {title && (
-                        <header className="mb-[10px] flex shrink-0 items-center justify-between gap-[10px] border-b border-amber-200/70 pt-[5px] pb-[8px] pl-[10px]">
-                            <h2 className="min-w-0 break-words text-sm font-semibold" title={titleTooltip}>{heading ?? title}</h2>
+                        <header className={`mb-[10px] flex shrink-0 items-center justify-between gap-[10px] border-b border-amber-200/70 pt-[5px] pb-[8px] pl-[10px] ${help ? 'flex-wrap pr-8' : ''}`}>
+                            {/* 解説を見出しに添え、狭い画面では補助操作を次の行へ送る。 */}
+                            {help ? <div className="flex min-w-0 max-w-full items-center">{caption}{help}</div> : caption}
                             {headerAction}
                         </header>
                     )}

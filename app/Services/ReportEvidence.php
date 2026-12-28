@@ -3,10 +3,9 @@
 namespace App\Services;
 
 use App\Enums\ChatMessageType;
-use App\Models\BossSortie;
 use App\Models\ChatMessage;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use App\Services\Bosses\BossChat;
 use Illuminate\Validation\ValidationException;
 
 final class ReportEvidence
@@ -41,6 +40,8 @@ final class ReportEvidence
         return match ($line->type) {
             ChatMessageType::Global => true,
             ChatMessageType::VillageMember => $viewer->village_id !== null && (int) $line->target_id === (int) $viewer->village_id,
+            // 通報から他村の交流や駐屯終了後の投稿の存在を確かめられないよう、履歴と同じ条件を使う。
+            ChatMessageType::Plaza => PlazaChat::readableIds($viewer->id)->where('v.id', $line->target_id)->exists(),
             ChatMessageType::Direct => (int) $line->recipient_user_id === $viewer->id,
             ChatMessageType::Normal => $this->normal->readableBy(ChatMessage::query(), $viewer->id)->whereKey($id)->exists(),
         };
@@ -49,12 +50,8 @@ final class ReportEvidence
     private function boss(User $viewer, User $subject, int $id): bool
     {
         // 討伐チャットの参加条件と閉室時刻を適用。システム行や他の開催の発言を添付させない。
-        $at = now()->timestamp;
-        return DB::table('boss_messages as m')->join('boss_events as e', 'e.id', '=', 'm.event_id')
-            ->where('m.id', $id)->where('m.user_id', $subject->id)
-            ->whereIn('m.event_id', BossSortie::where('user_id', $viewer->id)->select('event_id'))
-            ->where(fn ($q) => $q->where('e.ended_at', '>', $at - 21600)
-                ->orWhere(fn ($open) => $open->whereNull('e.ended_at')->where('e.next_at', '>', $at)))
-            ->exists();
+        // 通報に必要なのは閲覧権限だけ。発言を見てからミュートした場合も通報できる。
+        return BossChat::readableEvents($viewer->id)->join('boss_messages as m', 'm.event_id', '=', 'b.id')
+            ->where('m.id', $id)->where('m.user_id', $subject->id)->exists();
     }
 }

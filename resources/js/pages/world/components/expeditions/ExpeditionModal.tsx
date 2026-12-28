@@ -1,4 +1,5 @@
 import DismissibleDialog from '@/components/DismissibleDialog';
+import PanelGuide from '../guides/PanelGuide';
 import {useEffect,useId,useRef,useState} from 'react';
 import axios from 'axios';
 import PanelFrame from '../panels/PanelFrame';
@@ -53,7 +54,14 @@ export default function ExpeditionModal({onBag,onShowFairy,screen,trips,offset,e
     return <DismissibleDialog ref={dialog} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy)close();}}
         className="pointer-events-auto fixed inset-0 m-auto w-[min(96vw,40rem)] max-h-[95dvh] border-0 bg-transparent p-4 backdrop:bg-white/45 backdrop:backdrop-blur-[2px]">
         {/* 参加履歴と駐屯中の回復だけを手帳に置き、未発見のボスは並べない。 */}
-        <PanelFrame scrollBody title={title} headerAction={journal?<button type="button" className="mr-9 text-xs underline" onClick={()=>{close();useBossBoard.getState().open({id:0});}}>討伐履歴・HP回復</button>:undefined} heading={journal ? <span className="journal-heading"><JournalIcon/>遠征手帳</span> : undefined} loadingScope={scope} onClose={busy?undefined:close}><div className="space-y-3 px-3 py-4 text-sm">
+        {/* 募集・持ち込み・帰着の各場面で、読み始める質問を切り替える。 */}
+        <PanelFrame scrollBody title={title}
+            help={journal || screen.kind === 'trip' && !trip?.recruiting
+                ? <PanelGuide topic="results" related={['storage', 'offering', 'travel']}/>
+                : screen.kind === 'form' && !screen.join
+                    ? <PanelGuide topic="supplies" related={['group', 'travel', 'results', 'mastery']}/>
+                    : <PanelGuide topic="group" related={['supplies', 'results']}/>}
+            headerAction={journal?<button type="button" className="text-xs underline" onClick={()=>{close();useBossBoard.getState().open({id:0});}}>討伐履歴・HP回復</button>:undefined} heading={journal ? <span className="journal-heading"><JournalIcon/>遠征手帳</span> : undefined} loadingScope={scope} onClose={busy?undefined:close}><div className="space-y-3 px-3 py-4 text-sm">
         {screen.kind==='form' && ((screen.join && !group?.recruiting || screen.edit && !group?.can_cancel) ? <p role="status">{closedMessage}</p> :
             <ExpeditionForm editing={!!screen.edit} key={[screen.hex,screen.join,screen.edit,screen.fairy].join(':')} hex={screen.hex} group={group} initialFairy={screen.fairy} scope={scope} setBusy={setBusy} refresh={refresh}
                 onBooked={async (id,fairy)=>{await refresh();if (fairy !== undefined && !screen.edit) onShowFairy(fairy); else open({kind:'trip',id});}}/>)}

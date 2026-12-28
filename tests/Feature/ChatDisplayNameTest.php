@@ -16,7 +16,10 @@ class ChatDisplayNameTest extends TestCase
         // テスト用SQLiteに、DMの送受信で使う列だけを用意する。
         DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, text_id TEXT, village_id INTEGER, avatar TEXT,
             created_at TEXT, updated_at TEXT, deleted_at TEXT)');
-        DB::statement('CREATE TABLE villages (id INTEGER PRIMARY KEY, hex_id TEXT UNIQUE)');
+        // 「すべて」でも交流広場に今参加できるかを確認する。
+        DB::statement('CREATE TABLE villages (id INTEGER PRIMARY KEY, hex_id TEXT UNIQUE, center_village_id INTEGER, disbands_at TEXT)');
+        DB::statement('CREATE TABLE characters (id INTEGER PRIMARY KEY, user_id INTEGER, village_id INTEGER, specialty INTEGER,
+            destination_village_id INTEGER, station_lost INTEGER, boss_sortie_id INTEGER, harvest_expedition_id INTEGER, stationed_at TEXT)');
         DB::statement('CREATE TABLE chat_bans (user_id INTEGER, expires_at TEXT)');
         DB::statement('CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, type INTEGER, user_id INTEGER,
             sender_user_text_id TEXT, recipient_user_id INTEGER, recipient_user_text_id TEXT, target_id INTEGER,
@@ -24,6 +27,8 @@ class ChatDisplayNameTest extends TestCase
         // 履歴・配信・個人チャットの通知はいずれも受信者のミュート設定を参照する。
         (require database_path('migrations/2026_12_18_010000_create_user_moderation_tables.php'))->up();
         (require database_path('migrations/2026_12_19_031000_create_normal_chat_tables.php'))->up();
+        // 村のメンションとアカウントごとの部屋設定は本番と同じ migration で検証する。
+        (require database_path('migrations/2026_12_27_120000_add_chat_room_state.php'))->up();
         Event::fake([ChatMessageEvent::class]);
     }
 
@@ -129,7 +134,11 @@ class ChatDisplayNameTest extends TestCase
         $this->getJson($url.'?filter=all')->assertOk()->assertJsonPath('messages', $all);
         $this->getJson($url.'?filter=village&village_id=13')->assertOk()->assertJsonCount(30, 'messages')
             ->assertJsonPath('unread_direct_ids', [$direct[7]]);
-        $personal = $this->getJson($url.'?filter=direct&user_id='.$other->id)->assertOk()
+        // 相手を指定しても第三者のやり取りは読めず、他の相手の未読は残る。
+        $this->getJson($url.'?filter=direct&user_id='.$other->id)->assertOk()
+            ->assertJsonPath('messages', [])->assertJsonPath('unread_direct_ids', [$direct[7]])
+            ->assertJsonPath('direct_partners.0.id', $friend->id)->assertJsonCount(1, 'direct_partners');
+        $personal = $this->getJson($url.'?filter=direct&user_id='.$friend->id)->assertOk()
             ->assertJsonPath('unread_direct_ids', [$direct[7]])->json('messages');
         $this->assertSame(array_slice($direct, -50), array_column($personal, 'id'));
         $this->putJson($url.'/read', ['ids' => [$direct[7]]])->assertOk();
@@ -192,7 +201,7 @@ class ChatDisplayNameTest extends TestCase
 
         $villageBody = '** 全体という文字を村に送る';
         $this->actingAs($sender)->postJson('/api/chat/send', [
-            'type' => 'village', 'message' => $villageBody, 'target_id' => 34,
+            'type' => 'village', 'village_id' => 12, 'message' => $villageBody, 'target_id' => 34,
         ])->assertCreated()->assertJsonPath('message.message', $villageBody)
             ->assertJsonPath('message.sender_avatar_url', $sender->avatar_url);
         $this->assertDatabaseHas('chat_messages', ['type' => 2, 'target_id' => 12, 'message' => $villageBody]);
@@ -212,6 +221,57 @@ class ChatDisplayNameTest extends TestCase
             ->assertJsonPath('messages.0.message', $globalBody);
     }
 
+    public function test_stale_village_draft_cannot_be_sent_to_either_village_after_a_transfer(): void
+    {
+        // 画面を開いた本人の User は古いまま、別端末から所属村だけを更新した状況を再現する。
+        $author = User::create(['name' => '移籍者']);
+        $author->forceFill(['village_id' => 12])->save();
+        $draft = ['type' => 'village', 'message' => '旧村向けの下書き'];
+        $this->actingAs($author)->postJson('/api/chat/send', $draft)
+            ->assertUnprocessable()->assertJsonValidationErrors('village_id');
+        DB::table('users')->where('id', $author->id)->update(['village_id' => 34]);
+        $this->postJson('/api/chat/send', $draft + ['village_id' => 12])->assertConflict();
+        $this->assertDatabaseCount('chat_messages', 0);
+        Event::assertNotDispatched(ChatMessageEvent::class);
+
+        $this->actingAs($author->fresh())->postJson('/api/chat/send', [
+            'type' => 'village', 'village_id' => 34, 'message' => '新村への挨拶',
+        ])->assertCreated()->assertJsonPath('message.village_id', 34);
+        $this->assertDatabaseCount('chat_messages', 1);
+    }
+
+    public function test_village_mention_names_a_current_resident_in_public_to_the_village_without_creating_a_dm(): void
+    {
+        // 同名でも選んだIDの村民だけを指し、送信後に改名されても発言当時の表示名を残す。
+        $this->prepareNotificationMail();
+        $author = User::create(['name' => '発言者']);
+        $recipient = User::create(['name' => '小春']);
+        $reader = User::create(['name' => '小春']);
+        foreach ([$author, $recipient, $reader] as $member) {
+            $member->forceFill(['village_id' => 12])->save();
+        }
+        $post = ['type' => 'village', 'village_id' => 12, 'message' => '合流しよう', 'mention_user_id' => $recipient->id];
+        $mention = ['id' => $recipient->id, 'name' => '小春'];
+        $this->actingAs($author)->postJson('/api/chat/send', $post + ['mention_name' => '偽名'])
+            ->assertCreated()->assertJsonPath('message.mention', $mention)->assertJsonPath('message.recipient_user_id', null);
+        Event::assertDispatched(ChatMessageEvent::class, fn ($event) =>
+            $event->broadcastWith()['mention'] === $mention && count($event->broadcastOn()) === 3);
+        $recipient->update(['name' => '新しい名前']);
+        foreach ([$recipient, $reader] as $viewer) {
+            $this->actingAs($viewer)->getJson('/api/chat/messages?filter=village')->assertOk()
+                ->assertJsonPath('messages.0.mention', $mention)->assertJsonPath('unread_direct_ids', []);
+        }
+        $this->assertDatabaseHas('chat_messages', ['type' => 2, 'target_id' => 12, 'recipient_user_id' => null, 'mail_due_at' => null]);
+
+        // 入力中に相手が移籍した場合や、自分自身・別の種類の部屋への指定を拒否する。
+        $recipient->forceFill(['village_id' => 34])->save();
+        $this->actingAs($author);
+        foreach ([$post, array_replace($post, ['mention_user_id' => $author->id]), array_replace($post, ['type' => 'plaza'])] as $invalid) {
+            $this->postJson('/api/chat/send', $invalid)->assertUnprocessable()->assertJsonValidationErrors('mention_user_id');
+        }
+        $this->assertDatabaseCount('chat_messages', 1);
+    }
+
     public function test_queued_village_message_only_reaches_residents_still_in_that_village(): void
     {
         // 保存後、配信する前に一人転出・一人転入する。転出した発言者本人にも配信しない。
@@ -220,7 +280,7 @@ class ChatDisplayNameTest extends TestCase
         $newcomer = User::create(['name' => '転入者']);
         $author->forceFill(['village_id' => 12])->save();
         $reader->forceFill(['village_id' => 12])->save();
-        $this->actingAs($author)->postJson('/api/chat/send', ['type' => 'village', 'message' => '村の便り'])
+        $this->actingAs($author)->postJson('/api/chat/send', ['type' => 'village', 'village_id' => 12, 'message' => '村の便り'])
             ->assertCreated()->assertJsonPath('message.village_id', 12);
         $author->forceFill(['village_id' => 34])->save();
         $newcomer->forceFill(['village_id' => 12])->save();
@@ -243,7 +303,7 @@ class ChatDisplayNameTest extends TestCase
             [['type' => 'global', 'message' => str_repeat('花', 101)], 'message'],
             [['type' => 'global', 'message' => '   '], 'message'],
             [['type' => 'global', 'message' => '本文', 'recipient_text_id' => $recipient->text_id], 'recipient_text_id'],
-            [['type' => 'village', 'message' => '未所属'], 'message'],
+            [['type' => 'village', 'village_id' => 12, 'message' => '未所属'], 'message'],
             [$direct, 'recipient_text_id'],
             [$direct + ['recipient_text_id' => $recipient->text_id], 'recipient_user_id'],
             [$direct + ['recipient_text_id' => $sender->text_id, 'recipient_user_id' => $sender->id], 'recipient_text_id'],

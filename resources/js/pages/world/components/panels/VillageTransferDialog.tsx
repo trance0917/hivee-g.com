@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import PanelFrame from './PanelFrame';
+import PanelGuide from '../guides/PanelGuide';
 import { orderReference } from '../shop/shopTypes';
 import TerritoryBonuses, { type TerrainBonus } from './TerritoryBonuses';
 import VillageRecruitment, { type Recruitment } from './VillageRecruitment';
@@ -84,7 +85,9 @@ export default function VillageTransferDialog({ hex, name, onClose }: { hex: str
     return createPortal(<DismissibleDialog ref={dialog} aria-label="所属村の移籍"
         onCancel={event => { event.preventDefault(); if (!sending.current) onClose(); }}
         className="pointer-events-auto fixed inset-0 m-auto max-h-[94dvh] w-[min(96vw,27rem)] border-0 bg-transparent p-3 backdrop:bg-white/35 backdrop:backdrop-blur-sm">
-        <PanelFrame scrollBody title="所属村の移籍" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
+        {/* 移籍の確定前に、妖精だけを移す駐屯との違いを確認できる。 */}
+        <PanelFrame scrollBody title="所属村の移籍" onClose={busy ? undefined : onClose} loadingScope={loadingScope}
+            help={<PanelGuide topic="village" related={['travel', 'terrain']}/>}>
             <div className="space-y-3 px-3 py-3">
                 {preview && <>
                     {preview.transfer.founding_version !== undefined ? <>

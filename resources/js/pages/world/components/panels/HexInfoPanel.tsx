@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { useWorldStore } from '../../stores/useWorldStore';
 import { useWorldUIStore } from '../../stores/useWorldUIStore';
 import PanelFrame from './PanelFrame';
+import PanelGuide from '../guides/PanelGuide';
 import VillageHarvestItems, { type HarvestItem } from './VillageHarvestItems';
 import VillageStats from './VillageStats';
 import type { StationedFairy } from './VillageRoster';
@@ -16,9 +17,9 @@ import { useCharacters, useUser } from '@/stores/useInitialDataStore';
 import { readSpiritTreeGrowth, treeAtLevel } from '../../map/spiritTreeGrowth';
 import { openVillageInfo } from '../../map/villageMenuLayout';
 import TerritoryBonuses, { type TerrainBonus } from './TerritoryBonuses';
-import VillageRecruitment, { type Recruitment } from './VillageRecruitment';
+import VillageRecruitment, { VillagePolicy, type Recruitment, type VillagePolicyDetails } from './VillageRecruitment';
 
-type VillageDetails = Recruitment & {
+type VillageDetails = Recruitment & VillagePolicyDetails & {
     id: number;
     name: string | null;
     flag_url: string | null;
@@ -108,7 +109,7 @@ export default function HexInfoPanel({ trips, onOpenFairy }: { trips: Trip[]; on
         // チャットの開閉で表示位置や読みかけのスクロール位置を変えない。
         <div className="world-village-sheet" role="region" aria-label="選択した村の情報">
             <PanelFrame title={title} titleTooltip={village ? '村ID: ' + village.id : undefined}
-                heading={village && <span className={`flex items-center gap-2 pl-1 ${isHome ? 'pr-14' : 'pr-7'}`}>
+                heading={village && <span className="flex items-center gap-2 pl-1">
                     {/* 精霊樹の透過図版は、成長段階が替わっても同じ正方形に表示する。 */}
                     {tree && <button type="button" aria-label={title+'の精霊樹の詳細'} title="精霊樹の詳細"
                         className="grid w-16 shrink-0 justify-items-center rounded-sm text-xs text-emerald-900 hover:bg-amber-100/60 disabled:cursor-default"
@@ -122,6 +123,11 @@ export default function HexInfoPanel({ trips, onOpenFairy }: { trips: Trip[]; on
                         <span className="block text-xs text-green-800">Lv. {isHome ? user.village.level : village.level}</span>}</span>
                 </span>}
                 headerAction={<>
+                    {/* 村の設定・閉じるボタンの下で、選んだ場所に応じた解説を開く。 */}
+                    {village && <div className="grid w-14 shrink-0 justify-items-end pt-7">
+                        {isHome ? <PanelGuide topic="offering" related={['village', 'terrain', 'mastery']}/>
+                            : <PanelGuide topic="mastery" related={['travel', 'village', 'terrain']}/>}
+                    </div>}
                     {isHome && <button type="button" aria-label="村の設定" title="村の設定"
                         className="absolute top-[8px] right-[34px] grid size-[26px] place-items-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                         onClick={() => setVillageSettingsHex(activeHex)}>
@@ -156,6 +162,8 @@ export default function HexInfoPanel({ trips, onOpenFairy }: { trips: Trip[]; on
                                 {new Date(village.disbands_at).toLocaleString('ja-JP', {timeZone: 'Asia/Tokyo'})}（日本時間）廃村予定。入村で取り消されます。
                             </span>}
                         </div>}
+                        {/* その村の村民だけに届く方針は、公開の募集文と別枠にする。 */}
+                        {centerHex && centerHex === user?.village?.hex_id && <VillagePolicy village={village} />}
                         {/* 周囲のマスでも所属する村の募集文を確認できる。 */}
                         <VillageRecruitment village={village} />
                         {/* 精霊樹の経験値は所属村だけに表示し、妖精と同じく同期した値を使う。 */}

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\ChatRoomsChanged;
 use App\Models\Character;
 use App\Models\EquipmentInstance;
 use App\Models\HarvestExpedition;
@@ -66,6 +67,8 @@ final class ExpeditionClock
         Bosses\FairyHealth::pause($fairy, $owner->village_id, $when->timestamp);
         $fairy->stationed_at = null;
         $fairy->save();
+        // 予約時には広場を残し、主催者・途中参加者とも実際の出発で端末に再確認させる。
+        ChatRoomsChanged::notify($owner->id);
         $mastery = HuntingMastery::forTarget($owner->id, $owner->village_id, $member->expedition->target_id);
         $member->update(['level' => $fairy->level, 'specialty' => $fairy->specialty->value,
             'home_id' => $owner->village_id, 'departed_at' => $when,
@@ -118,6 +121,8 @@ final class ExpeditionClock
     private function arrive(HarvestExpedition $trip): void
     {
         $when = $trip->next_at;
+        // 帰着時刻が異なる合同遠征でも、今回駐屯に戻った妖精の所有者だけをまとめて通知する。
+        $arrived = [];
         foreach ($trip->members as $member) {
             if ($member->settled_at || ($member->returns_at && $member->returns_at->gt($when))) {
                 continue;
@@ -154,7 +159,9 @@ final class ExpeditionClock
             Bosses\FairyHealth::resume($fairy, $member->settled_at->timestamp);
             $fairy->harvest_expedition_id = null;
             $fairy->save();
+            $arrived[] = $owner->id;
         }
+        ChatRoomsChanged::notify(...$arrived);
         $next = $trip->members()->whereNull('settled_at')->min('returns_at');
         $trip->update(['state' => $next ? 'returning' : 'done', 'next_at' => $next]);
     }

@@ -55,7 +55,7 @@ final class VillageTerritory
     }
 
     /** 周辺マスでも狩場のIDは変えず、村の情報だけを中心から読む。 */
-    public static function details(Village $cell): array
+    public static function details(Village $cell, ?int $viewerVillageId = null): array
     {
         $center = $cell->center_village_id === $cell->id ? $cell
             : ($cell->center_village_id ? Village::find($cell->center_village_id) : null);
@@ -77,6 +77,8 @@ final class VillageTerritory
             'mayor_name' => $mayor?->name, 'mayor_user_id' => $mayor?->id, 'founded_at' => $center->founded_at?->toISOString(),
             // 村の周辺から選択した人にも、その村の中心に登録した募集文を見せる。
             ...$center->recruitmentDetails(),
+            // 駐屯や入村・移籍の確認だけでは、村民向けの方針を読めない。
+            ...($viewerVillageId === $center->id ? $center->policyDetails() : []),
             // 周囲のマスから開いた場合も同じ廃村予定日時を示す。
             'disbands_at' => $center->disbands_at?->toISOString(),
             'bonus_terrains' => self::bonuses($outer->pluck('terrain_code')),

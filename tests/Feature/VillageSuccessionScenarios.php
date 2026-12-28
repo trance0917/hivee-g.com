@@ -43,6 +43,8 @@ trait VillageSuccessionScenarios
         $home->update(['name' => '朝日村', 'name_changed_at' => $at, 'flag_filename' => 'old.png', 'exp' => 500, 'level' => 2]);
         // 同じ場所の再開村に、以前の村長の呼びかけが残らないことも確認する。
         $home->update(['recruitment_message' => '朝日村へようこそ', 'recruitment_updated_at' => $at]);
+        // 廃村した村の内向きの方針も次の村には渡さない。
+        $home->update(['policy_message' => '奉納は自由', 'policy_updated_at' => $at]);
         $disk->put("villages/{$id}/old.png", 'old');
         $away = '/api/villages/882e60eaa3fffff/transfer';
         $quote = $this->getJson($away)->assertOk()->json();
@@ -58,7 +60,11 @@ trait VillageSuccessionScenarios
         DB::table('village_hunting_masteries')->insert([['home_id' => $id, 'target_id' => 9], ['home_id' => 9, 'target_id' => $id]]);
         DB::table('user_hunting_masteries')->insert(['user_id' => $founder->id, 'target_id' => $id]);
         DB::table('village_mastery_contributions')->insert(['home_id' => $id, 'user_id' => $founder->id]);
-        DB::table('chat_messages')->insert([['type' => 2, 'target_id' => $id], ['type' => 2, 'target_id' => 9], ['type' => 4, 'target_id' => $id]]);
+        // 廃村対象の広場だけを消し、他村の広場と個人の発言を残す。
+        DB::table('chat_messages')->insert([
+            ['type' => 2, 'target_id' => $id], ['type' => 2, 'target_id' => 9], ['type' => 4, 'target_id' => $id],
+            ['type' => 9, 'target_id' => $id], ['type' => 9, 'target_id' => 9],
+        ]);
         foreach ([Notification::TYPE_VILLAGE_LEVEL, Notification::TYPE_VILLAGE_NAME, Notification::TYPE_FOLLOW] as $type) {
             DB::table('notifications')->insert(['notification_type' => $type, 'user_id' => $founder->id, 'related_id' => $id]);
         }
@@ -88,7 +94,7 @@ trait VillageSuccessionScenarios
         $this->assertSame(7, Village::where('center_village_id', $id)->count());
         $this->assertDatabaseHas('characters', ['slot' => 1, 'village_id' => $id]);
         $this->assertDatabaseHas('equipment_instances', ['carrier_id' => $staying]);
-        $this->assertDatabaseCount('chat_messages', 3);
+        $this->assertDatabaseCount('chat_messages', 5);
         $disk->assertExists("villages/{$id}/old.png");
         $this->artisan('villages:disband-due')->expectsOutput('廃村 1 件')->assertSuccessful();
         $this->artisan('villages:disband-due')->expectsOutput('廃村 0 件')->assertSuccessful();
@@ -96,6 +102,7 @@ trait VillageSuccessionScenarios
         $this->assertDatabaseMissing('villages', ['center_village_id' => $id]);
         $this->assertDatabaseHas('villages', ['id' => $id, 'name' => null, 'name_changed_at' => null, 'level' => 1,
             'recruitment_message' => null, 'recruitment_updated_at' => null,
+            'policy_message' => null, 'policy_updated_at' => null,
             'exp' => 0, 'disbands_at' => null, 'mayor_user_id' => null, 'founded_at' => null, 'flag_filename' => null]);
         foreach (['spirit_tree_events', 'spirit_tree_progress'] as $table) {
             $this->assertDatabaseCount($table, 1);
@@ -115,7 +122,9 @@ trait VillageSuccessionScenarios
         $this->assertDatabaseCount('user_hunting_masteries', 1);
         $this->assertDatabaseCount('notifications', 1);
         $this->assertDatabaseHas('notifications', ['notification_type' => Notification::TYPE_FOLLOW]);
-        $this->assertDatabaseCount('chat_messages', 2);
+        $this->assertDatabaseCount('chat_messages', 3);
+        $this->assertDatabaseMissing('chat_messages', ['type' => 9, 'target_id' => $id]);
+        $this->assertDatabaseHas('chat_messages', ['type' => 9, 'target_id' => 9]);
         $this->assertDatabaseMissing('chat_messages', ['type' => 2, 'target_id' => $id]);
         $version = $this->getJson($url.'/selection')->assertOk()->assertJsonPath('kind', 'found')->json('version');
         $this->postJson($url.'/found', compact('version'))->assertOk()->assertJsonPath('user.village_naming_pending', true);

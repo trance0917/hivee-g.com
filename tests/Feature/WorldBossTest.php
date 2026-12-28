@@ -3,17 +3,21 @@
 namespace Tests\Feature;
 
 use App\Console\Commands\WorldBosses;
+use App\Events\BossChatMessage;
+use App\Events\ChatRoomsChanged;
 use App\Models\BossEvent;
 use App\Models\BossSortie;
 use App\Models\Character;
 use App\Models\User;
 use App\Services\Bosses\Battle;
+use App\Services\Bosses\BossChat;
 use App\Services\Bosses\Catalog;
 use App\Services\Bosses\FairyHealth;
 use App\Services\Bosses\RewardRates;
 use App\Services\Bosses\Settlement;
 use App\Services\TerrainDropBonus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\Concerns\WorldFixture;
 use Tests\TestCase;
@@ -40,6 +44,11 @@ final class WorldBossTest extends TestCase
         (require database_path('migrations/2026_12_17_020000_create_boss_templates.php'))->up();
         // 討伐の発言にも通常チャットと同じミュート・通報を適用する。
         (require database_path('migrations/2026_12_18_010000_create_user_moderation_tables.php'))->up();
+        // 共通の部屋一覧で村・広場の未読も集約するため、WorldFixture の最小構成に宛先と表示設定を追加する。
+        DB::statement('ALTER TABLE chat_messages ADD user_id INTEGER');
+        DB::statement('ALTER TABLE chat_messages ADD type INTEGER');
+        DB::statement('ALTER TABLE chat_messages ADD target_id INTEGER');
+        (require database_path('migrations/2026_12_27_120000_add_chat_room_state.php'))->up();
     }
 
     private function spawn(int $hp = 60, int $counter = 10, int $end = 3600, int $village = 1): BossEvent
@@ -149,6 +158,186 @@ final class WorldBossTest extends TestCase
         $this->getJson($url.'/chat?after=61')->assertOk()->assertJsonCount(3, 'lines');
     }
 
+    private function returnedParticipant(BossEvent $event, int $userId): void
+    {
+        // 既に撤退・帰着した妖精の派遣記録。現在参戦中の人数に含まれなくてもチャットには残る。
+        $character = DB::table('characters')->insertGetId(['user_id' => $userId, 'village_id' => 1]);
+        BossSortie::create([
+            'event_id' => $event->id, 'user_id' => $userId, 'character_id' => $character,
+            'reference' => (string) Str::uuid(), 'stats' => [], 'hp' => 100, 'hit_limit' => 1,
+            'sent_at' => $this->start, 'arrives_at' => $this->start, 'returns_at' => $this->start, 'settled_at' => $this->start,
+        ]);
+    }
+
+    public function test_main_chat_read_progress_is_scoped_to_each_accessible_room_and_never_moves_backwards(): void
+    {
+        // 村と広場が同じ中心、発言IDが討伐と重なる場合も、既読位置は別々に管理する。
+        $event = $this->spawn();
+        $other = $this->spawn(village: 2);
+        foreach ([$event, $other] as $boss) {
+            $this->returnedParticipant($boss, 1);
+            $this->returnedParticipant($boss, 2);
+        }
+        DB::table('chat_messages')->insert([
+            ['id' => 1, 'type' => 2, 'target_id' => 1, 'user_id' => 2],
+            ['id' => 2, 'type' => 9, 'target_id' => 1, 'user_id' => 2],
+            ['id' => 3, 'type' => 2, 'target_id' => 1, 'user_id' => 2],
+            ['id' => 4, 'type' => 2, 'target_id' => 1, 'user_id' => 1],
+        ]);
+        foreach ([[$event, 2], [$other, 2], [$event, null], [$event, 1]] as [$boss, $author]) {
+            DB::table('boss_messages')->insert([
+                'event_id' => $boss->id, 'user_id' => $author, 'body' => '集合', 'sent_at' => $this->start,
+            ]);
+        }
+        $rooms = '/api/chat/rooms';
+        $read = fn (string $room, int $id) => $this->putJson($rooms.'/read', ['room' => $room, 'message_id' => $id]);
+        $this->getJson($rooms.'?history=1')->assertOk()->assertJsonPath('latest.village:1', 3)
+            ->assertJsonPath('latest.plaza:1', 2)->assertJsonPath('latest.boss:'.$event->id, 1)
+            ->assertJsonPath('latest.boss:'.$other->id, 2);
+        $this->assertDatabaseCount('chat_room_reads', 0);
+        $read('village:1', 3)->assertOk();
+        $read('village:1', 1)->assertOk()->assertJsonPath('message_id', 3);
+        $read('plaza:1', 3)->assertForbidden();
+        $read('village:1', 4)->assertForbidden();
+        $read('boss:'.$event->id, 2)->assertForbidden();
+        $read('boss:'.$event->id, 3)->assertForbidden();
+        $read('boss:'.$event->id, 1)->assertOk();
+        $this->getJson($rooms)->assertOk()->assertJsonPath('reads.village:1', 3)->assertJsonMissingPath('reads.plaza:1')
+            ->assertJsonPath('reads.boss:'.$event->id, 1)->assertJsonMissingPath('reads.boss:'.$other->id);
+
+        // ミュートした相手だけの部屋に未読を残さず、閉室後には過去の既読も一覧から外す。
+        DB::table('user_mutes')->insert(['user_id' => 1, 'muted_user_id' => 2]);
+        $this->getJson($rooms)->assertOk()->assertJsonMissingPath('latest.plaza:1')
+            ->assertJsonMissingPath('latest.boss:'.$event->id);
+        DB::table('user_mutes')->delete();
+        $event->update(['ended_at' => $this->start, 'next_at' => null]);
+        $this->travel(6)->hours();
+        $read('boss:'.$event->id, 1)->assertForbidden();
+        $this->getJson($rooms)->assertOk()->assertJsonMissingPath('reads.boss:'.$event->id);
+    }
+
+    public function test_display_preferences_follow_the_account_and_sync_without_changing_participation(): void
+    {
+        // 初回移行は1端末だけが成功する。あとから起動したアプリの古い設定で上書きしない。
+        Event::fake([ChatRoomsChanged::class]);
+        $settings = '/api/chat/preferences';
+        $rooms = '/api/chat/rooms';
+        $this->getJson($rooms)->assertOk()->assertJsonPath('hidden', null);
+        $this->putJson($settings, ['initial' => ['normal', 'normal']])->assertOk()->assertJsonPath('hidden', ['normal']);
+        Event::assertDispatched(ChatRoomsChanged::class, fn ($event) =>
+            array_column($event->broadcastOn(), 'name') === ['private-chat.user.1']);
+        $this->putJson($settings, ['initial' => ['global']])->assertOk()->assertJsonPath('hidden', ['normal']);
+        $this->putJson($settings, ['room' => 'plaza:1', 'hidden' => true])->assertOk();
+        $this->putJson($settings, ['room' => 'normal', 'hidden' => false])->assertOk();
+        $this->putJson($settings, ['room' => 'plaza:0', 'hidden' => true])->assertUnprocessable();
+        // 保存だけ通って次回以降の履歴を取得できなくなる番号を受け付けない。
+        $this->putJson($settings, ['room' => 'direct:9999999999999999999', 'hidden' => true])->assertUnprocessable();
+        $this->actingAs(User::findOrFail(1))->getJson($rooms)->assertOk()
+            ->assertJsonPath('hidden', ['plaza:1'])->assertJsonPath('plazas.0.village_id', 1);
+        $this->putJson($settings, ['room' => 'plaza:1', 'hidden' => false])->assertOk();
+        $this->getJson($rooms)->assertOk()->assertJsonPath('hidden', []);
+
+        // 未設定アカウントと「全室表示」を区別し、送信待ちの旧アカウントの操作は拒否する。
+        $this->actingAs(User::findOrFail(2))->getJson($rooms)->assertOk()->assertJsonPath('hidden', null);
+        $this->withHeader('X-World-User-Id', '1')->putJson($settings, ['room' => 'normal', 'hidden' => true])->assertConflict();
+        // 同じ村の別アカウントでも、前のアカウントが見た行は既読にしない。
+        $this->putJson($rooms.'/read', ['room' => 'village:1', 'message_id' => 1])->assertConflict();
+        $this->assertDatabaseCount('chat_room_reads', 0);
+        $this->assertDatabaseCount('chat_display_preferences', 1);
+    }
+
+    public function test_main_chat_lists_each_participated_room_once_and_limits_after_filtering(): void
+    {
+        $first = $this->spawn();
+        $second = $this->spawn(village: 2);
+        $other = $this->spawn();
+        foreach ([$first, $second, $second] as $event) {
+            $this->returnedParticipant($event, 1);
+        }
+        $this->returnedParticipant($second, 2);
+        $this->returnedParticipant($other, 2);
+        // 一覧の再確認では本文を読まず、すべての履歴を開いたときだけ横断の発言を取得する。
+        $rooms = $this->getJson('/api/chat/rooms')->assertOk()->assertJsonPath('boss_messages', [])->json('bosses');
+        $this->assertSame([$second->id, $first->id], array_column($rooms, 'id'));
+        $this->assertSame('旅先', $rooms[0]['place']);
+        $this->assertSame($second->next_at, $rooms[0]['next']);
+        $this->assertNull($rooms[0]['until']);
+
+        // 同名でも別開催。参加していない開催とミュートした人の新着で50件の枠を消費しない。
+        $messages = [];
+        for ($i = 0; $i < 54; $i++) {
+            $messages[] = ['event_id' => $i % 2 ? $first->id : $second->id, 'user_id' => 1, 'body' => '集合', 'sent_at' => $this->start];
+        }
+        $messages[] = ['event_id' => $second->id, 'user_id' => 2, 'body' => '非表示', 'sent_at' => $this->start];
+        $messages[] = ['event_id' => $other->id, 'user_id' => 2, 'body' => '別の討伐', 'sent_at' => $this->start];
+        DB::table('boss_messages')->insert($messages);
+        $this->assertSame(55, BossChat::latest(1)[49]->id);
+        DB::table('user_mutes')->insert(['user_id' => 1, 'muted_user_id' => 2]);
+        $this->getJson('/api/chat/rooms')->assertOk()->assertJsonPath('boss_messages', []);
+        $lines = $this->getJson('/api/chat/rooms?history=1')->assertOk()->json('boss_messages');
+        $this->assertSame(range(5, 54), array_column($lines, 'id'));
+        $this->assertSame([$second->id, $first->id], array_column(array_slice($lines, 0, 2), 'event_id'));
+        // 非表示にした討伐は部屋一覧に残し、横断履歴の件数には含めない。
+        $filtered = $this->getJson('/api/chat/rooms?history=1&hidden='.$second->id)
+            ->assertOk()->assertJsonCount(2, 'bosses')->assertJsonCount(27, 'boss_messages');
+        $this->assertSame([$first->id], array_unique(array_column($filtered->json('boss_messages'), 'event_id')));
+        $this->getJson('/api/chat/rooms?hidden=1,x')->assertUnprocessable();
+
+        // 集計待ちは一覧を維持して本文を止める。閉室期限ちょうどからは一覧にも残さない。
+        $this->travelTo(now()->setTimestamp($first->next_at));
+        $this->assertCount(2, BossChat::rooms(1));
+        $this->assertSame([], BossChat::latest(1));
+        $this->getJson(self::URL.$first->id.'/chat')->assertStatus(409);
+        $first->update(['ended_at' => $first->next_at, 'next_at' => null]);
+        $this->assertCount(27, BossChat::latest(1));
+        $this->travel(6)->hours();
+        $this->assertSame([$second->id], array_column(BossChat::rooms(1), 'id'));
+        $this->assertSame([], BossChat::latest(1));
+    }
+
+    public function test_boss_chat_broadcasts_committed_messages_once_and_rechecks_mutes_and_closure(): void
+    {
+        Event::fake([BossChatMessage::class]);
+        $event = $this->spawn(end: 900);
+        $url = self::URL.$event->id.'/chat';
+        $this->postJson($url, ['body' => '見学中'])->assertForbidden();
+        foreach ([1, 1, 2] as $userId) {
+            $this->returnedParticipant($event, $userId);
+        }
+        DB::beginTransaction();
+        BossChat::record($event->id, $this->start, '未確定', 1);
+        DB::rollBack();
+        Event::assertNotDispatched(BossChatMessage::class);
+        $sent = $this->postJson($url, ['body' => '作戦会議'])->assertOk()->json('lines.0');
+        Event::assertDispatchedTimes(BossChatMessage::class, 1);
+        $message = Event::dispatched(BossChatMessage::class)->first()[0];
+        $this->assertSame('boss-chat-message', $message->broadcastAs());
+        $this->assertEquals($sent + ['event_id' => $event->id, 'until' => null], $message->broadcastWith());
+        $both = ['private-chat.user.1', 'private-chat.user.2'];
+        $this->assertEqualsCanonicalizing($both, array_map(strval(...), $message->broadcastOn()));
+        DB::table('user_mutes')->insert(['user_id' => 2, 'muted_user_id' => 1]);
+        $this->assertSame(['private-chat.user.1'], array_map(strval(...), $message->broadcastOn()));
+
+        // 同じ定刻を再処理しても閉室案内は1回だけ。発言者のいない案内にはミュートを適用しない。
+        $this->travelTo(now()->setTimestamp($event->ends_at));
+        $this->assertSame([], $message->broadcastOn());
+        app(Battle::class)->tick($event->id, $event->ends_at);
+        app(Battle::class)->tick($event->id, $event->ends_at);
+        Event::assertDispatchedTimes(BossChatMessage::class, 2);
+        $notice = Event::dispatched(BossChatMessage::class)->last()[0];
+        $this->assertEqualsCanonicalizing($both, array_map(strval(...), $notice->broadcastOn()));
+        $this->assertNull($notice->broadcastWith()['user_id']);
+        $this->assertSame($event->ends_at + 21600, $notice->broadcastWith()['until']);
+        $this->assertSame($notice->broadcastWith()['until'], BossChat::rooms(2)[0]['until']);
+        $this->assertSame([$notice->broadcastWith()['id']], array_column(BossChat::latest(2), 'id'));
+        $this->assertDatabaseCount('chat_messages', 0);
+        $this->travel(6)->hours();
+        $this->assertSame([], $message->broadcastOn());
+        $this->assertSame([], $notice->broadcastOn());
+        $this->assertSame([], $notice->broadcastWith());
+        $this->postJson($url, ['body' => '閉室後'])->assertStatus(410);
+    }
+
     public function test_boss_chat_reports_require_participation_and_mutes_keep_system_lines(): void
     {
         $event = $this->spawn();
@@ -218,14 +407,18 @@ final class WorldBossTest extends TestCase
 
     public function test_disbanded_station_does_not_cancel_battle_or_duplicate_return_rewards(): void
     {
+        // 派遣と帰着でそれぞれ1回だけチャットを更新し、再精算では配信しない。
+        Event::fake([ChatRoomsChanged::class]);
         $event = $this->spawn();
         $this->withHeader('X-Boss-Ticket', $this->discover()[0]['ticket']);
         $this->postJson(self::URL.$event->id.'/sorties', ['character' => 1, 'reference' => (string) Str::uuid()])->assertOk();
+        Event::assertDispatchedTimes(ChatRoomsChanged::class, 1);
         // 派遣中に旧駐屯地が廃村。帰着が遅れても帰還先は現在の所属村で、報酬は1回分だけ。
         DB::table('users')->where('id', 1)->update(['village_id' => 2]);
         DB::table('characters')->where('id', 1)->update(['station_lost' => true]);
         $this->step(3700);
         $this->step(3800);
+        Event::assertDispatchedTimes(ChatRoomsChanged::class, 2);
         $this->assertDatabaseHas('characters', ['id' => 1, 'village_id' => 2, 'station_lost' => false, 'boss_sortie_id' => null]);
         $this->assertDatabaseCount('character_exp_awards', 2);
         $this->assertSame(7, (int) DB::table('user_items')->sum('quantity'));

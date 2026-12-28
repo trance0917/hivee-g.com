@@ -18,6 +18,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $name_changed_at
  * @property string|null $recruitment_message
  * @property Carbon|null $recruitment_updated_at
+ * @property string|null $policy_message
+ * @property Carbon|null $policy_updated_at
  * @property string $terrain_code
  * @property int $level
  * @property int $exp
@@ -64,6 +66,9 @@ class Village extends Model
 
     protected $guarded = [];
 
+    // 村民限定の方針は、所属確認を済ませた村詳細と編集結果にだけ明示的に含める。
+    protected $hidden = ['policy_message', 'policy_updated_at'];
+
     // ★Laravel 11以降の推奨：casts() メソッド
     protected function casts(): array
     {
@@ -78,6 +83,7 @@ class Village extends Model
             'disbands_at' => 'datetime',
             'name_changed_at' => 'datetime',
             'recruitment_updated_at' => 'datetime',
+            'policy_updated_at' => 'datetime',
             'longitude' => 'float',
         ];
     }
@@ -102,6 +108,15 @@ class Village extends Model
         return [
             'recruitment_message' => $this->recruitment_message,
             'recruitment_updated_at' => $this->recruitment_updated_at?->toISOString(),
+        ];
+    }
+
+    /** 募集文とは独立して保存・削除できる、現在の村人向けの方針。 */
+    public function policyDetails(): array
+    {
+        return [
+            'policy_message' => $this->policy_message,
+            'policy_updated_at' => $this->policy_updated_at?->toISOString(),
         ];
     }
 

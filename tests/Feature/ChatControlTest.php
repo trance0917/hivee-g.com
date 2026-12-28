@@ -91,8 +91,10 @@ class ChatControlTest extends TestCase
         $user = User::create(['name' => '小春']);
         ChatBan::create(['user_id' => $user->id, 'expires_at' => now()->addDay()]);
         $this->actingAs($user);
-        foreach (['village', 'global', 'direct', 'normal'] as $type) {
-            $this->postJson('/api/chat/send', ['type' => $type, 'message' => '本文'])->assertUnprocessable()
+        // 村と交流広場では選択中の村を明示しても茶禁が優先される。
+        foreach (['village', 'plaza', 'global', 'direct', 'normal'] as $type) {
+            $target = in_array($type, ['village', 'plaza'], true) ? ['village_id' => 10] : [];
+            $this->postJson('/api/chat/send', ['type' => $type, 'message' => '本文'] + $target)->assertUnprocessable()
                 ->assertJsonPath('errors.message.0', '現在あなたはチャットが禁止されています（残り1日）。');
         }
         $this->travel(23)->hours();

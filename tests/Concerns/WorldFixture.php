@@ -112,6 +112,8 @@ trait WorldFixture
         (require database_path('migrations/2026_12_16_110000_create_village_gps_drops.php'))->up();
         (require database_path('migrations/2026_12_16_110050_add_gps_count_to_masteries.php'))->up();
         (require database_path('migrations/2026_12_16_110100_create_gps_harvest_states.php'))->up();
+        // 現地収穫は全域の待機時間に加えてマスごとの期限を同じ行に記録する。
+        (require database_path('migrations/2026_12_27_140000_add_cell_cooldowns_to_gps_harvest_states.php'))->up();
         // 初期武器の旧レシピを作成した後に、本体と同じ順序で廃止品を除去する。
         (require database_path('migrations/2026_12_17_030000_remove_arca.php'))->up();
         // 妖精・GPSで同じ箱の現在地を使う。

@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { useWorldUIStore } from '../resources/js/pages/world/stores/useWorldUIStore.ts';
-import { chatByline, latestChatMessage, matchesChatVillage, receivedTimeline, replaceChatHistory, tabTimeline, trimTimeline } from '../resources/js/pages/world/components/panels/chatMessages.ts';
+import { chatByline, latestChatMessage, matchesChatVillage, receivedTimeline, replaceChatHistory, tabTimeline, trimTimeline, previewText } from '../resources/js/pages/world/components/panels/chatMessages.ts';
 
 test('個人タブは再取得した履歴を使い、読み込み中の新着・送信控え・一時案内を重複させない', () => {
     const row = (id, type = 4) => ({kind:'message', message:{id, type}});
@@ -54,7 +54,7 @@ test('ミュートは発言者にだけ適用し、解除で表示を戻す', ()
 });
 
 // 縮小欄はフィルターをまたいで実際の発言を1件だけ表示し、通知・案内や遅着した発言では置き換えない。
-test('縮小時は個人チャットを含む最新の本文が残り、プレビューでは既読にならない', () => {
+test('縮小・すべてでは最新の個人宛の本文を伏せ、履歴や未読を変更しない', () => {
     const history = [{kind:'guide', id:1, text:'案内'}, {kind:'notice', notice:{id:30}}];
     assert.equal(latestChatMessage(history), undefined);
     const direct = Object.freeze({id:20, type:4, user_id:2, sender_user_name:'こはる',
@@ -66,6 +66,8 @@ test('縮小時は個人チャットを含む最新の本文が残り、プレ�
     ];
     const latest = latestChatMessage(timeline);
     assert.equal(latest.message, '一緒に行こう');
+    // 横断表示では会話を開くための案内に置き換える。
+    assert.equal(previewText(latest), '個人メッセージを見る');
     assert.equal(latest.unread, true);
     assert.deepEqual(chatByline(latest, 1), {kind:'direct', partner:'こはる', label:'個人 受信', isSentDirect:false});
     assert.deepEqual(chatByline(latest, 2), {kind:'direct', partner:'はち', label:'個人 宛先', isSentDirect:true});

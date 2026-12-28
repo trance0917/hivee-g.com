@@ -17,6 +17,8 @@ Route::prefix('login/email')->middleware(['guest','cache.headers:private;no_stor
     Route::post('verify', [EmailLoginController::class, 'verify'])->middleware('throttle:10,1,mail-verify-')->block();
 });
 Route::view('/faq', 'faq');
+// 遊び方はゲームを起動せず、未ログイン時も各項目のURLから直接読めるようにする。
+Route::view('/guide', 'guide')->name('guide');
 Route::view('/contact', 'contact', ['categories' => SupportController::CATEGORIES])->middleware('cache.headers:private;no_store');
 Route::post('/contact', [SupportController::class, 'store'])->middleware('throttle:5,10,support-');
 foreach (['google' => 'google', 'twitter' => 'twitter-oauth-2', 'line' => 'line'] as $path => $driver) {

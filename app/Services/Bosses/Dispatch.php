@@ -2,6 +2,7 @@
 
 namespace App\Services\Bosses;
 
+use App\Events\ChatRoomsChanged;
 use App\Models\BossEvent;
 use App\Models\BossSortie;
 use App\Models\Character;
@@ -175,6 +176,9 @@ final class Dispatch
             $f->hp_units = $hp * 100;
             $f->hp_revision++;
             $f->save();
+
+            // 派遣による交流広場からの退出と討伐への参加をまとめて反映する。
+            ChatRoomsChanged::notify($u->id);
 
             return $s->id;
         }, 3);

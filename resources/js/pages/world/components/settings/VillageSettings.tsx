@@ -4,10 +4,10 @@ import ThumbnailEditor from '@/components/ThumbnailEditor';
 import {useUser} from '@/stores/useInitialDataStore';
 import SocialDialog from '../social/SocialDialog';
 import VillageNamingDialog from '../panels/VillageNamingDialog';
-import VillageRecruitment, {RecruitmentUpdated, type Recruitment} from '../panels/VillageRecruitment';
+import VillageRecruitment, {RecruitmentUpdated, VillagePolicy, type Recruitment, type VillagePolicyDetails} from '../panels/VillageRecruitment';
 import { VILLAGE_FLAG_CHANGED } from '../../map/registeredHexLayer';
 
-type Details = Recruitment & {
+type Details = Recruitment & VillagePolicyDetails & {
     mayor_user_id: number | null;
     name: string | null;
     has_name: boolean;
@@ -70,12 +70,15 @@ export default function VillageSettings({hex, close}: {hex: string; close: () =>
                 {/* 村旗・村名とは編集権限が異なる。保存時にもサーバーが現在の村長を検証する。 */}
                 <div className="mt-3 border-t border-amber-800/20 pt-3">
                     {user && details.mayor_user_id === user.id
-                        ? <RecruitmentEditor key={revision} url={url} details={details}
-                            saved={data => setDetails(previous => previous && {...previous, ...data})}
-                            reload={() => {setDetails(null); setRevision(n => n + 1);}} />
+                        // 同じ編集部品で、公開範囲・保存先・競合検知は募集文と村の方針に分ける。
+                        ? (['policy', 'recruitment'] as const).map(kind=>
+                            <VillageMessageEditor key={kind+revision} kind={kind} url={url} details={details}
+                                saved={data => setDetails(previous => previous && {...previous, ...data})}
+                                reload={() => {setDetails(null); setRevision(n => n + 1);}} />)
                         : <>
+                            <VillagePolicy village={details} />
                             <VillageRecruitment village={details} />
-                            <p className="text-xs text-stone-600">募集メッセージは村長が編集できます。</p>
+                            <p className="text-xs text-stone-600">村の方針と募集メッセージは村長が編集できます。</p>
                         </>}
                 </div>
                 {editingName && <VillageNamingDialog hex={hex} edit={{previousName: details.has_name ? details.name : null,
@@ -85,10 +88,16 @@ export default function VillageSettings({hex, close}: {hex: string; close: () =>
 }
 
 /** 編集中の文と、別の端末での変更を検知するための保存済みの文を分ける。 */
-function RecruitmentEditor({url, details, saved, reload}: {
-    url: string; details: Recruitment; saved: (data: Recruitment) => void; reload: () => void;
+function VillageMessageEditor({kind, url, details, saved, reload}: {
+    kind: 'policy' | 'recruitment'; url: string; details: Details;
+    saved: (data: Partial<Details>) => void; reload: () => void;
 }) {
-    const [draft, setDraft] = useState(details.recruitment_message ?? '');
+    const policy = kind === 'policy';
+    const label = policy ? '村の方針' : '募集メッセージ';
+    const action = policy ? '方針' : '募集文';
+    const limit = policy ? 200 : 100;
+    const field = policy ? 'policy_message' : 'recruitment_message';
+    const [draft, setDraft] = useState(details[field] ?? '');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [conflict, setConflict] = useState(false);
@@ -96,7 +105,7 @@ function RecruitmentEditor({url, details, saved, reload}: {
     // HTML の maxLength は絵文字を2文字と数えるので、サーバーと同じくコードポイント数で判定する。
     const message = draft.trim();
     const length = Array.from(message).length;
-    const disabled = busy || conflict || length > 100 || message === (details.recruitment_message ?? '');
+    const disabled = busy || conflict || length > limit || message === (details[field] ?? '');
 
     async function save() {
         if (disabled) return;
@@ -104,39 +113,41 @@ function RecruitmentEditor({url, details, saved, reload}: {
         setError('');
         setNotice('');
         try {
-            const {data} = await axios.put<Recruitment>(url + '/recruitment', {
-                message: message || null, previous_message: details.recruitment_message,
+            const {data} = await axios.put<Partial<Details>>(url + '/' + kind, {
+                message: message || null, previous_message: details[field] ?? null,
             }, {loadingScope: false});
             saved(data);
-            setDraft(data.recruitment_message ?? '');
-            setNotice(data.recruitment_message ? '募集メッセージを保存しました。' : '募集メッセージを削除しました。');
+            setDraft(data[field] ?? '');
+            setNotice(label + (data[field] ? 'を保存しました。' : 'を削除しました。'));
         } catch (cause) {
             const response = axios.isAxiosError(cause) ? cause.response : undefined;
             setConflict(response?.status === 409 || response?.status === 403);
-            setError(response?.data?.errors?.message?.[0] || response?.data?.message || '募集メッセージを保存できませんでした。');
+            setError(response?.data?.errors?.message?.[0] || response?.data?.message || label+'を保存できませんでした。');
         } finally {
             setBusy(false);
         }
     }
 
-    return <>
+    return <div className="mb-3">
         <label className="block">
-            <span className="font-semibold">募集メッセージ</span>
-            <span className="mt-1 block text-xs text-stone-600">村の情報と入村・移籍の確認画面に表示します。空欄で削除できます。</span>
-            <textarea rows={3} value={draft} disabled={busy || conflict} aria-invalid={length > 100}
-                placeholder="例：夜にのんびり遊んでいます。初めての方も大歓迎！"
+            <span className="font-semibold">{label}</span>
+            <span className="mt-1 block text-xs text-stone-600">{policy
+                ? '村の情報で、所属する村人だけに表示します。'
+                : '村の情報と入村・移籍の確認画面に表示します。'}空欄で削除できます。</span>
+            <textarea rows={3} value={draft} disabled={busy || conflict} aria-invalid={length > limit}
+                placeholder={policy ? '今週は精霊樹に木の実を奉納しよう。参加は自由です！' : '例：夜にのんびり遊んでいます。初めての方も大歓迎！'}
                 className="mt-2 block w-full resize-y rounded border border-amber-800/30 bg-white/70 p-2 text-base"
                 onChange={event => {setDraft(event.target.value); setError(''); setNotice('');}} />
         </label>
         <div className="my-2 flex flex-wrap items-center justify-between gap-2">
-            <span className={length > 100 ? 'text-red-800' : 'text-stone-600'}>{length} / 100文字</span>
+            <span className={length > limit ? 'text-red-800' : 'text-stone-600'}>{length} / {limit}文字</span>
             {conflict ? <button type="button" className="underline" onClick={reload}>最新の内容を読み込む</button>
                 : <button type="button" className="world-primary-button" disabled={disabled} onClick={save}>
-                    {busy ? '保存中…' : !message && details.recruitment_message ? '募集文を削除' : '募集文を保存'}
+                    {busy ? '保存中…' : action + (!message && details[field] ? 'を削除' : 'を保存')}
                 </button>}
         </div>
-        <RecruitmentUpdated at={details.recruitment_updated_at} />
+        <RecruitmentUpdated at={policy ? details.policy_updated_at ?? null : details.recruitment_updated_at} />
         {notice && <p role="status" className="text-sm text-green-800">{notice}</p>}
         {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-    </>;
+    </div>;
 }

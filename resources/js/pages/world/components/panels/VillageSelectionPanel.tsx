@@ -5,6 +5,7 @@ import { useInitialDataStore } from '@/stores/useInitialDataStore';
 import CharacterCreationModal from './CharacterCreationModal';
 import { firstFairyDraft, rememberFirstFairy, type FirstFairy } from './firstFairy';
 import PanelFrame from './PanelFrame';
+import PanelGuide from '../guides/PanelGuide';
 import TerritoryBonuses, { type TerrainBonus } from './TerritoryBonuses';
 import VillageRecruitment, { type Recruitment } from './VillageRecruitment';
 import './VillageSelectionPanel.css';
@@ -74,7 +75,11 @@ function VillageGuide({ showMap, edit }: { showMap: () => void; edit?: () => voi
             className="village-choice village-intro m-auto backdrop:bg-white/25 backdrop:backdrop-blur-[4px]">
             <PanelFrame scrollBody isCenterDecoration>
                 <div className="px-3 py-5 text-center sm:px-6">
-                    <h2 id="village-selection-guide" className="text-xl font-semibold text-amber-950">はじまりの村を選びましょう</h2>
+                    {/* 村を決める前でも、参加した後の流れを確認できる。 */}
+                    <div className="flex items-center justify-center">
+                        <h2 id="village-selection-guide" className="text-xl font-semibold text-amber-950">はじまりの村を選びましょう</h2>
+                        <PanelGuide topic="start" related={['village', 'offering']}/>
+                    </div>
                     <div className="village-intro-paths">
                         <section className="village-key-join">
                             <img alt="" src="/assets/images/trees/stage-10.webp" />
@@ -189,7 +194,8 @@ function VillageConfirmation({ owner, hex, kind, draft, onCancel }: ConfirmProps
             onCancel={event => { event.preventDefault(); if (!submitting.current) onCancel(); }}
             className="village-choice village-confirm backdrop:bg-stone-900/5">
             {/* 入村を送信している間だけ、フレームの閉じる操作を止める。 */}
-            <PanelFrame scrollBody isCenterDecoration title={title} onClose={busy ? undefined : onCancel} loadingScope={loadingScope}>
+            <PanelFrame scrollBody isCenterDecoration title={title} onClose={busy ? undefined : onCancel} loadingScope={loadingScope}
+                help={<PanelGuide topic="village" related={['terrain', 'start']}/>}>
                 <div className="px-3 pb-3 text-sm">
                     {village && <VillageSummary village={village} />}
                     {!village && !error && <p role="status" className="my-4">村を確認しています…</p>}

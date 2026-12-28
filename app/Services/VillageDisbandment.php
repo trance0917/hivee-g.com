@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ChatMessageType;
+use App\Events\ChatRoomsChanged;
 use App\Events\ExperienceUpdated;
 use App\Models\Character;
 use App\Models\Notification;
@@ -46,6 +47,8 @@ final class VillageDisbandment
             return false;
         }
 
+        // 中心・周囲の対応と移動先が消える前に通知先を確保する。配信は廃村の確定後。
+        ChatRoomsChanged::notify(...PlazaChat::stationOwners($id, disbanding: true));
         self::releaseFairies($id);
         // 退会時に所属村を解除しなかった旧アカウントも再開村した村に結び付けない。
         User::onlyTrashed()->where('village_id', $id)->update([
@@ -58,7 +61,9 @@ final class VillageDisbandment
         DB::table('village_mastery_contributions')->where('home_id', $id)->delete();
         DB::table('spirit_tree_progress')->where('village_id', $id)->delete();
         DB::table('spirit_tree_events')->where('village_id', $id)->delete();
-        DB::table('chat_messages')->where('type', ChatMessageType::VillageMember->value)->where('target_id', $id)->delete();
+        // 村民限定の会話も交流広場も、同じマスで再開村したときに引き継がない。
+        DB::table('chat_messages')->whereIn('type', [ChatMessageType::VillageMember, ChatMessageType::Plaza])
+            ->where('target_id', $id)->delete();
         DB::table('notifications')->whereIn('notification_type', [Notification::TYPE_VILLAGE_NAME, Notification::TYPE_VILLAGE_LEVEL])
             ->where('related_id', $id)->delete();
 
@@ -70,6 +75,8 @@ final class VillageDisbandment
             'name' => null, 'name_changed_at' => null, 'has_had_residents' => false, 'flag_filename' => null,
             // 再開村したときに前の村の呼びかけを残さない。
             'recruitment_message' => null, 'recruitment_updated_at' => null,
+            // 再開村後の村人には前の村の方針を引き継がない。
+            'policy_message' => null, 'policy_updated_at' => null,
             'level' => 1, 'exp' => 0,
         ]);
         // ロールバック時は画像を残す。再開村後の旗を巻き込まないよう旧ファイルだけを指定する。

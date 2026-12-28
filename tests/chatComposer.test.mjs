@@ -14,7 +14,11 @@ test('本文の先頭記号と絵文字を100文字の上限に含める', () =>
 
 test('村が初期値で、記号を含む本文も選んだ送り先にだけ送る', () => {
     const village = reduce(initialComposer, { type: 'edit', text: ' ** 本文 ' });
-    assert.deepEqual(makeChatPayload(village), { type: 'village', message: '** 本文' });
+    // 旧端末で開いた村が未確定なら送らず、メンションは本文や個人の宛先と分ける。
+    assert.equal(makeChatPayload(village), null);
+    assert.deepEqual(makeChatPayload({...village,roomId:12}), { type: 'village', village_id:12, message: '** 本文' });
+    assert.deepEqual(makeChatPayload({...village,roomId:12,mentionId:2}),
+        {type:'village',village_id:12,mention_user_id:2,message:'** 本文'});
     const global = reduce(village, { type: 'select', destination: 'global' });
     assert.equal(makeChatPayload(global), null);
     assert.deepEqual(makeChatPayload(reduce(global, { type: 'edit', text: '@alice 本文' })),

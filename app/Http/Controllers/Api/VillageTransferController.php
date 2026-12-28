@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ChatRoomsChanged;
 use App\Events\ExperienceUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -123,6 +124,7 @@ class VillageTransferController extends Controller
             $owner->save();
             // 他端末も所属村のゲージ・チャットを更新する。通知は取引の確定後に届く。
             event(new ExperienceUpdated('progress.user.'.$owner->id));
+            ChatRoomsChanged::notify($owner->id);
         }, 3);
 
         return $initialData($request);

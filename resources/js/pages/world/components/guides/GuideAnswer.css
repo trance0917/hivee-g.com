@@ -1,0 +1,6 @@
+/* 小窓と独立ページで答えの読み順と強調を揃える。 */
+.guide-answer { line-height: 1.85; overflow-wrap: anywhere; font-family: system-ui, sans-serif; }
+.guide-answer p { margin: 0; background: #edf3e7; color: #194b38; border-left: 3px solid #698553; padding: .7em 1em; }
+.guide-answer dl { margin: .85em .25em; }
+.guide-answer dt { font-weight: 700; color: #805120; margin: .8em 0 .2em; }
+.guide-answer dd { margin: 0; }

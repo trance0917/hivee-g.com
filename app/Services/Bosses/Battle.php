@@ -80,8 +80,9 @@ final class Battle
                 }
                 // 先に帰った人も含む。倉庫更新・通知はユーザー別に分離する。
                 DB::table('boss_payouts')->insertUsing(['event_id', 'user_id'], DB::table('boss_sorties')->where('event_id', $id)->select('event_id', 'user_id')->distinct());
-                $until = now()->setTimestamp($at + 21600)->timezone('Asia/Tokyo')->format('n月j日 H:i');
-                DB::table('boss_messages')->insert(['event_id' => $id, 'sent_at' => $at, 'body' => "討伐が終了しました。6時間後の{$until}（日本時間）に閉室します。以降は閲覧・送信できません。"]);
+                // 期限は実際の配信時刻でなく戦闘の終了時刻から数え、案内も参加者の部屋にだけ流す。
+                $until = now()->setTimestamp($at + BossChat::GRACE_SECONDS)->timezone('Asia/Tokyo')->format('n月j日 H:i');
+                BossChat::record($id, $at, "討伐が終了しました。6時間後の{$until}（日本時間）に閉室します。以降は閲覧・送信できません。");
             } else {
                 // 遅延復旧でも誰も到着していない回はまとめて飛ばす。未来の回は飛ばさない。
                 $earliest = $party->whereNull('returns_at')->min('arrives_at') ?? ($now + 1);

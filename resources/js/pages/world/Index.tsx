@@ -27,7 +27,7 @@ import InventoryModal from './components/inventory/InventoryModal';
 import { useWarehouseWarning } from './components/inventory/useWarehouseWarning';
 import LoginBonus from './components/LoginBonus';
 import HarvestCollection from './components/HarvestCollection';
-import GpsHarvest from './components/GpsHarvest';
+import GpsHarvest, { GpsHarvestButton } from './components/GpsHarvest';
 import { VILLAGE_STOCK_CHANGED } from './villageStockEvents';
 import FairyDetailsModal from './components/inventory/FairyDetailsModal';
 import ShopModal from './components/shop/ShopModal';
@@ -232,17 +232,14 @@ export default function Index() {
                     <CharacterCreationModal />
                 )}
                 {/* 上下とも透明な部分では地図に直接触れられる。メニューを開いてもマップの幅・高さは変えない。 */}
-                <div inert={travelOpen} className="world-hud pointer-events-none absolute inset-0 z-10">
+                {/* 測位中は地図を広く見せる。チャットの入力途中の内容は保持する。 */}
+                <div inert={travelOpen || gpsOpen} style={{ visibility: gpsOpen ? 'hidden' : undefined }} className="world-hud pointer-events-none absolute inset-0 z-10">
                     <div className={`world-hud-top pointer-events-none absolute z-10 flex items-center transition-[opacity,translate] duration-500 motion-reduce:transition-none ${
                         isEnterToWorld && !isLeaveToWorld ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'
                     }`}>
                         <TopPanel onLeaveClick={onLeaveClick} profileId={canOpenInventory ? user?.id : undefined} unreadCount={expeditions.unreadCount} onJournalClick={canOpenInventory ? () => openExpedition({kind:'board'}) : undefined}
                             hasActiveTrips={expeditions.trips.some(isMyActiveTrip)}
                             warehouseOverCapacity={warehouse.overCapacity}
-                            onLocalHarvest={canUseGpsHarvest ? () => {
-                                clearFairySelection();
-                                setGpsOwner(user.id);
-                            } : undefined}
                             onHomeVillageClick={canOpenInventory && user.village?.hex_id ? () => {
                                 clearFairySelection();
                                 openVillageInfo(user.village.hex_id);
@@ -260,6 +257,12 @@ export default function Index() {
                             onShopClick={canOpenInventory ? () => toggleShop(true) : undefined} />
                     </div>
 
+                    {/* 現地収穫は妖精を選ばずに開く。スマホでも最初に見える位置に置く。 */}
+                    {canUseGpsHarvest && <GpsHarvestButton onClick={() => {
+                        clearFairySelection();
+                        useWorldUIStore.getState().closeWindow('hexInfo');
+                        setGpsOwner(user.id);
+                    }} />}
                     {/* 入村中は地図を広く使い、通常のマス情報は入村後に表示する。 */}
                     {!needsVillage && <BottomPanel fairyPanel={fairyPanel} onFairyPanel={setFairyPanel}
                         onPick={pickForFairy} onReturnHome={returnHome} cancelPick={()=>setSelection(null)}

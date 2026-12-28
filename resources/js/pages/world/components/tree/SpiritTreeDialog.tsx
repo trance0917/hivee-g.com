@@ -3,6 +3,7 @@ import {useEffect, useState} from 'react';
 import {readSpiritTreeGrowth, treeAtLevel} from '../../map/spiritTreeGrowth';
 import type {WarehouseUsage} from '../inventory/useWarehouseWarning';
 import SocialDialog from '../social/SocialDialog';
+import PanelGuide from '../guides/PanelGuide';
 import TreeHistory from './TreeHistory';
 import TreeOffering, {TreePreferences, type OfferingResult} from './TreeOffering';
 import TreePortrait from './TreePortrait';
@@ -89,7 +90,9 @@ export default function SpiritTreeDialog({hex, owner, close, onUsage}:Props) {
     }
 
     return <SocialDialog title={offering ? '精霊樹への奉納' : '精霊樹の詳細'} close={()=>{if (!busy) close();}}
-        headerAction={!offering && tree ? <button type="button" className="mr-9 px-2 py-1 text-xs text-emerald-900 underline underline-offset-4"
+        // 奉納数を選んだまま、祝福や倉庫との関係も読み返せる。
+        help={<PanelGuide topic="offering" related={['terrain', 'storage', 'mastery']}/>}
+        headerAction={!offering && tree ? <button type="button" className="px-2 py-1 text-xs text-emerald-900 underline underline-offset-4"
             onClick={()=>refresh(value=>value+1)}>更新</button> : undefined}>
         {offering && tree?.is_home ? <TreeOffering hex={hex} owner={owner} name={tree.name}
             onDone={done} onBusy={setBusy} onCancel={()=>{setOffering(false); refresh(value=>value+1);}}/> :

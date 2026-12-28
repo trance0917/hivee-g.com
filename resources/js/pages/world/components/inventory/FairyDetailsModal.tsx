@@ -7,6 +7,7 @@ import { activeTripFor, type Trip } from '../expeditions/types';
 import { SpecialtyEmblem } from '../panels/CharacterName';
 import { ExperienceBar } from '../panels/ExperienceGauge';
 import PanelFrame from '../panels/PanelFrame';
+import PanelGuide from '../guides/PanelGuide';
 import { rarities } from '../itemRarity';
 import ItemArtwork from '../ItemArtwork';
 import { ItemTile } from './InventoryItems';
@@ -107,7 +108,9 @@ export function HarvestBagPanel({ fairy, trip, expanded, onClose, onShop, onRetu
     const {details, feedback, reload} = useFairyDetails(fairy, trip);
     const bag = details?.bag;
     return <PanelFrame title={fairy.name + 'の収穫バッグ'} onClose={onClose}
-        headerAction={bag && <span className={'mr-7 shrink-0 text-[12px] tabular-nums ' + (bag.full ? 'text-amber-800' : 'text-stone-600')}>
+        // 満杯でも帰還できることを、バッグから直接確認できるようにする。
+        help={<PanelGuide topic="storage" related={['results', 'travel']}/>}
+        headerAction={bag && <span className={'shrink-0 text-[12px] tabular-nums ' + (bag.full ? 'text-amber-800' : 'text-stone-600')}>
             重量 {number.format(bag.weight)} / {number.format(bag.capacity)}
         </span>}>
         <div className={'hivee-inventory harvest-bag ' + (expanded ? 'max-h-[20dvh]' : 'max-h-[min(45dvh,16rem)]')}>
@@ -205,7 +208,8 @@ export default function FairyDetailsModal({ fairies, trips, clockOffset, onClose
     return <DismissibleDialog ref={dialog} aria-label={title} onCancel={e => { e.preventDefault(); onClose(); }}
         className={`pointer-events-auto fixed inset-0 m-auto max-h-[95dvh] border-0 bg-transparent p-3 backdrop:bg-white/40 backdrop:backdrop-blur-sm ${fairy ? 'w-[min(96vw,35rem)]' : 'w-[min(96vw,46rem)]'}`}>
         <PanelFrame scrollBody title={title} onClose={onClose}
-            headerAction={multiple && fairy && <button type="button" className="mr-8 text-xs underline" onClick={() => select(null)}>‹ 一覧に戻る</button>}>
+            help={<PanelGuide topic="travel" related={['village', 'storage']}/>}
+            headerAction={multiple && fairy && <button type="button" className="text-xs underline" onClick={() => select(null)}>‹ 一覧に戻る</button>}>
             {!fairy ? <FairyList fairies={fairies} trips={trips} clockOffset={clockOffset} onSelect={select}/> : <div className="px-2 pb-3 sm:px-4">
                 <div className="mb-3 flex items-center gap-2">
                     {multiple && <button type="button" className={arrowClass} aria-label="前の妖精" onClick={() => step(-1)}>‹</button>}

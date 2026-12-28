@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\ChatMessageType;
+use App\Events\ChatRoomsChanged;
 use App\Models\Notification;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -102,7 +103,8 @@ final class ResetTestVillages extends Command
             '村の理解度' => DB::table('village_hunting_masteries')->whereIntegerInRaw('home_id', $ids),
             '村への貢献' => DB::table('village_mastery_contributions')->whereIntegerInRaw('home_id', $ids),
         ];
-        $chat = DB::table('chat_messages')->where('type', ChatMessageType::VillageMember->value)
+        // 交流広場も旧村に紐付くため、同じ中心での再開村に持ち越さない。
+        $chat = DB::table('chat_messages')->whereIn('type', [ChatMessageType::VillageMember, ChatMessageType::Plaza])
             ->whereIntegerInRaw('target_id', $ids)->whereNull('deleted_at');
         $mail = DB::table('notifications')->whereIn('notification_type', [Notification::TYPE_VILLAGE_NAME, Notification::TYPE_VILLAGE_LEVEL])
             ->whereIntegerInRaw('related_id', $ids)->whereNotNull('mail_due_at');
@@ -138,10 +140,15 @@ final class ResetTestVillages extends Command
                 'name' => null, 'name_changed_at' => null, 'flag_filename' => null, 'level' => 1, 'exp' => 0,
                 // 初期化した旧村の募集文も未設定へ戻す。
                 'recruitment_message' => null, 'recruitment_updated_at' => null,
+                // 以前の村民向けの方針も初期化する。
+                'policy_message' => null, 'policy_updated_at' => null,
             ]);
         if ($updated !== count($ids)) {
             throw new RuntimeException('旧村の件数が変わりました。');
         }
+        // 試行表示では発火せず、所属解除の確定後に開いたままのチャットも更新する。
+        ChatRoomsChanged::notify(...$owners);
+
         return self::SUCCESS;
     }
 }

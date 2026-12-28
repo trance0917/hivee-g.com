@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\LoginBonusController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\InitialDataController;
 use App\Http\Controllers\Api\ChatController;
+use App\Http\Controllers\Api\ChatRoomController;
 use App\Http\Controllers\Api\CharacterTravelController;
 use App\Http\Controllers\Api\CharacterDetailsController;
 use App\Http\Controllers\Api\ExpeditionController;
@@ -55,6 +56,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/world/users/{user}/connections', [UserFollowController::class, 'connections'])->whereNumber('user');
         Route::match(['put', 'delete'], '/world/users/{user}/follow', [UserFollowController::class, 'update'])
             ->whereNumber('user')->middleware('throttle:60,1,follow-');
+        // リアクションの参照は一括で行い、付け替え・取り消しには茶禁と専用の連投枠を適用。
+        Route::post('/chat/reactions/query', [\App\Http\Controllers\Api\ChatReactionController::class, 'index'])
+            ->middleware('throttle:120,1,chat-reactions-read-');
+        Route::put('/chat/reactions', [\App\Http\Controllers\Api\ChatReactionController::class, 'update'])
+            ->middleware([EnsureChatAllowed::class, 'throttle:30,1,chat-reactions-write-']);
         // 受信設定と通報は、本人がチャット禁止中でも利用できる。
         Route::get('/world/mutes', [UserModerationController::class, 'index']);
         Route::match(['put', 'delete'], '/world/users/{user}/mute', [UserModerationController::class, 'mute'])
@@ -87,6 +93,10 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::match(['post', 'delete'], '/world/settings/fairies/{character}/avatar', [WorldSettingsController::class, 'fairyAvatar'])
                 ->whereNumber('character');
         });
+        // 認証した本人の参加先・未読・表示設定。読み書きの都度サーバーで資格を確認する。
+        Route::get('/chat/rooms', ChatRoomController::class)->middleware('throttle:60,1,chat-rooms-');
+        Route::put('/chat/rooms/read', [ChatRoomController::class, 'read'])->middleware('throttle:90,1,chat-room-read-');
+        Route::put('/chat/preferences', [ChatRoomController::class, 'preferences'])->middleware('throttle:60,1,chat-preferences-');
         Route::put('/chat/messages/read', [ChatController::class, 'read']);
         Route::get('/world/notifications/unread', [WorldNotificationController::class, 'unread']);
         Route::put('/world/notifications/read', [WorldNotificationController::class, 'read']);
@@ -162,6 +172,9 @@ Route::middleware('auth:sanctum')->group(function () {
         // 募集文は村長だけが編集する。閲覧は村詳細・入村・移籍の確認に含める。
         Route::put('/villages/{village:hex_id}/recruitment', \App\Http\Controllers\Api\VillageRecruitmentController::class)
             ->middleware('throttle:15,1,village-recruitment-');
+        // 村民向けの方針は、募集文を変更せずに村長が個別に更新できる。
+        Route::put('/villages/{village:hex_id}/policy', [\App\Http\Controllers\Api\VillageRecruitmentController::class, 'policy'])
+            ->middleware('throttle:15,1,village-policy-');
         Route::post('/characters', \App\Http\Controllers\Api\CreateCharacterController::class)->middleware('throttle:15,1,character-create-');
         Route::get('/villages/{village:hex_id}/travel', [CharacterTravelController::class, 'candidates'])->middleware('throttle:15,1,travel-preview-');
         Route::post('/villages/{village:hex_id}/travel/{character}', [CharacterTravelController::class, 'depart'])

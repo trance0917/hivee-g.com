@@ -8,9 +8,9 @@ use App\Models\ChatBan;
 use App\Models\User;
 use App\Services\Bosses\ActiveBosses;
 use App\Services\Bosses\Battle;
+use App\Services\Bosses\BossChat;
 use App\Services\Bosses\Dispatch;
 use App\Services\Bosses\RewardRates;
-use App\Services\ChatMutes;
 use App\Services\TerrainDropBonus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -174,7 +174,7 @@ final class BossController
         abort_unless($this->mine($r, $event->id)->exists(), 403);
         // 復旧中は終了時刻が確定するまで待つ。閉室判定は毎回実施する。
         abort_if(! $event->ended_at && $event->next_at <= now()->timestamp, 409);
-        abort_if($event->ended_at && now()->timestamp >= $event->ended_at + 21600, 410, '閉室しました。');
+        abort_if($event->ended_at && now()->timestamp >= $event->ended_at + BossChat::GRACE_SECONDS, 410, '閉室しました。');
         if ($r->isMethod('post')) {
             $body = $r->validate(['body' => 'required|string|max:100'])['body'];
             DB::transaction(function () use ($r, $event, $body) {
@@ -183,13 +183,13 @@ final class BossController
                 ChatBan::ensureCanSend($u);
                 $at = now()->timestamp;
                 abort_if(! $e->ended_at && $e->next_at <= $at, 409);
-                abort_if($e->ended_at && $at >= $e->ended_at + 21600, 410);
-                DB::table('boss_messages')->insert(['event_id' => $e->id, 'user_id' => $u->id, 'body' => $body, 'sent_at' => $at]);
+                abort_if($e->ended_at && $at >= $e->ended_at + BossChat::GRACE_SECONDS, 410);
+                // 本人の送信結果とリアルタイムの新着に同じ発言IDを使う。
+                BossChat::record($e->id, $at, $body, $u->id);
             });
         }
         // 終了案内など発言者のないシステム行を残し、過去ログ・差分の双方で取得上限より先に除外する。
-        $q = DB::table('boss_messages as m')->leftJoin('users as u', 'm.user_id', '=', 'u.id')->where('event_id', $event->id)
-            ->whereNotExists(ChatMutes::matchingAuthor($r->user()->id, 'm.user_id'));
+        $q = BossChat::messages($r->user()->id)->where('m.event_id', $event->id);
         if ($r->integer('before')) {
             $q->where('m.id', '<', $r->integer('before'));
         }
@@ -200,6 +200,6 @@ final class BossController
         }
         $lines = $q->orderBy('m.id', $after ? 'asc' : 'desc')->limit(60)->get(['m.id', 'm.user_id', 'm.body', 'm.sent_at', 'u.name']);
 
-        return ['until' => $event->ended_at ? $event->ended_at + 21600 : null, 'next' => $event->next_at, 'lines' => $after ? $lines : $lines->reverse()->values()];
+        return ['until' => $event->ended_at ? $event->ended_at + BossChat::GRACE_SECONDS : null, 'next' => $event->next_at, 'lines' => $after ? $lines : $lines->reverse()->values()];
     }
 }

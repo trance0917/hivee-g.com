@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ChatRoomsChanged;
 use App\Http\Controllers\Controller;
 use App\Models\Village;
 use App\Services\CharacterArrivals;
@@ -125,6 +126,8 @@ class CharacterTravelController extends Controller
             $traveler->departed_at = $departure;
             $traveler->arrives_at = $departure->copy()->addSeconds($route['seconds']);
             $traveler->save();
+            // 移動先への到着を待たず、出発した時点で元の広場の資格を再確認する。
+            ChatRoomsChanged::notify($traveler->user_id);
         });
 
         return $initialData($request);

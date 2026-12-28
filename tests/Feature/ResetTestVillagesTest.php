@@ -60,12 +60,15 @@ final class ResetTestVillagesTest extends TestCase
             INSERT INTO village_hunting_masteries VALUES (8);
             INSERT INTO village_mastery_contributions VALUES (8);
             CREATE TABLE chat_messages (type INTEGER, target_id INTEGER, deleted_at TEXT);
-            INSERT INTO chat_messages VALUES (1, NULL, NULL), (2, 8, NULL), (3, NULL, NULL), (4, NULL, NULL);
+            INSERT INTO chat_messages VALUES (1, NULL, NULL), (2, 8, NULL), (3, NULL, NULL), (4, NULL, NULL), (9, 8, NULL);
             CREATE TABLE notifications (notification_type INTEGER, related_id INTEGER, mail_due_at TEXT);
             INSERT INTO notifications VALUES (400, 8, 'later'), (600, 8, 'later'), (300, 8, 'later');
             SQL);
         // 旧村の募集文もテスト用初期化で消す。新しい開村時に公開しない。
         (require database_path('migrations/2026_12_26_080000_add_recruitment_message_to_villages.php'))->up();
+        // テスト用の初期化も村民向け方針を消去する。
+        (require database_path('migrations/2026_12_27_070000_add_policy_message_to_villages.php'))->up();
+        DB::table('villages')->where('id', 8)->update(['policy_message' => '村内の連絡', 'policy_updated_at' => now()]);
         DB::table('villages')->where('id', 8)->update(['recruitment_message' => '若葉村へ', 'recruitment_updated_at' => now()]);
     }
 
@@ -119,6 +122,7 @@ final class ResetTestVillagesTest extends TestCase
         $this->assertDatabaseHas('villages', ['id' => 8, 'hex_id' => 'a', 'center_village_id' => null,
             'mayor_user_id' => null, 'has_had_residents' => 0, 'name' => null, 'flag_filename' => null,
             'recruitment_message' => null, 'recruitment_updated_at' => null,
+            'policy_message' => null, 'policy_updated_at' => null,
             'name_changed_at' => null, 'level' => 1, 'exp' => 0, 'terrain_code' => 'plain',
             'is_developable' => 1, 'is_territory_eligible' => 0]);
         $this->assertDatabaseHas('villages', ['id' => 9, 'terrain_code' => 'river', 'is_territory_eligible' => 1]);
@@ -132,8 +136,9 @@ final class ResetTestVillagesTest extends TestCase
         foreach (['spirit_tree_events', 'spirit_tree_progress', 'village_hunting_masteries', 'village_mastery_contributions'] as $table) {
             $this->assertDatabaseCount($table, 0);
         }
-        $this->assertDatabaseCount('chat_messages', 4);
-        $this->assertSame([2], DB::table('chat_messages')->whereNotNull('deleted_at')->pluck('type')->all());
+        // 旧村の限定チャットと交流広場だけを非表示にし、ほかの発言は保持する。
+        $this->assertDatabaseCount('chat_messages', 5);
+        $this->assertSame([2, 9], DB::table('chat_messages')->whereNotNull('deleted_at')->orderBy('type')->pluck('type')->all());
         $this->assertDatabaseCount('notifications', 3);
         $this->assertSame([300], DB::table('notifications')->whereNotNull('mail_due_at')->pluck('notification_type')->all());
         $this->artisan('villages:reset-test', self::APPLY)->assertFailed();

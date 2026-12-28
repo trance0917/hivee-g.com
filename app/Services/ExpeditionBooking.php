@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\ChatRoomsChanged;
 use App\Models\Character;
 use App\Models\HarvestExpedition;
 use App\Models\HarvestExpeditionMember;
@@ -150,6 +151,8 @@ final class ExpeditionBooking
                 $character->harvest_expedition_id = null;
                 if ($character->station_lost && $resident->village_id) {
                     VillageDisbandment::restation($character, $resident);
+                    // 通常の予約取消では駐屯先が変わらない。廃村で再配置された場合だけ広場を更新する。
+                    ChatRoomsChanged::notify($resident->id);
                 } else {
                     $character->save();
                 }

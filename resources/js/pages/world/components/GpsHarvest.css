@@ -1,0 +1,120 @@
+/* 地図の右下で妖精の顔と縮小チャットを避け、入村後はメニューを開かず起動できる。 */
+.gps-launch {
+    position: absolute;
+    z-index: 1;
+    pointer-events: auto;
+    right: var(--hud-right);
+    bottom: calc(var(--hud-bottom) + 38px + clamp(80px, 6.5vw, 96px));
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 48px;
+    padding: 0 16px 0 12px;
+    color: #fff9e9;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    background: linear-gradient(155deg, #286153, #123831);
+    border: 2px solid #ebc27c;
+    border-radius: 24px;
+    box-shadow: inset 0 0 0 2px #10372e, 0 3px 9px #30220745;
+}
+.gps-launch svg { color: #ffdc91; }
+.gps-launch:hover { filter: brightness(1.12); }
+.world-hud:has(.fairy-popover) .gps-launch { visibility: hidden; }
+@media (max-width: 767px), (max-height: 500px) {
+    .gps-launch { bottom: calc(var(--hud-bottom) + 110px); }
+    .world-hud:has(.world-village-sheet, .chat-open) .gps-launch { visibility: hidden; }
+}
+@media (max-width: 560px) {
+    .world-hud:has(.chat-mini[data-mode="mini"]) .gps-launch { bottom: calc(var(--hud-bottom) + 180px); }
+}
+
+/* 透明部分の原点はワールドのキャンバスと同じ。地図を二重に読み込まない。 */
+.gps-dialog[open] {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #433823;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+}
+.gps-dialog::backdrop { background: transparent; backdrop-filter: none; }
+.gps-map-space { position: relative; flex: 1; width: 100%; min-height: 0; overflow: hidden; pointer-events: none; }
+.gps-cell { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gps-cell polygon {
+    fill: #1282ff24;
+    stroke: #096ad9;
+    stroke-width: 3.5px;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 2px white) drop-shadow(0 2px 3px #0859a84d);
+}
+/* 白縁の中心を実測点に固定し、外側の光だけを動かす。 */
+.gps-dot { position: absolute; top: 0; left: 0; }
+.gps-dot::before, .gps-dot::after {
+    content: '';
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+}
+.gps-dot::before { background: #218bff55; box-shadow: 0 0 8px 3px #218bff66; }
+.gps-dot::after { border: 3px solid white; background: #127bff; box-shadow: 0 1px 5px #16437bb3, 0 0 0 9px #1878ef33; }
+@media (prefers-reduced-motion: no-preference) {
+    .gps-dot::before { animation: gps-halo 2.2s ease-out infinite; }
+    @keyframes gps-halo {
+        from { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        to { transform: translate(-50%, -50%) scale(3.4); opacity: 0; }
+    }
+}
+
+/* 下の操作欄の実寸を地図の表示範囲から引く。横持ちでも地図を残す。 */
+.gps-sheet {
+    margin-bottom: max(12px, env(safe-area-inset-bottom));
+    flex: none;
+    width: min(28rem, 100% - 20px);
+    max-height: 62dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 14px 14px;
+    border: 1px solid #cea561;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #fffef9, #fcf6e7);
+    box-shadow: inset 0 0 0 3px #fffdf6, inset 0 0 0 4px #efdfbd, 0 5px 22px #46280536;
+    font-size: 14px;
+}
+.gps-sheet header, .gps-place, .gps-times { display: flex; align-items: center; gap: 6px; }
+.gps-sheet header { border-bottom: 1px solid #e3d2ae; color: #1a5041; }
+.gps-sheet h2 { font-size: 17px; font-weight: bold; letter-spacing: .05em; }
+.gps-sheet button { min-height: 44px; touch-action: manipulation; }
+.gps-info { margin-left: auto; text-decoration: underline; text-underline-offset: 4px; }
+.gps-close { margin-right: -8px; width: 44px; font-size: 22px; }
+.gps-place { justify-content: space-between; flex-wrap: wrap; margin: 8px 0; }
+.gps-place strong { overflow-wrap: anywhere; font-size: 16px; }
+.gps-place span { font-size: 12px; color: #525d6b; }
+.gps-sheet [role="alert"] { color: #993d21; margin-block: 6px; }
+.gps-times { border-radius: 7px; background: #f3eddd; text-align: center; padding: 6px 0; }
+.gps-times div { flex: 1; }
+.gps-times div + div { border-left: 1px solid #d8c6a3; }
+.gps-times dt { font-size: 12px; }
+.gps-times dd { font-variant-numeric: tabular-nums; color: #144d44; font-weight: 600; }
+.gps-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 10px; }
+.gps-actions > button:first-child { border: 1px solid #c0995c; border-radius: 5px; }
+.gps-actions button:disabled { opacity: .58; cursor: default; }
+@media (max-height: 500px) and (min-width: 560px) {
+    .gps-sheet { width: min(44rem, 100% - 64px); padding-bottom: 9px; margin-bottom: max(5px, env(safe-area-inset-bottom)); }
+    .gps-sheet header { float: left; width: 48%; }
+    .gps-place { min-height: 44px; margin: 0 0 0 51%; }
+    .gps-times { clear: both; float: left; width: 48%; padding: 0; }
+    .gps-actions { margin: 4px 0 0 51%; }
+}

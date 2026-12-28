@@ -11,6 +11,20 @@
     "file": "assets/GLTFLoader-eZsRwDHC.js",
     "name": "GLTFLoader"
   },
+  "_GuideAnswer-BHrj8j-1.js": {
+    "file": "assets/GuideAnswer-BHrj8j-1.js",
+    "name": "GuideAnswer",
+    "imports": [
+      "_jsx-runtime-CR5VJ85Q.js"
+    ],
+    "css": [
+      "assets/GuideAnswer-QAGFKUI4.css"
+    ]
+  },
+  "_GuideAnswer-QAGFKUI4.css": {
+    "file": "assets/GuideAnswer-QAGFKUI4.css",
+    "src": "_GuideAnswer-QAGFKUI4.css"
+  },
   "_ItemArtwork-BZiGnVfG.js": {
     "file": "assets/ItemArtwork-BZiGnVfG.js",
     "name": "ItemArtwork",
@@ -98,7 +112,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-CuUeb_XO.css",
+    "file": "assets/app-DlMaTQIV.css",
     "name": "app",
     "names": [
       "app.css"
@@ -107,7 +121,7 @@
     "isEntry": true
   },
   "resources/js/main.tsx": {
-    "file": "assets/main-rWmIWapc.js",
+    "file": "assets/main-DE-MLDcB.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,
@@ -119,6 +133,7 @@
       "_ItemArtwork-BZiGnVfG.js",
       "_DismissibleDialog-Gkt4T_m4.js",
       "_travelDuration-CKxutXAg.js",
+      "_GuideAnswer-BHrj8j-1.js",
       "_config-CG1QkS3D.js",
       "_maplibre-gl-worker-CObr-myw.js"
     ],
@@ -127,8 +142,22 @@
       "resources/js/pages/world/components/tree/renderTreePortrait.js"
     ],
     "css": [
-      "assets/main-CEDFdLhj.css",
+      "assets/main-BoEZtonJ.css",
       "assets/maplibre-gl-B8-mEBLf.css"
+    ]
+  },
+  "resources/js/pages/PlayGuide.tsx": {
+    "file": "assets/PlayGuide-ChDdCfEs.js",
+    "name": "PlayGuide",
+    "src": "resources/js/pages/PlayGuide.tsx",
+    "isEntry": true,
+    "imports": [
+      "_rolldown-runtime-hePW80VL.js",
+      "_jsx-runtime-CR5VJ85Q.js",
+      "_GuideAnswer-BHrj8j-1.js"
+    ],
+    "css": [
+      "assets/PlayGuide-CQ5tYntD.css"
     ]
   },
   "resources/js/pages/world/components/tree/renderTreePortrait.js": {

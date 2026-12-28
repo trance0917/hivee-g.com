@@ -5,6 +5,7 @@ import type { Map } from 'maplibre-gl';
 import { MAP_BEARING, MAP_CENTER, MAP_PITCH, MAP_ZOOM } from '@/pages/world/map/config';
 import { useUser } from '@/stores/useInitialDataStore';
 import { showTravelRoute } from '../map/travelRoutePreview';
+import { startGpsView, type GpsOverlay } from '../map/gpsHarvestView';
 import { selectVillageOnMap } from '../map/villageMenuLayout';
 import { cellToLatLng } from 'h3-js';
 import { routePosition } from '../map/characterTravelTrack';
@@ -27,6 +28,7 @@ type MapController = {
     focusVillage: (center: [number, number]) => void;
     visitVillage: (hex: string, canStation: boolean) => void;
     resetView: () => void;
+    startGps: (overlay: GpsOverlay) => ReturnType<typeof startGpsView> | undefined;
     previewTravelRoute: (path: string[], dialog: HTMLDialogElement) => (() => void) | undefined;
 };
 
@@ -69,9 +71,13 @@ export function WorldMapProvider({ children, onVisitVillage }: PropsWithChildren
         if (mapRef.current) return showTravelRoute(mapRef.current, path, dialog);
     }, []);
 
+    // GPSの座標は共通ストアやURLに残さず、収穫画面が開いている間だけ地図に投影する。
+    const startGps = useCallback((overlay: GpsOverlay) => {
+        if (mapRef.current) return startGpsView(mapRef.current, overlay);
+    }, []);
     const value = useMemo(
-        () => ({ ready, registerMap, focusVillage, visitVillage, resetView, homeCenter, previewTravelRoute }),
-        [ready, registerMap, focusVillage, visitVillage, resetView, homeCenter, previewTravelRoute],
+        () => ({ ready, registerMap, focusVillage, visitVillage, resetView, homeCenter, previewTravelRoute, startGps }),
+        [ready, registerMap, focusVillage, visitVillage, resetView, homeCenter, previewTravelRoute, startGps],
     );
 
     return <Context.Provider value={value}>{children}</Context.Provider>;

@@ -5,6 +5,7 @@ namespace App\Events;
 use App\Enums\ChatMessageType;
 use App\Models\ChatMessage as ChatMessageModel;
 use App\Models\User;
+use App\Services\PlazaChat;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -48,6 +49,14 @@ class ChatMessage implements ShouldBroadcast
                 return [];
             }
             $channels = array_intersect($channels, self::villageAudience([$this->chatMessage->target_id]));
+        }
+        if ($type === ChatMessageType::Plaza) {
+            // 旧購読や駐屯の終了・廃村・再開村をまたいだ配信を防ぐ。保存後の新規参加者も加えない。
+            $villageId = $this->chatMessage->target_id;
+            if ($villageId === null || $this->chatMessage->id === null) {
+                return [];
+            }
+            $channels = array_intersect($channels, PlazaChat::audience((int) $villageId, $this->chatMessage->id));
         }
         // 個人・村・通常はキュー待ち中の変更も反映し、配信候補のミュートを一括で確認する。
         // 全体は公開のまま各端末で表示を絞る。自分の別タブには常に送信内容を届ける。

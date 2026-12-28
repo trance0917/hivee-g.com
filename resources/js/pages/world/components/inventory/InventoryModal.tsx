@@ -2,6 +2,7 @@ import DismissibleDialog from '@/components/DismissibleDialog';
 import { useEffect, useId, useRef, useState } from 'react';
 import axios from 'axios';
 import PanelFrame from '../panels/PanelFrame';
+import PanelGuide from '../guides/PanelGuide';
 import { orderReference } from '../shop/shopTypes';
 import { categories, ItemDetails, ItemTile, type InventoryItem } from './InventoryItems';
 import ItemUseConfirmation from './ItemUseConfirmation';
@@ -96,7 +97,9 @@ export default function InventoryModal({ userId, onClose, stockRevision, onLogin
     const overCapacity = stock !== null && isOverCapacity(stock);
     return <><DismissibleDialog ref={dialog} aria-label="インベントリ" onCancel={e => { e.preventDefault(); if (!sending.current) onClose(); }}
         className="pointer-events-auto fixed inset-0 m-auto max-h-[94dvh] w-[min(98vw,58rem)] border-0 bg-transparent p-3 backdrop:bg-white/45 backdrop:backdrop-blur-sm">
-        <PanelFrame scrollBody title="インベントリ" onClose={busy ? undefined : onClose} loadingScope={loadingScope}>
+        {/* 倉庫に見当たらない品の届け先も案内する。 */}
+        <PanelFrame scrollBody title="インベントリ" onClose={busy ? undefined : onClose} loadingScope={loadingScope}
+            help={<PanelGuide topic="storage" related={['results', 'offering', 'supplies']}/>}>
             <div className="hivee-inventory" aria-busy={busy}>
                 {error && <p role="alert" className="py-2">{error} <button className="underline" disabled={busy} onClick={() => {
                     setError(''); setRevision(n => n + 1);

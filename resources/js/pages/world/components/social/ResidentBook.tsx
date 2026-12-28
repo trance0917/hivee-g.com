@@ -143,7 +143,8 @@ export default function ResidentBook({id,viewer,onUser,close,onEditProfile,repor
         {error && <p role="alert">{error} <button className="underline" onClick={()=>{setError('');setReload(n=>n+1);setRefresh(n=>n+1);}}>再読み込み</button></p>}
     </SocialDialog>
         {/* 手帳のスクロール位置や入力中の個人チャットを残して、閲覧中の村民の地図を重ねる。 */}
-        {showGrounds && profile && <ResidentGroundMap id={id} name={profile.name} close={() => setShowGrounds(false)}/>}
+        {/* 閲覧者や対象者が変わったとき、個人のGPS地図を次の手帳に残さない。 */}
+        {showGrounds && profile && <ResidentGroundMap key={viewer + '/' + id} id={id} own={id === viewer} name={profile.name} close={() => setShowGrounds(false)}/>}
         {reporting && other && <ReportDialog viewer={viewer} person={other} target={reportTarget} close={() => setReporting(false)}/>}
     </>;
 }

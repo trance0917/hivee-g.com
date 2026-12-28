@@ -6,6 +6,7 @@ use App\Models\Notification;
 use App\Models\User;
 use App\Models\UserFollow;
 use App\Services\ResidentRecord;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -37,9 +38,13 @@ final class UserFollowController
     }
 
     /** 地図を開いたときだけ、閲覧している村民の狩場をまとめて取得する。 */
-    public function huntingGrounds(Request $request, User $user): array
+    public function huntingGrounds(Request $request, User $user): JsonResponse
     {
-        return ['grounds' => ResidentRecord::huntingGrounds($user, $request->user())];
+        // 閲覧者をログイン情報から決める。方式の指定がない旧クライアントには従来の範囲を返す。
+        $input = $request->validate(['source' => 'sometimes|required|string|in:fairy,gps']);
+        $grounds = ResidentRecord::huntingGrounds($user, $request->user(), $input['source'] ?? null);
+
+        return response()->json(['grounds' => $grounds])->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, User $user): array

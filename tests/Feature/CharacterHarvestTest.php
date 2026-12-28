@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Events\ChatRoomsChanged;
 use App\Models\User;
 use App\Models\HarvestExpedition;
 use App\Models\Notification;
@@ -11,6 +12,7 @@ use App\Services\HuntingMastery;
 use App\Services\WarehouseStock;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -270,10 +272,14 @@ final class CharacterHarvestTest extends TestCase
 
     public function test_disbanded_station_returns_to_current_home_and_unloads_once(): void
     {
+        // 収穫予約中はまだ駐屯中。実際の出発と帰着にだけ広場の同期が必要。
+        Event::fake([ChatRoomsChanged::class]);
         $id = $this->postJson('/api/villages/away/expeditions', $this->booking())->assertOk()->json('id');
+        Event::assertNotDispatched(ChatRoomsChanged::class);
         $trip = HarvestExpedition::findOrFail($id);
         $this->travelTo($trip->next_at);
         $this->clock();
+        Event::assertDispatchedTimes(ChatRoomsChanged::class, 1);
         // 同じマスに別の村ができていても、その村に貢献や荷物を渡さない。
         DB::table('users')->where('id', 1)->update(['village_id' => 2]);
         DB::table('characters')->where('id', 1)->update(['station_lost' => true]);
@@ -281,6 +287,7 @@ final class CharacterHarvestTest extends TestCase
         $this->travel(1)->day();
         $this->clock();
         $this->clock();
+        Event::assertDispatchedTimes(ChatRoomsChanged::class, 2);
         $this->assertDatabaseHas('characters', ['id' => 1, 'village_id' => 2, 'station_lost' => false, 'harvest_expedition_id' => null]);
         $this->assertDatabaseCount('village_mastery_contributions', 0);
         $this->assertDatabaseCount('character_exp_awards', 1);

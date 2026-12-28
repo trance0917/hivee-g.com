@@ -11,6 +11,8 @@ export default defineConfig({
     plugins: [
         laravel({
             input: ['resources/css/app.css', 'resources/js/main.tsx', 'resources/js/settings/villages.tsx',
+                // 解説ページ単独では地図、音声、ログイン処理を読み込まない。
+                'resources/js/pages/PlayGuide.tsx',
                 // 討伐・村独自ドロップの地図は管理者がマスを選ぶときだけ読み込む。
                 'resources/js/settings/spirit-tree-sizes.ts', 'resources/js/settings/bosses.ts',
                 // 地形別の比較と差し替え案のメモは管理画面内で完結させる。

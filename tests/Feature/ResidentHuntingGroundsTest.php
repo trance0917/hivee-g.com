@@ -94,9 +94,26 @@ final class ResidentHuntingGroundsTest extends TestCase
             ['hex_id' => '882e61053bfffff', 'mastered' => true],
         ]]);
         $this->getJson(self::PROFILE)->assertOk()->assertJsonPath('visited', 1)->assertJsonPath('mastery', 100);
+        // 他人には両方で訪れた場所についても、GPSを使ったかどうかを開示しない。
+        $this->getJson(self::MAP.'?source=gps&viewer=2')->assertForbidden();
+        $this->getJson(self::MAP.'?source=fairy')->assertOk()->assertJsonCount(1, 'grounds');
         $this->actingAs(User::findOrFail(2));
         $this->getJson(self::MAP)->assertOk()->assertJsonCount(2, 'grounds');
         $this->getJson(self::PROFILE)->assertOk()->assertJsonPath('visited', 2)->assertJsonPath('mastery', 101.2);
+        // 妖精だけの訪問を追加し、本人のタブがそれぞれの実績を返すことを確かめる。
+        DB::table('villages')->insert(['id' => 3, 'hex_id' => '882e610533fffff']);
+        DB::table('user_hunting_masteries')->insert([
+            'user_id' => 2, 'target_id' => 3, 'harvest_count' => 1, 'gps_harvest_count' => 0, 'mastery_bps' => 80,
+        ]);
+        $this->getJson(self::MAP.'?source=gps')->assertOk()->assertExactJson(['grounds' => [
+            ['hex_id' => '882e6105edfffff', 'mastered' => false],
+            ['hex_id' => '882e61053bfffff', 'mastered' => true],
+        ]])->assertHeader('Cache-Control', 'no-store, private');
+        $this->getJson(self::MAP.'?source=fairy')->assertOk()->assertExactJson(['grounds' => [
+            ['hex_id' => '882e61053bfffff', 'mastered' => true],
+            ['hex_id' => '882e610533fffff', 'mastered' => false],
+        ]]);
+        $this->getJson(self::MAP.'?source=unknown')->assertUnprocessable();
     }
 
     public function test_map_matches_the_displayed_residents_totals_without_revealing_mastery_values(): void

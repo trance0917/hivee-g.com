@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import axios from 'axios';
 import { useInitialDataStore, useUser } from '@/stores/useInitialDataStore';
 import PanelFrame from './PanelFrame';
+import PanelGuide from '../guides/PanelGuide';
 import CharacterName from './CharacterName';
 import { travelDuration } from './travelDuration';
 import { useWorldMapController } from '../../context/WorldMapContext';
@@ -89,6 +90,9 @@ export default function CharacterTravelModal({ hex, initialFairy, returnHome = f
             data-route-preview={selected ? 'true' : undefined}
             className="character-travel-dialog fixed inset-0 z-40 m-auto h-fit max-h-[94dvh] w-[min(96vw,28rem)] border-0 bg-transparent p-4">
             <PanelFrame scrollBody title={options ? options.village_name + 'への移動' : 'キャラクターの移動'}
+                // 所属村への帰還では、荷物の扱いを先に説明する。
+                help={isHomeDestination ? <PanelGuide topic="storage" related={['travel', 'results']}/>
+                    : <PanelGuide topic="travel" related={['village', 'storage']}/>}
                 loadingScope={loadingScope} onClose={busy ? undefined : onClose}>
                 <div className="space-y-3 px-3 py-3 text-sm">
                     {!user ? <p>キャラクターの移動にはログインしてください。</p> : selected ? (

@@ -7,6 +7,7 @@ import { activeTripFor, expeditionActivity, type Trip } from '../expeditions/typ
 import { HarvestBagPanel } from '../inventory/FairyDetailsModal';
 import type { Fairy } from '../inventory/FairyList';
 import { FairyActionIcon } from '../FairyActionButtons';
+import PanelGuide from '../guides/PanelGuide';
 import FairyAvatar from '../FairyAvatar';
 // 地図と共有する選択を参照し、親パネルへの依存を避ける。
 import type { FairyPanel } from '../../stores/useWorldUIStore';
@@ -81,6 +82,8 @@ function FairyCard({ entry, actions }: { entry: Entry; actions: FairyDockProps }
             <SpecialtyEmblem specialty={fairy.specialty} level={fairy.level} />
             <h2>{fairy.name}</h2>
             <span>Lv.{fairy.level}</span>
+            {/* 行き先を選ぶ前に遠征と駐屯の違いを読める。 */}
+            <PanelGuide topic="travel" related={['village', 'storage', 'results']}/>
             <button type="button" aria-label="妖精の操作を閉じる" onClick={close}>×</button>
         </header>
         <div className="fairy-xp">

@@ -78,7 +78,7 @@ function GroundCanvas({ survey, retry }: { survey: Survey; retry: () => void }) 
     return <>
         <div className="relative isolate h-[clamp(14rem,52dvh,30rem)] overflow-hidden rounded-lg border border-amber-900/20 bg-[#f2ead5]">
             {/* MapLibreがコンテナを相対配置にしても、ダイアログ内で描画領域の高さを確保する。 */}
-            <div ref={container} className="size-full" role="region" aria-label="妖精が収穫した狩場の地図"/>
+            <div ref={container} className="size-full" role="region" aria-label="選択した収穫方法の狩場の地図"/>
             {status !== 'ready' && <div className="absolute inset-0 grid place-content-center gap-2 bg-amber-50/90 p-4 text-center">
                 {status === 'loading' ? <p role="status">地図を準備しています…</p> : <>
                     <p role="alert">地図を表示できませんでした。</p>
@@ -96,33 +96,48 @@ function GroundCanvas({ survey, retry }: { survey: Survey; retry: () => void }) 
     </>;
 }
 
-export default function ResidentGroundMap({ id, name, close }: { id: number; name: string; close: () => void }) {
-    const [survey, setSurvey] = useState<Survey | null>(null);
+// 地図を開いている間だけ、方法別に取得済みの結果を保持する。座標やGPS履歴を永続化しない。
+const methods = { fairy: '妖精の遠征', gps: 'GPS収穫' };
+type Method = keyof typeof methods;
+export default function ResidentGroundMap({ id, name, own, close }: { id: number; name: string; own: boolean; close: () => void }) {
+    const [method, setMethod] = useState<Method>('fairy');
+    const [maps, setMaps] = useState<Partial<Record<Method, Survey>>>({});
+    const survey = maps[method];
     const [failed, setFailed] = useState(false);
     const [revision, setRevision] = useState(0);
-    const retry = () => { setSurvey(null); setFailed(false); setRevision(n => n + 1); };
+    const retry = () => { setMaps(prev => ({ ...prev, [method]: undefined })); setFailed(false); setRevision(n => n + 1); };
 
     useEffect(() => {
         // ログイン中の自分と、今手帳を開いている村民を区別する。
+        if (survey) return;
         const controller = new AbortController();
         axios.get<{ grounds: HuntingGround[] }>(`/api/world/users/${id}/hunting-grounds`, {
-            signal: controller.signal, loadingScope: false,
+            signal: controller.signal, loadingScope: false, params: { source: method },
         }).then(({ data }) => {
             if (controller.signal.aborted) return;
             const result = residentGrounds(data.grounds);
             if (result.visited !== data.grounds.length) setFailed(true);
-            else setSurvey(result);
+            else setMaps(prev => ({ ...prev, [method]: result }));
         }).catch(() => {
             if (!controller.signal.aborted) setFailed(true);
         });
         return () => controller.abort();
-    }, [id, revision]);
+    }, [id, method, revision, survey]);
 
     return <SocialDialog title="狩場の地図" close={close}>
         <h3 className="mb-2 break-words font-semibold text-amber-950">{name}さんの探索実績</h3>
+        {own && <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label="収穫方法">
+            {(Object.keys(methods) as Method[]).map(key => <button type="button" key={key} aria-pressed={method === key}
+                className="min-h-11 rounded-md border border-amber-800/30 bg-amber-50/50 aria-pressed:bg-[#214c42] aria-pressed:text-white"
+                onClick={() => { if (key !== method) { setFailed(false); setMethod(key); } }}>
+                {methods[key]}{key === 'gps' && <span className="ml-1 text-xs">本人のみ</span>}
+            </button>)}
+        </div>}
         {failed ? <p role="alert">狩場の記録を取得できませんでした。 <button type="button" className="py-2 underline" onClick={retry}>再読み込み</button></p>
             : !survey ? <p role="status">狩場の記録を読み込んでいます…</p>
-            : !survey.visited ? <p className="rounded-lg bg-amber-50/70 px-4 py-8 text-center">まだ妖精が収穫した狩場はありません。</p>
+            : !survey.visited ? <p className="rounded-lg bg-amber-50/70 px-4 py-8 text-center">
+                {method === 'gps' ? 'まだGPSで収穫したマスはありません。' : 'まだ妖精が収穫した狩場はありません。'}
+            </p>
             : <>
                 <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm">
                     <span className="flex items-center gap-1"><i aria-hidden="true" className="size-3.5 rounded-sm" style={{ backgroundColor: groundColors.visited }}/>
@@ -130,7 +145,7 @@ export default function ResidentGroundMap({ id, name, close }: { id: number; nam
                     <span className="flex items-center gap-1"><i aria-hidden="true" className="size-3.5 rounded-sm" style={{ backgroundColor: groundColors.mastered }}/>
                         うち極めた狩場 <b className="tabular-nums">{survey.mastered.toLocaleString('ja-JP')}</b>か所</span>
                 </div>
-                <GroundCanvas survey={survey} retry={retry}/>
+                <GroundCanvas key={method} survey={survey} retry={retry}/>
             </>}
     </SocialDialog>;
 }

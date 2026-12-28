@@ -14,7 +14,8 @@ use LogicException;
 
 final class GpsHarvest
 {
-    private const INTERVAL_HOURS = 3;
+    private const CELL_HOURS = 3;
+    private const GLOBAL_MINUTES = 5;
 
     public function __construct(private readonly GpsCellResolver $resolver) {}
 
@@ -24,7 +25,7 @@ final class GpsHarvest
         abort_unless($user->village_id, 409, '先に所属村を選んでください。');
     }
 
-    /** 直近の成功だけで、全マス共通の待ち時間と再表示する結果を判断する。 */
+    /** 直近の成功だけで、全マス共通の待ち時間と再表示する結果を判断する。マス別の期限は測位時に返す。 */
     public function status(int $owner): array
     {
         return $this->response($this->state($owner));
@@ -45,14 +46,14 @@ final class GpsHarvest
             // プレビューには表示項目だけを渡し、配置数や抽選の重みは公開しない。
             'special_items' => $village->gpsDropItemPreviews()
                 ->map(fn ($item) => Arr::only((array) $item, ['code', 'name', 'category_code', 'rarity'])),
-        ];
+        ] + $this->response($this->state($user->id), $village->hex_id);
     }
 
     public function collect(int $owner, array $position): array
     {
         $requestId = strtolower($position['request_id']);
         // 通信途絶後の再送には再測位不要。新たな収穫の座標変換はロックを取る前に済ませる。
-        if ($replay = $this->checkTurn($owner, $requestId)) {
+        if ($replay = $this->checkTurn($this->state($owner), $requestId, $position['hex_id'])) {
             return $replay;
         }
         $hex = $this->locate($position);
@@ -63,7 +64,9 @@ final class GpsHarvest
             $user = User::query()->lockForUpdate()->findOrFail($owner);
             // 測位中に所属が解除された場合は、抽選や待ち時間の更新より先に止める。
             self::requireMembership($user);
-            if ($replay = $this->checkTurn($owner, $requestId)) {
+            // ロック後に取り直した状態だけを更新元にし、他端末で確定した別マスの期限も保持する。
+            $state = $this->state($owner);
+            if ($replay = $this->checkTurn($state, $requestId, $hex)) {
                 return $replay;
             }
             [$village, $slots] = $this->target($hex, true);
@@ -88,16 +91,20 @@ final class GpsHarvest
 
             // 待ち時間の開始は成功時。位置情報や測位履歴は結果に含めない。
             $at = CarbonImmutable::now(config('app.timezone'));
+            // 5分に1回、直近3時間分なので最大36マス。座標や全期間の行動履歴は保持しない。
+            $cells = array_filter($this->cells($state), fn (int $until) => $until > $at->getTimestampMs());
+            $cells[$hex] = $at->addHours(self::CELL_HOURS)->getTimestampMs();
             $result = [
                 'name' => $village->display_name, 'terrain_name' => $village->terrain->name,
                 'harvested_at' => $at->toISOString(), 'rewards' => $rewards,
             ] + $gains;
             DB::table('gps_harvest_states')->updateOrInsert(['user_id' => $owner], [
                 'request_id' => $requestId, 'harvested_at' => $at->format('Y-m-d H:i:s.v'),
+                'cell_cooldowns' => json_encode($cells, JSON_THROW_ON_ERROR),
                 'result' => json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             ]);
 
-            return $this->status($owner);
+            return $this->response($this->state($owner), $hex);
         }, 3);
     }
 
@@ -189,30 +196,52 @@ final class GpsHarvest
         return DB::table('gps_harvest_states')->where('user_id', $owner)->first();
     }
 
-    /** 同じ受付番号には前回結果を返し、別の受付番号では3時間後まで収穫を断る。 */
-    private function checkTurn(int $owner, string $requestId): ?array
+    /** 同じ受付番号には前回結果を返し、別の受付番号では同じマスなら3時間後、別マスなら最短5分後まで収穫を断る。 */
+    private function checkTurn(?object $state, string $requestId, string $hex): ?array
     {
-        $state = $this->state($owner);
         if ($state?->request_id === $requestId) {
-            return $this->response($state);
+            // 再送では申告されたマスを使わず、最後に成功した（期限が最も遅い）マスの応答を再現する。
+            $cells = $this->cells($state);
+            return $this->response($state, $cells ? array_search(max($cells), $cells, true) : null);
         }
-        abort_if($this->nextTime($state) !== null, 409, '前の現地収穫から3時間経過すると再び収穫できます。');
+        abort_if($this->cellTime($state, $hex) !== null, 409, 'このマスでの収穫は、前回から3時間後にできます。');
+        abort_if($this->nextTime($state) !== null, 409, '次の収穫まで時間が残っています。現在地を再確認してください。');
 
         return null;
     }
 
-    private function nextTime(?object $state): ?CarbonImmutable
+    /** @return array<string,int> */
+    private function cells(?object $state): array
     {
-        $next = $state ? CarbonImmutable::parse($state->harvested_at, config('app.timezone'))->addHours(self::INTERVAL_HOURS) : null;
-
-        return $next?->isFuture() ? $next : null;
+        return json_decode($state?->cell_cooldowns ?? '{}', true, flags: JSON_THROW_ON_ERROR);
     }
 
-    private function response(?object $state): array
+    private function cellTime(?object $state, string $hex): ?CarbonImmutable
+    {
+        $until = $this->cells($state)[$hex] ?? null;
+
+        return $until !== null && $until > now()->getTimestampMs() ? CarbonImmutable::createFromTimestampMs($until) : null;
+    }
+
+    private function nextTime(?object $state): ?CarbonImmutable
+    {
+        if (! $state) {
+            return null;
+        }
+        // 移行前の成功分だけは、どのマスだったか推測せず従来の3時間を満了させる。
+        $last = CarbonImmutable::parse($state->harvested_at, config('app.timezone'));
+        $next = $state->cell_cooldowns === null ? $last->addHours(self::CELL_HOURS) : $last->addMinutes(self::GLOBAL_MINUTES);
+
+        return $next->isFuture() ? $next : null;
+    }
+
+    private function response(?object $state, ?string $hex = null): array
     {
         return [
             'server_time' => now()->toISOString(),
             'next_available_at' => $this->nextTime($state)?->toISOString(),
+            // 他のマスの期限一覧は送らない。両方の制限が終わった時点で収穫できる。
+            'cell_available_at' => $hex === null ? null : $this->cellTime($state, $hex)?->toISOString(),
             // 表示した通常品の提供割合と実際のレアリティ抽選を同じ設定に揃える。
             'drop_rates' => config('gps-harvest.drop_rates'),
             'last_result' => $state ? json_decode($state->result, true, flags: JSON_THROW_ON_ERROR) : null,

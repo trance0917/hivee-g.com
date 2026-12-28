@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Events\ChatRoomsChanged;
 use App\Events\ExperienceUpdated;
 use App\Models\Character;
 use App\Models\User;
@@ -115,6 +116,7 @@ class CreateCharacterTest extends TestCase
         (require database_path('migrations/2026_12_21_010000_schedule_village_disbandment.php'))->up();
         // 募集メッセージの未設定・更新・廃村は実際の差分を適用した村で確認する。
         (require database_path('migrations/2026_12_26_080000_add_recruitment_message_to_villages.php'))->up();
+        (require database_path('migrations/2026_12_27_070000_add_policy_message_to_villages.php'))->up();
         // 初回入村と移籍の従来ケースは、どちらも開村済みの中心を指す。廃村期限は最後の退村時に設定する。
         DB::table('villages')->update(['center_village_id' => DB::raw('id')]);
         // 駐屯移動は本人と所属村それぞれの狩場熟練度を参照する。
@@ -696,6 +698,51 @@ class CreateCharacterTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonPath('can_join', true)->assertJsonPath('recruitment_message', null);
     }
 
+    public function test_policy_is_visible_to_residents_and_only_the_current_mayor_can_change_it(): void
+    {
+        $this->prepareLand();
+        $url = '/api/villages/'.self::CENTER_A;
+        $outer = '/api/villages/'.self::RING_A[0];
+        $edit = $url.'/policy';
+        $message = str_repeat('🌱', 200);
+        $input = ['message' => $message, 'previous_message' => null];
+        $this->putJson($edit, $input)->assertUnauthorized();
+        $mayor = User::create(['name' => '村長']);
+        $version = $this->actingAs($mayor)->getJson($url.'/selection')->assertOk()->json('version');
+        $this->postJson($url.'/found', compact('version'))->assertOk();
+        $this->actingAs($mayor->fresh());
+        $this->putJson($url.'/recruitment', ['message' => 'ようこそ', 'previous_message' => null])->assertOk();
+        $this->putJson($outer.'/policy', $input)->assertForbidden();
+        $this->putJson($edit, ['message' => $message.'あ'] + $input)->assertUnprocessable()->assertJsonValidationErrors('message');
+        $this->putJson($edit, ['message' => "案内\u{202E}"] + $input)->assertUnprocessable()->assertJsonValidationErrors('message');
+        $at = $this->freezeSecond()->toISOString();
+        $this->putJson($edit, $input)->assertOk()->assertJsonPath('policy_message', $message)->assertJsonPath('policy_updated_at', $at);
+        $this->travel(1)->second();
+        $this->putJson($edit, $input)->assertOk()->assertJsonPath('policy_updated_at', $at);
+        $this->putJson($edit, ['message' => '競合'] + $input)->assertConflict();
+
+        // 参加前には中心・周辺・入村確認のどれからも方針を読めない。
+        $visitor = User::create(['name' => '新しい人']);
+        $this->actingAs($visitor);
+        foreach ([$url, $outer, $outer.'/selection'] as $path) {
+            $this->getJson($path)->assertOk()->assertJsonPath('recruitment_message', 'ようこそ')
+                ->assertJsonMissingPath('policy_message')->assertJsonMissingPath('policy_updated_at');
+        }
+        $this->postJson($url.'/join')->assertOk();
+        $this->actingAs($visitor->fresh());
+        foreach ([$url, $outer] as $path) {
+            $this->getJson($path)->assertOk()->assertJsonPath('policy_message', $message)->assertJsonPath('policy_updated_at', $at);
+        }
+        $clear = ['message' => '  ', 'previous_message' => $message];
+        $this->putJson($edit, $clear)->assertForbidden();
+        // 村長の交代後は後任だけが方針を引き継げる。募集文は消えない。
+        $mayor->fresh()->village->update(['mayor_user_id' => $visitor->id]);
+        $this->actingAs($mayor->fresh())->putJson($edit, $clear)->assertForbidden();
+        $this->actingAs($visitor->fresh())->putJson($edit, $clear)->assertOk()
+            ->assertJsonPath('policy_message', null)->assertJsonPath('policy_updated_at', null);
+        $this->getJson($url)->assertOk()->assertJsonPath('recruitment_message', 'ようこそ');
+    }
+
     public function test_only_current_residents_can_replace_or_remove_the_current_flag(): void
     {
         if (! extension_loaded('gd')) {
@@ -883,18 +930,23 @@ class CreateCharacterTest extends TestCase
         $this->assertDatabaseHas('equipment_instances', ['id' => 2, 'carrier_id' => null]);
         $quote = $this->getJson($url)->assertOk()->assertJsonPath('seconds', 10)->json()
             + ['reference' => (string) \Illuminate\Support\Str::uuid()];
+        // 不成立・同じ移籍の再送は通知せず、移籍成立と全員の到着で各1回だけ同期する。
+        Event::fake([ChatRoomsChanged::class]);
         $this->postJson($url, array_replace($quote, ['seconds' => 1]))->assertConflict();
+        Event::assertNotDispatched(ChatRoomsChanged::class);
         $response = $this->postJson($url, $quote)->assertOk()->assertJsonPath('user.village_id', 9)
             ->assertJsonPath('user.village_journey.path', $quote['path'])->assertJsonPath('characters.0.destination_village_id', 9)
             ->assertJsonPath('characters.1.destination_village_id', 9);
         $this->assertNull($owner->fresh()->village_transfer_available_at);
         $this->travel(9)->seconds();
         $this->postJson($url, $quote)->assertOk()->assertJsonPath('user.village_journey', $response->json('user.village_journey'));
+        Event::assertDispatchedTimes(ChatRoomsChanged::class, 1);
         $this->getJson('/api/villages/882e60eaa1fffff/transfer')->assertConflict();
         $this->travel(1)->second();
         $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('user.village_journey', null)
             ->assertJsonPath('characters.0.village_id', 9)->assertJsonPath('characters.1.village_id', 9)
             ->assertJsonPath('characters.1.destination_village_id', null);
+        Event::assertDispatchedTimes(ChatRoomsChanged::class, 2);
     }
 
     public function test_join_rechecks_terrain_permission_after_preview(): void
@@ -1611,6 +1663,8 @@ class CreateCharacterTest extends TestCase
         $this->postJson($start, ['origin_id' => 8, 'seconds' => 1])->assertConflict();
         $this->postJson($start, $quote + ['return_home' => true])->assertConflict();
         $this->actingAs(User::create(['name' => '別人']))->postJson($start, $quote)->assertNotFound();
+        // 出発直後に他端末へ駐屯解除を知らせ、再送や到着前の確認では再度配信しない。
+        Event::fake([ChatRoomsChanged::class]);
         $this->actingAs($owner)->postJson($start, $quote)->assertOk()
             ->assertJsonPath('characters.0.village_id', 8)->assertJsonPath('characters.0.destination_village.id', 9)
             ->assertJsonPath('characters.0.destination_village.hex_id', '882e60eaa3fffff')
@@ -1619,9 +1673,11 @@ class CreateCharacterTest extends TestCase
         $this->postJson($start, $quote)->assertConflict()->assertJsonPath('message', 'このキャラクターは移動中です。');
         $this->travel(12)->seconds();
         $this->assertSame(0, \App\Services\CharacterArrivals::settle());
+        Event::assertDispatchedTimes(ChatRoomsChanged::class, 1);
         $this->travel(1)->second();
         $this->assertSame(1, \App\Services\CharacterArrivals::settle());
         $this->assertSame(0, \App\Services\CharacterArrivals::settle());
+        Event::assertDispatchedTimes(ChatRoomsChanged::class, 2);
         $this->getJson('/api/initial-data')->assertOk()->assertJsonPath('characters.0.stay_village.id', 9)
             ->assertJsonPath('characters.0.destination_village_id', null)->assertJsonPath('characters.0.arrives_at', null)
             ->assertJsonPath('characters.0.destination_village', null)

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ChatRoomsChanged;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Notification;
@@ -41,7 +42,7 @@ class VillageMembershipController extends Controller
             'residents_count' => $village->residents_count,
             'stationed_characters_count' => $village->stationed_characters_count,
             'level' => $village->level,
-        ] + VillageTerritory::details($village); // 狩場は選択したマスのまま、村長とボーナスは所属する村のものを表示する。
+        ] + VillageTerritory::details($village, $request->user()->village_id); // 狩場は選択したマスのまま、村長とボーナスは所属する村のものを表示する。
 
         // ワールドの村情報を開いたときだけ収穫枠を読む。初回入村の確認画面でもこのAPIを使う。
         if ($request->boolean('with_harvest_items')) {
@@ -106,6 +107,8 @@ class VillageMembershipController extends Controller
 
             $user->enterVillage($village, now());
             $user->save();
+            // 初回入村・初期化後の再入村も、本人の他端末で部屋一覧を引き直す。
+            ChatRoomsChanged::notify($user->id);
         }, 3);
 
         // 最新の所属と所有妖精をまとめて返し、画面側で次の手順を判定する。

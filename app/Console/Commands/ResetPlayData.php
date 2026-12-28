@@ -25,6 +25,8 @@ final class ResetPlayData extends Command
 
     // 外部キーは常に有効。子から順に削除し、古いキュー等とのID衝突を防ぐため採番は巻き戻さない。
     private const CLEAR = [
+        // 発言とアカウントの子テーブルも同じ初期化・バックアップの対象とする。
+        'chat_message_reactions', 'boss_message_reactions', 'chat_room_reads', 'chat_display_preferences',
         'chat_normal_readers', 'chat_messages', 'chat_locations', 'chat_bans',
         'user_reports', 'user_mutes', 'user_follows', 'notifications',
         'boss_messages', 'boss_payouts', 'boss_rounds', 'boss_sorties',
@@ -49,6 +51,8 @@ final class ResetPlayData extends Command
         'name' => null, 'name_changed_at' => null, 'flag_filename' => null, 'founded_at' => null, 'disbands_at' => null,
         // 村長が記入した募集文もプレイ情報として初期化する。
         'recruitment_message' => null, 'recruitment_updated_at' => null,
+        // 以前の村民向けの方針も初期化する。
+        'policy_message' => null, 'policy_updated_at' => null,
         'center_village_id' => null, 'mayor_user_id' => null, 'has_had_residents' => false,
         'level' => 1, 'exp' => 0,
     ];

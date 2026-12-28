@@ -95,6 +95,8 @@ export default function Index() {
                             <p>{chapter.text}</p>
                         </article>)}
                     </div>
+                    {/* ゲーム開始前にも、地図や奉納の操作を確認できる。 */}
+                    <a className="home-play-guide" href="/guide">遊び方ガイドを読む →</a>
                     {play}
                 </section>
             </main>

@@ -12,4 +12,6 @@ enum ChatMessageType: int
     case VillageMember = 2;   // #: 所属する村
     case Global = 3;          // **: 全体
     case Direct = 4;          // @: 個人
+    // 旧都道府県などの5〜8は再利用しない。古い履歴・配信キューを交流へ混ぜないため。
+    case Plaza = 9;           // 村民と、この村に妖精を駐屯させている所有者の交流広場
 }

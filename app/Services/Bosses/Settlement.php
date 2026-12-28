@@ -2,6 +2,7 @@
 
 namespace App\Services\Bosses;
 
+use App\Events\ChatRoomsChanged;
 use App\Models\BossEvent;
 use App\Models\BossSortie;
 use App\Models\Character;
@@ -74,6 +75,8 @@ final class Settlement
             }
             $s->settled_at = $now;
             $s->save();
+            // 討伐の会話は帰還後も残り、帰着先の広場には再び参加できる。
+            ChatRoomsChanged::notify($u->id);
         }, 3);
     }
 

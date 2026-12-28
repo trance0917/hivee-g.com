@@ -257,11 +257,13 @@ final class GpsHarvestTest extends TestCase
         $this->getJson('/api/world/harvest-collection')->assertOk()->assertJsonPath('village.0.code', 'leaf_sickle');
     }
 
-    public function test_retry_is_idempotent_and_the_three_hour_cooldown_follows_the_user(): void
+    public function test_retry_is_idempotent_and_the_five_minute_cooldown_follows_the_user(): void
     {
+        $this->freezeSecond();
         $claim = $this->claim();
         $result = $this->postJson(self::URL, $claim)->assertOk()->json();
-        $this->assertSame(now()->timestamp + 10800, Carbon::parse($result['next_available_at'])->timestamp);
+        $this->assertSame(now()->timestamp + 300, Carbon::parse($result['next_available_at'])->timestamp);
+        $this->assertSame(now()->timestamp + 10800, Carbon::parse($result['cell_available_at'])->timestamp);
         // 受取直後に通信が切れ、同じ受付番号を測位の有効期限後に再送しても、再付与も待機時間の延長もしない。
         $this->travel(61)->seconds();
         $this->postJson(self::URL, $claim)->assertOk()->assertJsonPath('last_result', $result['last_result'])
@@ -273,7 +275,7 @@ final class GpsHarvestTest extends TestCase
 
         // マスを変えても制限は継続し、別ユーザー（妖精未所持）の収穫は妨げない。
         $this->location = self::HOME;
-        $this->travel(10800 - 61 - 1)->seconds();
+        $this->travel(300 - 61 - 1)->seconds();
         $this->postJson(self::URL, $this->claim())->assertConflict();
         $this->actingAs(User::findOrFail(2));
         $this->getJson(self::URL)->assertOk()->assertJsonPath('last_result', null);
@@ -282,6 +284,61 @@ final class GpsHarvestTest extends TestCase
         $this->travel(1)->seconds();
         $this->postJson(self::URL, $this->claim())->assertOk();
         $this->assertDatabaseHas('user_hunting_masteries', ['user_id' => 1, 'target_id' => 1, 'harvest_count' => 1]);
+    }
+
+    public function test_returning_to_a_cell_keeps_its_own_deadline_and_prunes_only_expired_cells(): void
+    {
+        // A→B→A。Aの解禁はBの収穫で延長されず、Aを再収穫してもBの期限は消えない。
+        $this->freezeSecond();
+        $a = $this->postJson(self::URL, $this->claim())->assertOk()->json('cell_available_at');
+        $this->travel(300)->seconds();
+        $this->location = self::HOME;
+        $this->postJson(self::PREVIEW, $this->position())->assertOk()
+            ->assertJsonPath('next_available_at', null)->assertJsonPath('cell_available_at', null);
+        $b = $this->postJson(self::URL, $this->claim())->assertOk()->json('cell_available_at');
+        $this->assertSame(300, Carbon::parse($b)->timestamp - Carbon::parse($a)->timestamp);
+        $this->location = self::AWAY;
+        $this->postJson(self::PREVIEW, $this->position())->assertOk()->assertJsonPath('cell_available_at', $a);
+        $this->travel(10500 - 1)->seconds();
+        $this->postJson(self::URL, $this->claim())->assertConflict();
+        $this->travel(1)->seconds();
+        $this->postJson(self::URL, $this->claim())->assertOk();
+        $this->location = self::HOME;
+        $this->postJson(self::PREVIEW, $this->position())->assertOk()->assertJsonPath('cell_available_at', $b);
+        $this->travel(300)->seconds();
+        $this->postJson(self::URL, $this->claim())->assertOk();
+        $this->travel(10800)->seconds();
+        $this->postJson(self::URL, $this->claim())->assertOk();
+        $cells = json_decode(DB::table('gps_harvest_states')->value('cell_cooldowns'), true);
+        $this->assertSame([self::HOME], array_keys($cells));
+    }
+
+    public function test_new_global_wait_can_outlast_an_old_cell_wait(): void
+    {
+        // 2時間59分後に別マスを収穫すると、元のマスが3時間経過しても残り4分は待つ。
+        $this->freezeSecond();
+        $this->postJson(self::URL, $this->claim())->assertOk();
+        $this->travel(179)->minutes();
+        $this->location = self::HOME;
+        $next = $this->postJson(self::URL, $this->claim())->assertOk()->json('next_available_at');
+        $this->location = self::AWAY;
+        $this->travel(1)->minutes();
+        $this->postJson(self::PREVIEW, $this->position())->assertOk()
+            ->assertJsonPath('cell_available_at', null)->assertJsonPath('next_available_at', $next);
+        $this->postJson(self::URL, $this->claim())->assertConflict();
+        $this->travel(4)->minutes();
+        $this->postJson(self::URL, $this->claim())->assertOk();
+    }
+
+    public function test_pre_migration_receipt_keeps_its_original_wait_until_next_success(): void
+    {
+        // 旧データから収穫先を特定することはできない。1回目の成功から新しい5分制に移る。
+        $this->freezeSecond();
+        DB::table('gps_harvest_states')->insert(['user_id' => 1, 'request_id' => Str::uuid()->toString(),
+            'harvested_at' => now()->subMinutes(179), 'result' => '{}']);
+        $this->postJson(self::URL, $this->claim())->assertConflict();
+        $this->travel(60)->seconds();
+        $this->postJson(self::URL, $this->claim())->assertOk()->assertJsonPath('next_available_at', now()->addMinutes(5)->toISOString());
     }
 
     public function test_full_warehouse_preserves_stock_and_wait_time_until_space_is_available(): void
