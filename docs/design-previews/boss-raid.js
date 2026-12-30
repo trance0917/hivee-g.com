@@ -1,3 +1,4 @@
+/* Web 版の素材とスタイルは共通資料から web/ を参照する。 */
 // ページ内だけで動く画面見本。討伐ごとに保存済みの上限と編集中の値を分離する。
 const $=s=>document.querySelector(s);
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -42,7 +43,7 @@ function frame(i,spirit=false) {
   const tile=row===null ? (spirit?soul:grade)[i] : spirit?'essence':'atlas';
   return `<span class="frame g${i}"><i class="${tile}" style="--pos:${i*100/3}% ${row*50}%"></i></span>`;
 }
-const emblem=f=>`<img class="emblem" alt="${kinds[f.type]}" src="${src('../../public/assets/images/characters/emblem-'+(f.type?'gatherer':'hunter')+'-'+Math.ceil(f.lv/10)+'.png')}">`;
+const emblem=f=>`<img class="emblem" alt="${kinds[f.type]}" src="${src('../../web/public/assets/images/characters/emblem-'+(f.type?'gatherer':'hunter')+'-'+Math.ceil(f.lv/10)+'.png')}">`;
 function note(msg) {
   $('#notice').textContent=msg;
   clearTimeout(timer);

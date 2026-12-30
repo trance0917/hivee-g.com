@@ -6,7 +6,7 @@
 
 32地形に通常の収穫枠が計192枠ある。さらに両系統共通のエピックを各地形に1枠ずつ設け、合計224枠とする。同じ品名・品目IDを2枠以上には置かない。[エピック32品と説明](TERRAIN_EPICS.md)・[ドロップ率とレベル補正](GAME_RULES.md#3-アイテムの種類)
 
-[初回33品](../database/data/2026_12_25_harvest_materials.json)・[追加42枠](../database/data/2026_12_26_harvest_materials.json)・[平地・川・海・渓谷の6枠](../database/data/2026_12_26_harvest_materials_followup.json)・[神社・山の2枠](../database/data/2026_12_26_shrine_mountain_harvest.json)・[共通エピックを含む11地形の16枠](../database/data/2026_12_26_terrain_materials_and_epics.json)の順に反映した一覧。料理・調薬・装備製作の材料を想定している。湖では採集のレア枠から「蒸留水」が手に入る。管理画面の「地形別ドロップ一覧」で現在の割り当てを確認できる。
+[初回33品](../web/database/data/2026_12_25_harvest_materials.json)・[追加42枠](../web/database/data/2026_12_26_harvest_materials.json)・[平地・川・海・渓谷の6枠](../web/database/data/2026_12_26_harvest_materials_followup.json)・[神社・山の2枠](../web/database/data/2026_12_26_shrine_mountain_harvest.json)・[共通エピックを含む11地形の16枠](../web/database/data/2026_12_26_terrain_materials_and_epics.json)の順に反映した一覧。料理・調薬・装備製作の材料を想定している。湖では採集のレア枠から「蒸留水」が手に入る。管理画面の「地形別ドロップ一覧」で現在の割り当てを確認できる。
 
 [全224品の画像付き一覧](images/terrain-harvest-20261226.png)では今回変更した16枠を黄色、以前に変更して今回の対象外だった75枠を緑色で示す。
 
@@ -47,7 +47,7 @@
 | 湖 | ワカサギ | テナガエビ | 錦鯉 | ドクダミ | 蒸留水 | 月白の睡蓮 |
 | 墓地 | 宵鳴きコオロギ | オオミズアオ | 魂送りの白梟の羽 | シキミの小枝 | 彼岸花 | 透かし鬼灯 |
 
-[初期登録用のマスタ](../database/data/2026_11_30_terrain_harvest.json)・[旧地形からの移行](ARCHITECTURE.md#terrain-retirement)・[追加6地形と収穫品](../database/data/2026_12_22_fantasy_terrains.json)・[湖と収穫品](../database/data/2026_12_22_lake_terrain.json)・[墓地と収穫品](../database/data/2026_12_22_cemetery_terrain.json)
+[初期登録用のマスタ](../web/database/data/2026_11_30_terrain_harvest.json)・[旧地形からの移行](ARCHITECTURE.md#terrain-retirement)・[追加6地形と収穫品](../web/database/data/2026_12_22_fantasy_terrains.json)・[湖と収穫品](../web/database/data/2026_12_22_lake_terrain.json)・[墓地と収穫品](../web/database/data/2026_12_22_cemetery_terrain.json)
 
 ### 地形追加時の参考画像
 

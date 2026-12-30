@@ -2,6 +2,17 @@
 
 現実の地図にH3の六角マスを重ね、妖精と素材を集め、仲間と村の精霊樹を育てるゲームです。
 
+## リポジトリ構成
+
+| ディレクトリ | 管理するもの |
+| --- | --- |
+| [web/](web/) | Laravel、API、React、管理画面、静的素材、テスト |
+| [ios/](ios/) | iOS アプリの開発用。プロジェクトは未作成 |
+| [android/](android/) | Android アプリの開発用。プロジェクトは未作成 |
+| [docs/](docs/) | ゲーム仕様、API、設計、運用手順 |
+
+Composer・Artisan・npm は `web/` で実行します。Windows の既存 Docker 環境ではリポジトリ直下の [compose.yaml](compose.yaml) を使います。初回の切り替えは [Docker と本番環境の移行手順](docs/DEPLOYMENT.md) を参照してください。
+
 ## 目的から探す
 
 | 知りたいこと | 資料 |
@@ -14,7 +25,7 @@
 | 倉庫・装備・村独自品、購入・取引 | [持ち物](docs/INVENTORY.md)・[ショップ](docs/SHOP.md) |
 | 村民手帳・熟練度・精霊樹・奉納・交流 | [村の成長と交流](docs/VILLAGE_PROGRESSION.md) |
 | 処理の流れ、コードの場所、HTTPの入出力 | [アーキテクチャ](docs/ARCHITECTURE.md)・[API一覧](docs/API.md) |
-| DBの構成と定義を確認する手順 | [DBと整合性](docs/ARCHITECTURE.md#database)・[DDL](database/schema/current_schema.sql) |
+| DBの構成と定義を確認する手順 | [DBと整合性](docs/ARCHITECTURE.md#database)・[DDL](web/database/schema/current_schema.sql) |
 | 決定の理由、保留中の案、残っている作業 | [決定事項](docs/DECISIONS.md)・[ロードマップ](docs/ROADMAP.md) |
 | 変更後の仕様と実装の差、再確認する条件 | [整合性点検](docs/CONSISTENCY_REVIEW.md) |
 

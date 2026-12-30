@@ -34,3 +34,31 @@ Thumbs.db
 
 # ボス素材の移動時に退避した旧フォルダはローカルだけに残す。
 /public/assets/images/bosses-legacy/
+
+# Laravel とビルド用のローカルファイルは移行中の旧配置も引き続き除外する。
+/web/.phpunit.cache
+/web/auth.json
+/web/node_modules
+/web/public/fonts-manifest.dev.json
+/web/public/hot
+/web/public/game-data/terrain/
+/web/storage/app/terrain-publish/
+/web/public/storage
+/web/storage/*.key
+/web/storage/pail
+/web/vendor
+/web/database/clear-village-drops.mjs
+/web/public/assets/images/bosses-legacy/
+/web/.env.*
+!/web/.env.example
+
+# モバイルのローカル設定、署名鍵、ビルド出力は共有しない。
+/ios/DerivedData/
+**/xcuserdata/
+*.mobileprovision
+*.p12
+/android/.gradle/
+/android/local.properties
+/android/**/build/
+*.jks
+*.keystore

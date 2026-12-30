@@ -1,6 +1,7 @@
+/* Web 版の素材とスタイルは共通資料から web/ を参照する。 */
 // ブラウザー内だけで操作する画面見本。プロフィールと装備・勲章の内容はサンプル。
 const el = id => document.getElementById(id);
-const images = '../../public/assets/images/';
+const images = '../../web/public/assets/images/';
 const imageFor = code => images + 'items/' + code + '.webp';
 const people = {
   other: { id: 21, name: 'こはる', textId: 'koharu', avatar: 'harvest/chamomile_blossom', village: '風見の村',

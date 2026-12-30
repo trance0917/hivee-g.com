@@ -1,6 +1,6 @@
 # リリース前のテストデータ初期化と地図の転送
 
-**テスト用の全アカウントを消し、登録前の状態に戻す一度限りの作業。** 実ユーザーや実決済のある環境では使わない。[初期化コマンド](../app/Console/Commands/ResetPlayData.php)は通常のデプロイ・マイグレーション・スケジュールからは実行されない。旧村だけの初期化や村独自ドロップだけの解除とも別の操作。
+**テスト用の全アカウントを消し、登録前の状態に戻す一度限りの作業。** 実ユーザーや実決済のある環境では使わない。[初期化コマンド](../web/app/Console/Commands/ResetPlayData.php)は通常のデプロイ・マイグレーション・スケジュールからは実行されない。旧村だけの初期化や村独自ドロップだけの解除とも別の操作。
 
 | 対象 | 変更 |
 | --- | --- |
@@ -23,11 +23,11 @@ Stripeの注文が1件でもある場合はテストモードを含めて初期�
 node database/export-world-map.mjs
 ```
 
-[出力ツール](../database/export-world-map.mjs)は `terrains` と `villages` の地図用列を出力し、都道府県名を照合用に添える。H3解像度8の実在マス間で隣接を再計算する。開村・プレイヤー情報は含めない。成功表示の地形・マス・隣接件数とSHA256を控え、`storage/app/private/world-map.json` だけを本番の同じ相対パスに転送する。Gitには含めない。出力失敗時は以前のファイルを転送しない。
+[出力ツール](../web/database/export-world-map.mjs)は `terrains` と `villages` の地図用列を出力し、都道府県名を照合用に添える。H3解像度8の実在マス間で隣接を再計算する。開村・プレイヤー情報は含めない。成功表示の地形・マス・隣接件数とSHA256を控え、`storage/app/private/world-map.json` だけを本番の同じ相対パスに転送する。Gitには含めない。出力失敗時は以前のファイルを転送しない。
 
 ## 2. 事前確認
 
-両環境で、アプリのPHP・依存関係・最新のDB構造と、同じ実行環境の `mysqldump` または `mariadb-dump` を準備する。本番では新しいコマンドと[地図取込処理](../app/Services/ReleaseWorldMap.php)を含むコードを反映する。DB名は `hivee` を想定している。手元の `.env.production` を本番接続に流用しない。実行するサーバー上のLaravelの設定を確認する。
+両環境で、アプリのPHP・依存関係・最新のDB構造と、同じ実行環境の `mysqldump` または `mariadb-dump` を準備する。本番では新しいコマンドと[地図取込処理](../web/app/Services/ReleaseWorldMap.php)を含むコードを反映する。DB名は `hivee` を想定している。手元の `.env.production` を本番接続に流用しない。実行するサーバー上のLaravelの設定を確認する。
 
 ```sh
 php artisan env

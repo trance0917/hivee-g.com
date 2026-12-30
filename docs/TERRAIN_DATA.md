@@ -4,7 +4,7 @@
 
 ## 配信形式 v1
 
-[TerrainPublisher](../app/Services/TerrainPublisher.php) が `public/game-data/terrain/` に生成する。Webサーバーから直接公開する読み取り専用のデータで、ファイルはGit管理外。ゲーム起動・地図移動のリクエストで生成しない。
+[TerrainPublisher](../web/app/Services/TerrainPublisher.php) が `public/game-data/terrain/` に生成する。Webサーバーから直接公開する読み取り専用のデータで、ファイルはGit管理外。ゲーム起動・地図移動のリクエストで生成しない。
 
 | ファイル | 内容 |
 | --- | --- |
@@ -28,9 +28,9 @@
 
 ## ブラウザの動作と復旧
 
-- [terrainCache.ts](../resources/js/pages/world/map/terrainCache.ts) は同一オリジンのIndexedDB `hivee-terrain-v1` の `versions` ストアに `active` を1件保存する。manifest・最終確認時刻・展開後のファイル群をまとめて置換し、更新途中の版を描画しない。保存が拒否されたり容量が足りない場合はページ内のメモリを使用する。
+- [terrainCache.ts](../web/resources/js/pages/world/map/terrainCache.ts) は同一オリジンのIndexedDB `hivee-terrain-v1` の `versions` ストアに `active` を1件保存する。manifest・最終確認時刻・展開後のファイル群をまとめて置換し、更新途中の版を描画しない。保存が拒否されたり容量が足りない場合はページ内のメモリを使用する。
 - 日本時間の金曜05:00を越えた最初の起動時に確認する。起動中はタイマーと画面復帰でも確認する。期限が来ていても検証済みの地形で先に表示できる。版が同じなら本体のダウンロードはない。端末の時刻を使うため時計のずれは確認時刻に影響する。
-- [terrainData.ts](../resources/js/pages/world/map/terrainData.ts) で形式、チェックサム、件数、地域間の重複、地形参照、H3を検査し、中心座標を0.1度単位で索引化する。[registeredHexLayer.ts](../resources/js/pages/world/map/registeredHexLayer.ts) が範囲内の地形と[村の現在値](API.md#map)を合わせる。地形の差し替え時は古いリクエストを中断し、同一範囲を再描画する。村を動かす操作や詳細表示の権限・判定は変わらない。
+- [terrainData.ts](../web/resources/js/pages/world/map/terrainData.ts) で形式、チェックサム、件数、地域間の重複、地形参照、H3を検査し、中心座標を0.1度単位で索引化する。[registeredHexLayer.ts](../web/resources/js/pages/world/map/registeredHexLayer.ts) が範囲内の地形と[村の現在値](API.md#map)を合わせる。地形の差し替え時は古いリクエストを中断し、同一範囲を再描画する。村を動かす操作や詳細表示の権限・判定は変わらない。
 - 保存データの破損・削除は次の初期化で自動復旧する。ダウンロード失敗時は正常な旧版を保持し、30秒から最長1時間の間隔で再試行する。画面復帰・オンライン復帰でも再試行する。有効な版がない場合や初期化に3秒以上かかる場合は旧APIで先に地図を取得する。HTTPSのWeb Cryptoやgzip展開が使えない場合にも旧APIが利用できる。
 - 障害時は先に直配信のHTTP状態、容量、権限、DBの地形コードとH3、スケジューラーを調べる。原因を修正し `php artisan terrain:publish` を再実行する。同じ版でも欠損・破損ファイルを再生成する。必要ならCDNの該当ファイルを無効化する。復旧用には全ファイルが残った直前のmanifestを原子的に戻す。旧クライアント・旧APIとの段階展開にも対応する。
 - 生成しても、すでに確認済みの端末には原則として次の金曜まで新規・変更・削除した土地は反映されない。開発時は対象のIndexedDBだけを削除して再読み込みできる。緊急時の再確認用に `refreshTerrain()` を用意した。全端末への強制配信通知は未接続。

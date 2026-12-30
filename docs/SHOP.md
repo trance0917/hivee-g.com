@@ -33,9 +33,9 @@
 
 商品単価は設定トップの「アイテムマスタ管理」（`/settings/items`）で変更する。ショップ一覧と購入処理はどちらも `items.shop_price_coins` を参照する。販売候補でも単価がNULLの間はショップに掲載されず、管理画面で最初の価格を設定すると購入できる。購入前に価格が変わった場合は再確認を求め、購入済みの明細には購入時の単価が残る。
 
-販売候補・表示順・絞り込みとコイン購入プランは [config/shop.php](../config/shop.php) で管理する。「村渡りの羽根」は「消耗品 → ユーザー」に並ぶ。価格移行時は、管理画面で設定済みの単価を引き継ぎ、未設定の商品にだけ初期価格を登録する。[価格の移行処理](../database/migrations/2026_12_06_235000_initialize_shop_item_prices.php)
+販売候補・表示順・絞り込みとコイン購入プランは [config/shop.php](../web/config/shop.php) で管理する。「村渡りの羽根」は「消耗品 → ユーザー」に並ぶ。価格移行時は、管理画面で設定済みの単価を引き継ぎ、未設定の商品にだけ初期価格を登録する。[価格の移行処理](../web/database/migrations/2026_12_06_235000_initialize_shop_item_prices.php)
 
-単品とまとめ買いには、販売候補に登録され、単価のある品だけを表示する。画像は倉庫と共通の256×256 WebPを使う。セットの内訳とガチャの景品には単品価格のない品も選べる。[対象カテゴリ](../app/Services/ShopCatalog.php)は装備品・消耗品・その他。収穫物はショップの対象外だが、[ログインボーナス](VILLAGE_PROGRESSION.md#daily-login-bonus)には設定できる。
+単品とまとめ買いには、販売候補に登録され、単価のある品だけを表示する。画像は倉庫と共通の256×256 WebPを使う。セットの内訳とガチャの景品には単品価格のない品も選べる。[対象カテゴリ](../web/app/Services/ShopCatalog.php)は装備品・消耗品・その他。収穫物はショップの対象外だが、[ログインボーナス](VILLAGE_PROGRESSION.md#daily-login-bonus)には設定できる。
 
 単品・まとめ買い・セットの購入には、支払いに足りる残高と、全品を受け取れる倉庫の空き（初期容量200個＋増枠分）が必要。ガチャの当選品は倉庫の空きにかかわらず届く。
 
@@ -54,7 +54,7 @@
 | 加護 | 被ダメージを20％・40％・60％軽減 | 30・50・80 | 270・450・720 |
 | HP回復品 | HP＋30・50・100・200 | 10・15・30・50 | 90・135・270・450 |
 
-[初期価格の移行](../database/migrations/2026_12_22_060000_initialize_boss_supply_prices.php)は未設定品だけを更新する。以後は管理画面の品目ごとに単価を変更できる。討伐報酬の通常素材・霊的素材は単品販売の対象外。
+[初期価格の移行](../web/database/migrations/2026_12_22_060000_initialize_boss_supply_prices.php)は未設定品だけを更新する。以後は管理画面の品目ごとに単価を変更できる。討伐報酬の通常素材・霊的素材は単品販売の対象外。
 
 ### 10個まとめ買い
 
@@ -100,7 +100,7 @@
 
 ## 妖精の追加
 
-商品カテゴリの右側に「妖精の追加」ボタンを表示する。必要なコイン数は、ボタンを押した後の購入確認画面で表示する。新規登録時は[村を選ぶ前に最初の妖精を仮決定](../resources/js/pages/world/components/panels/VillageSelectionPanel.tsx)し、入村・開村の成功後に無料で作成する。所属村と最初の妖精がそろうと、ショップコインで1体ずつ、合計10枠まで追加できる。
+商品カテゴリの右側に「妖精の追加」ボタンを表示する。必要なコイン数は、ボタンを押した後の購入確認画面で表示する。新規登録時は[村を選ぶ前に最初の妖精を仮決定](../web/resources/js/pages/world/components/panels/VillageSelectionPanel.tsx)し、入村・開村の成功後に無料で作成する。所属村と最初の妖精がそろうと、ショップコインで1体ずつ、合計10枠まで追加できる。
 
 | お迎えする妖精 | 2体目 | 3体目 | 4体目 | 5体目 | 6体目 | 7体目 | 8体目 | 9体目 | 10体目 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -108,7 +108,7 @@
 
 価格は無料の最初の妖精やショップ導入前からの妖精を含む、本人の `characters` の件数で決まる。3体所有なら、初めてショップを利用する場合も4体目は1,200コイン。「はい」を押すと、サーバーはユーザー行をロックし、所有数から計算した単価・空き枠・残高を再確認する。見積もりが古ければ購入を中止する。成立時は所属村での妖精の作成、注文、引き落としを同じトランザクションで確定する。「コイン使用履歴」には枠番号と当時の支払額が残る。
 
-購入直後は名前と系統がNULL。`GET /api/initial-data` はこの枠を `pending_character` として返し、ワールドを再読み込みしても「お迎えありがとうございます」と表示する。選択待ちの妖精は移動・収穫・駐屯数から除外する。`POST /api/characters` に本人の `character_id`、名前、系統を送ると、同じ行で選択が完了する。全枠購入後はショップの「妖精の追加」ボタンに上限の案内を表示する。[価格設定](../config/shop.php)・[追加枠の購入判定](../app/Services/ShopFairies.php)
+購入直後は名前と系統がNULL。`GET /api/initial-data` はこの枠を `pending_character` として返し、ワールドを再読み込みしても「お迎えありがとうございます」と表示する。選択待ちの妖精は移動・収穫・駐屯数から除外する。`POST /api/characters` に本人の `character_id`、名前、系統を送ると、同じ行で選択が完了する。全枠購入後はショップの「妖精の追加」ボタンに上限の案内を表示する。[価格設定](../web/config/shop.php)・[追加枠の購入判定](../web/app/Services/ShopFairies.php)
 
 ## コインプラン
 
@@ -137,18 +137,18 @@
 - `/world?shop_order={取引番号}` は本人の明細を `GET /api/shop/orders/{取引番号}` で再取得する。完了・確認中・キャンセル・失敗を区別する。通信が途切れた場合は保存済みの番号で照会し、注文が見つからない場合だけ同じ内容を再送できる。
 - Stripeの保留注文では、表示時に一度だけ `POST /api/shop/orders/{取引番号}/verify` で照合する。支払いが確定すれば自動で明細に切り替える。処理中は1秒、2秒、4秒、8秒の間隔で明細だけを再取得し、それでも未確定なら手動で再確認できる。「同じ注文で支払いを再開」はサーバーが再開可能と判定したときだけ表示する。
 - Stripeからブラウザの「戻る」でコイン購入に戻った場合、本人の未払い注文が再開可能と確認できれば、元のプランを選択した状態に戻す。「お支払いへ進む」を押すまでは購入を送信しない。プラン・金額・コイン数・ボーナスが同じなら元の注文を再開する。別のプランや販売条件の変更後は、新しい条件を選び直して新規注文する。支払い済みなら購入明細を表示する。
-- [購入画面](../resources/js/pages/world/components/shop/ShopModal.tsx)で明細照会に失敗しても商品一覧へ戻れる。404の場合は同じ番号で再試行するか、再試行せず戻って同じ番号の保留情報だけを消せる。通信エラーなどで成否不明の間は `sessionStorage` に番号を残し、「注文を確認する」から再照会する。確認が済むまで別の購入を送信しない。戻る操作で成立済みの注文は取り消されない。
+- [購入画面](../web/resources/js/pages/world/components/shop/ShopModal.tsx)で明細照会に失敗しても商品一覧へ戻れる。404の場合は同じ番号で再試行するか、再試行せず戻って同じ番号の保留情報だけを消せる。通信エラーなどで成否不明の間は `sessionStorage` に番号を残し、「注文を確認する」から再照会する。確認が済むまで別の購入を送信しない。戻る操作で成立済みの注文は取り消されない。
 - 模擬決済は標準でlocal・testingのみ有効。設定は `SHOP_MOCK_PAYMENTS`。適用は `php artisan migrate`。実際の接続先に適用した後は `php artisan schema:export` でDDLを更新できる。
 
-問い合わせを調べるときは、明細の取引番号を `shop_orders.reference`、購入者を `user_id` で照合する。その注文の `id` から `shop_coin_entries.order_id` を引くと、当時の増減額と確定後の残高を確認できる。たとえば「喜びの稲鈴」2個なら注文単価は50、数量は2、仕訳の `delta` は `-100` になる。同一ユーザーの取引番号と、仕訳の注文IDにはそれぞれ一意制約がある。[テーブル定義のマイグレーション](../database/migrations/2026_12_05_020000_create_shop_transactions.php)
+問い合わせを調べるときは、明細の取引番号を `shop_orders.reference`、購入者を `user_id` で照合する。その注文の `id` から `shop_coin_entries.order_id` を引くと、当時の増減額と確定後の残高を確認できる。たとえば「喜びの稲鈴」2個なら注文単価は50、数量は2、仕訳の `delta` は `-100` になる。同一ユーザーの取引番号と、仕訳の注文IDにはそれぞれ一意制約がある。[テーブル定義のマイグレーション](../web/database/migrations/2026_12_05_020000_create_shop_transactions.php)
 
 ## 有料販売時の条件
 
-販売開始時の[特定商取引法に基づく表記](../resources/views/legal/tokushoho.blade.php)は、ショップと同じプランの基本数・ボーナス・合計・税込価格を表示する。支払いはStripeのクレジットカードによる都度払い。支払いを確認後すぐに購入アカウントに付与する。利用者都合での購入確定後の返金は原則不可。未付与・不足や二重決済は取引を調査して補填・返金し、法令上の取消しや払戻し等に対応する。
+販売開始時の[特定商取引法に基づく表記](../web/resources/views/legal/tokushoho.blade.php)は、ショップと同じプランの基本数・ボーナス・合計・税込価格を表示する。支払いはStripeのクレジットカードによる都度払い。支払いを確認後すぐに購入アカウントに付与する。利用者都合での購入確定後の返金は原則不可。未付与・不足や二重決済は取引を調査して補填・返金し、法令上の取消しや払戻し等に対応する。
 
 購入分は基本・ボーナスを合算し、付与から1年後の同時刻に失効する（日本時間。2月29日は翌年2月28日）。追加購入で以前の期限を延長しない。導入前の残高は期限なしで残す。通常購入では無償分を優先し、有料ガチャは有料分のみ。有料分の中では期限の近い順、同じ期限なら登録順、期限なしの既存分を最後に使う。
 
-[ShopWallet](../app/Services/ShopWallet.php) は利用者行をロックし、購入単位の残量を `shop_coin_lots`、使用・失効の内訳を `shop_coin_allocations`、残高を `shop_coin_entries` に記録する。定期処理は毎分、期限に達した未処理分を100行まで抽出して対象者ごとに精算する。残高照会時・支払前にも精算するため定期処理が遅れても期限切れ分は使えない。失効は `expiry` として取引履歴に表示する。
+[ShopWallet](../web/app/Services/ShopWallet.php) は利用者行をロックし、購入単位の残量を `shop_coin_lots`、使用・失効の内訳を `shop_coin_allocations`、残高を `shop_coin_entries` に記録する。定期処理は毎分、期限に達した未処理分を100行まで抽出して対象者ごとに精算する。残高照会時・支払前にも精算するため定期処理が遅れても期限切れ分は使えない。失効は `expiry` として取引履歴に表示する。
 
 ### 運営からの無償コイン
 
@@ -162,7 +162,7 @@ Checkoutの作成時は価格の指定方法にかかわらず `allowed_payment_
 
 「お支払いはまだ完了していません」と表示されたら、[Stripeの本番ログ](https://dashboard.stripe.com/workbench/logs)で `POST /v1/checkout/sessions` の取引番号と応答を確認する。旧指定で作成を拒否され、セッションも支払いもないことを確認できた注文は、修正反映後に「ショップに戻る」からプランを選び直す。[同じ注文の再送](https://docs.stripe.com/api/idempotent_requests)では過去のエラーが返る場合がある。通信断などで決済状況が不明なときは、新規購入を案内せず元の注文を照合する。
 
-[StripeCheckout](../app/Services/StripeCheckout.php) は注文を pending で先に保存し、取引ごとに同じ冪等キーを使用してロックの外で決済を開始する。既存セッションがあれば照会する。戻りURLのGETでは付与しない。署名確認済みWebhook、明細表示時の自動照合、本人が支払いを再開したときのStripe照会で同じ確定処理を使い、注文・購入者・モード・金額・円建て・支払い済み状態・外部決済番号を照合する。途中離脱しても通知で確定する。[Stripeの決済確定ガイド](https://docs.stripe.com/checkout/fulfillment)
+[StripeCheckout](../web/app/Services/StripeCheckout.php) は注文を pending で先に保存し、取引ごとに同じ冪等キーを使用してロックの外で決済を開始する。既存セッションがあれば照会する。戻りURLのGETでは付与しない。署名確認済みWebhook、明細表示時の自動照合、本人が支払いを再開したときのStripe照会で同じ確定処理を使い、注文・購入者・モード・金額・円建て・支払い済み状態・外部決済番号を照合する。途中離脱しても通知で確定する。[Stripeの決済確定ガイド](https://docs.stripe.com/checkout/fulfillment)
 
 - `composer install`、差分migration、フロントの再ビルドが必要。接続先に合わせて `APP_URL`、`STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET` を設定する。本番はHTTPSと本番鍵を使う。試験環境と本番の鍵・通知先を混ぜない。
 - 本番の `STRIPE_SECRET_KEY` は通常鍵（`sk_live_`）と制限付き鍵（`rk_live_`）に対応する。制限付き鍵にはCheckout Sessionの作成・取得権限が必要。商品登録に使う場合は下記の登録権限も確認する。`php artisan tinker --execute='dump(\App\Services\StripeCheckout::enabled());'` で受付設定を確認できる。ここではStripeへの接続や鍵の権限までは検証しない。
@@ -171,23 +171,23 @@ Checkoutの作成時は価格の指定方法にかかわらず `allowed_payment_
 
 ### Hivee本番のコイン商品登録
 
-[登録コマンド](../app/Console/Commands/RegisterStripeCoins.php) は `APP_ENV=production` と `STRIPE_SECRET_KEY` を使い、接続先がHivee本番であることを照合する。アカウントと商品・デフォルト価格の参照、登録時は商品・価格の作成権限が必要。販売受付が停止中でも実行できる。
+[登録コマンド](../web/app/Console/Commands/RegisterStripeCoins.php) は `APP_ENV=production` と `STRIPE_SECRET_KEY` を使い、接続先がHivee本番であることを照合する。アカウントと商品・デフォルト価格の参照、登録時は商品・価格の作成権限が必要。販売受付が停止中でも実行できる。
 
-1. 本番のプロジェクト直下で `php artisan shop:stripe-coins` を実行する。参照のみで、[販売プラン](../config/shop.php)ごとに税込円と登録状況を表示する。
+1. 本番のプロジェクト直下で `php artisan shop:stripe-coins` を実行する。参照のみで、[販売プラン](../web/config/shop.php)ごとに税込円と登録状況を表示する。
 2. サンドボックスと同じ商品税コード `txcd_10000000`、単発・日本円・内税、基本数とボーナス数、販売条件を本番でも使うことを確認する。`php artisan shop:stripe-coins --apply` で内容を確認し、登録する場合に限り `yes` と入力する。
 3. 再度 `php artisan shop:stripe-coins` を実行し、全プランに本番Price IDがあることを確認する。最後のJSONは「基本数:税込円:ボーナス数」とPrice IDの対応表。途中で失敗したときも先に登録状況を再確認する。合致する商品は再利用し、同名・同じ基本数・同じ商品IDで重複や条件違いがあれば書き込み前に中止する。既存商品の更新・削除は行わない。
 
-商品登録だけでは本番Checkoutは登録価格に切り替わらない。本番は従来どおり `price_data` を使う。コマンドは販売開始、Stripe Taxの設定変更、決済、コイン付与、Webhookの変更を行わない。[通信を模擬した登録テスト](../tests/Feature/RegisterStripeCoinsTest.php)
+商品登録だけでは本番Checkoutは登録価格に切り替わらない。本番は従来どおり `price_data` を使う。コマンドは販売開始、Stripe Taxの設定変更、決済、コイン付与、Webhookの変更を行わない。[通信を模擬した登録テスト](../web/tests/Feature/RegisterStripeCoinsTest.php)
 
 ### Hiveeサンドボックスの税込コイン決済
 
 - Hiveeサンドボックスではコイン10商品に[電子サービス一般](https://docs.stripe.com/tax/tax-codes)（`txcd_10000000`）を指定し、単発・日本円・内税の価格を登録した。Stripe Taxのテスト用所在地は大阪市北区梅田（〒530-0001）、有効なテスト登録は日本の標準登録。本番の税区分や登録状況は別途確認する。
 - `APP_ENV=local` または `testing` で同じサンドボックスのテスト鍵を使い、`SHOP_STRIPE_SANDBOX_CATALOG_FROM` に利用開始時点のUnix秒を一度だけ設定する。未設定時・切替前の注文・本番では従来の `price_data` を使う。すでに作成済みのCheckout Sessionには自動税計算を後付けしない。
-- 切替後は[ショップ設定](../config/shop.php)の `sandbox_prices` から基本数・税込円・ボーナス数が一致するPrice IDを選ぶ。注文ごとに1点、カード払い、`automatic_tax.enabled=true`、通貨変換なし。金額や特典を改定するときは対応する商品・価格を登録し、対応表に追加する。再送に備え、過去の対応と切替時刻は維持する。一致しない場合は注文作成前に受付を止める。
+- 切替後は[ショップ設定](../web/config/shop.php)の `sandbox_prices` から基本数・税込円・ボーナス数が一致するPrice IDを選ぶ。注文ごとに1点、カード払い、`automatic_tax.enabled=true`、通貨変換なし。金額や特典を改定するときは対応する商品・価格を登録し、対応表に追加する。再送に備え、過去の対応と切替時刻は維持する。一致しない場合は注文作成前に受付を止める。
 - 日本のテスト住所で2,000＋100コインの税計算を行い、税込3,200円（税抜2,909円、内税291円、`standard_rated`）を確認した。Checkoutの作成直後は住所入力待ちになる。実際の連携確認では、テスト決済完了後に署名付きWebhookが届き、2,100コインが一度だけ付与されることを確かめる。
 
 ## 検証
 
 専用のMariaDB 11.8で `database/schema/current_schema.sql` とテスト用の品目から、決済・宝箱・運営報酬・工房の4本の差分migrationを確認した。注文受付日時は入金時の更新で変わらない定義になる。管理画面の取引履歴は価格改定後も元の単価と消費前後の残高を表示する。まとめ買いは通常単価を載せ、割引後の総額は実際の残高の増減で確認する。
 
-[ショップのAPI・取引テスト](../tests/Feature/ShopCheckoutTest.php) は通常のPHPUnitで実行する。並列試験では、専用MariaDBを空の状態で用意し、ソケットを `/tmp/hivee-shop-mysql.*/socket/mysqld.sock`、DB名を `shop_test` にする。`SHOP_TEST_SOCKET` をそのソケットに設定し、`php vendor/bin/phpunit --filter test_concurrent_retries_and_competing_purchases` を単独実行する。独立したPHPプロセスで同一決済の再送と、残高を取り合う別注文を検証する。
+[ショップのAPI・取引テスト](../web/tests/Feature/ShopCheckoutTest.php) は通常のPHPUnitで実行する。並列試験では、専用MariaDBを空の状態で用意し、ソケットを `/tmp/hivee-shop-mysql.*/socket/mysqld.sock`、DB名を `shop_test` にする。`SHOP_TEST_SOCKET` をそのソケットに設定し、`php vendor/bin/phpunit --filter test_concurrent_retries_and_competing_purchases` を単独実行する。独立したPHPプロセスで同一決済の再送と、残高を取り合う別注文を検証する。

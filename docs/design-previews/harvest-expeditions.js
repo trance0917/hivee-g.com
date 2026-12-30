@@ -1,5 +1,6 @@
+/* Web 版の素材とスタイルは共通資料から web/ を参照する。 */
 // この操作見本はワールドの画面キャプチャとサンプルデータを使用する。
-const assets = '../../public/assets/images/';
+const assets = '../../web/public/assets/images/';
 // 村詳細と収穫結果で同じ品名・画像・地形のレアリティを使う。
 // 素材の差し替え後も品目コードは各枠のまま、表示名を地形別ドロップ一覧に合わせる。
 const plainDrops=[

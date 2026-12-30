@@ -14,22 +14,23 @@ use ZipArchive;
 #[Description('開発資料・ソース・定義・静的素材のみを共有用ZIPに保存する')]
 class ProjectDump extends Command
 {
+    // ZIP 内もリポジトリと同じ配置にし、親階層の共有対象は資料だけに限定する。
     // database/ や public/ の丸ごと収録は避ける。SQLite本体、アップロード、キャッシュ、ビルド出力は共有しない。
     private const FOLDERS = [
-        'app', 'config', 'docs', 'resources', 'routes', 'tests',
-        'database/factories', 'database/migrations', 'database/seeders',
-        'public/assets', 'public/world-notices',
+        'web/app', 'web/config', 'docs', 'web/resources', 'web/routes', 'web/tests',
+        'web/database/factories', 'web/database/migrations', 'web/database/seeders',
+        'web/public/assets', 'web/public/world-notices',
     ];
 
     private const FILES = [
-        'AGENTS.md', 'README.md', 'artisan', 'composer.json', 'composer.lock', 'package.json', 'package-lock.json',
-        'tsconfig.json', 'vite.config.js', 'phpunit.xml', 'bootstrap/app.php', 'bootstrap/providers.php',
+        'AGENTS.md', 'README.md', 'web/artisan', 'web/composer.json', 'web/composer.lock', 'web/package.json', 'web/package-lock.json',
+        'web/tsconfig.json', 'web/vite.config.js', 'web/phpunit.xml', 'web/bootstrap/app.php', 'web/bootstrap/providers.php',
         // 初期マスタのSQLとJSONだけを明示し、別途置かれたDBダンプは対象にしない。
-        'database/schema/current_schema.sql', 'database/data/2026_11_30_terrain_harvest.json',
-        'database/data/2026_12_01_terrain_epics.sql', 'database/data/2026_12_08_harvest_descriptions.json',
+        'web/database/schema/current_schema.sql', 'web/database/data/2026_11_30_terrain_harvest.json',
+        'web/database/data/2026_12_01_terrain_epics.sql', 'web/database/data/2026_12_08_harvest_descriptions.json',
         // 地図出力のテストが読むソースだけを含める。転送用JSONと復旧SQLは収録しない。
-        'database/export-world-map.mjs',
-        'public/index.php', 'public/favicon.ico', 'public/robots.txt',
+        'web/database/export-world-map.mjs',
+        'web/public/index.php', 'web/public/favicon.ico', 'web/public/robots.txt',
     ];
 
     public function handle(): int
@@ -42,14 +43,15 @@ class ProjectDump extends Command
             return self::FAILURE;
         }
 
+        $root = dirname(base_path());
         try {
             foreach (self::FILES as $file) {
-                if (is_file(base_path($file))) {
+                if (is_file($root.'/'.$file)) {
                     $this->add($zip, $file);
                 }
             }
             foreach (self::FOLDERS as $folder) {
-                $dir = base_path($folder);
+                $dir = $root.'/'.$folder;
                 if (! is_dir($dir) || is_link($dir)) {
                     continue;
                 }
@@ -81,7 +83,7 @@ class ProjectDump extends Command
     private function add(ZipArchive $zip, string $file): void
     {
         // 親ディレクトリごとリンクに差し替えられている場合も実体を取り込まない。
-        $source = str_replace('/', DIRECTORY_SEPARATOR, base_path($file));
+        $source = str_replace('/', DIRECTORY_SEPARATOR, dirname(base_path()).'/'.$file);
         if (is_link($source) || realpath($source) !== $source) {
             return;
         }

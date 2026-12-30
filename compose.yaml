@@ -1,0 +1,44 @@
+# 既存の Windows 用 Docker 環境と同じプロジェクト名、Redis ボリューム、ポートを使う。
+name: hivee-gcom
+x-base: &base ${HIVEE_DOCKER_DIR:-D:/data/git/docker/hivee-g.com}/docker-compose.yml
+# Laravel のルートを維持し、Nginx、cron、Vite、常駐処理の実行先を揃える。
+x-web: &web
+  type: bind
+  source: ./web
+  target: /data/hivee-g.com
+  bind:
+    create_host_path: false
+
+services:
+  php:
+    extends: {file: *base, service: php}
+    volumes:
+      - *web
+      # 仕様テストと共有 ZIP はリポジトリ直下の資料も読む。
+      - ./docs:/data/docs:ro
+      - ./AGENTS.md:/data/AGENTS.md:ro
+      - ./README.md:/data/README.md:ro
+  web:
+    extends: {file: *base, service: web}
+    volumes: [*web]
+  cron:
+    extends: {file: *base, service: cron}
+    volumes: [*web]
+  reverb:
+    extends: {file: *base, service: reverb}
+    volumes: [*web]
+  horizon:
+    extends: {file: *base, service: horizon}
+    volumes: [*web]
+  vite:
+    extends: {file: *base, service: vite}
+    volumes: [*web]
+  redis:
+    extends: {file: *base, service: redis}
+  certbot:
+    extends: {file: *base, service: certbot}
+  mailpit:
+    extends: {file: *base, service: mailpit}
+
+volumes:
+  redis_data:

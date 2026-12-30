@@ -1,7 +1,8 @@
+/* Web 版の素材とスタイルは共通資料から web/ を参照する。 */
 // 画面検討用の架空データ。ゲーム本体への通信、報酬の付与、既読更新は行わない。
 const $ = selector => document.querySelector(selector);
 const icon = id => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
-const assets = '../../public/assets/images/';
+const assets = '../../web/public/assets/images/';
 const num = value => value.toLocaleString('ja-JP');
 const villages = ['ヒミツ村', '風見の村', '朝露の村', '木漏れ日村', '星降り村'];
 const people = [

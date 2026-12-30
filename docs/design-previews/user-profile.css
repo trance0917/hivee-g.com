@@ -1,3 +1,4 @@
+/* Web 版の素材とスタイルは共通資料から web/ を参照する。 */
 *{box-sizing:border-box}
 :root{--ink:#3a3228;--muted:#736850;--line:#dbceb7;--gold:#91723b;--green:#395847;--paper:#fffaf0;color-scheme:light}
 body{margin:0;color:var(--ink);font:15px/1.5 "Yu Mincho",YuMincho,"Hiragino Mincho ProN",serif;background:#e3e6d8}
@@ -11,7 +12,7 @@ nav{top:10px;left:10px;display:flex;padding:3px;gap:3px;border-radius:6px;backgr
 dialog{width:min(820px,calc(100% - 32px));padding:0;max-height:calc(100dvh - 50px);overflow:auto;border:1px solid #c7a56a;border-radius:10px;background:linear-gradient(115deg,#fffdf7,#f9f3e6);box-shadow:0 12px 45px #42372847;color:var(--ink);scrollbar-width:thin}
 dialog::backdrop{background:#ece7d840;backdrop-filter:blur(2px)}
 .framehead{position:sticky;top:0;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:9px 17px 8px 31px;border-bottom:1px solid var(--line);background:#fcf8ed}
-.framehead:before{content:"";position:absolute;inset:0 auto auto 0;width:34px;height:34px;background:url(../../public/assets/images/decoration-a-corner-tl.png) left top/contain no-repeat;pointer-events:none}
+.framehead:before{content:"";position:absolute;inset:0 auto auto 0;width:34px;height:34px;background:url(../../web/public/assets/images/decoration-a-corner-tl.png) left top/contain no-repeat;pointer-events:none}
 h1{font-size:19px;font-weight:600;letter-spacing:.1em}h1:focus{outline:none}.framehead button{width:30px;height:30px;border:0;background:transparent;font-size:22px;color:var(--muted)}
 .pages{padding:0 23px 15px}.person{display:flex;align-items:center;gap:13px;padding:13px 1px 12px;border-bottom:1px solid var(--line)}
 .avatar{width:56px;height:56px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(at 35% 25%,#fcf3d0,#b7c49e);border:2px solid #fff9e9;outline:1px solid #afa581;overflow:hidden;color:#435c45;font-size:24px}.avatar img{width:87%;height:87%;object-fit:contain}

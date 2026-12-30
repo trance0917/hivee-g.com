@@ -39,8 +39,8 @@
 
 ## 保存と取得
 
-地形の追加後に[素材への差し替え](../database/data/2026_12_25_harvest_materials.json)を適用する。初回は共通エピック12品の名称・説明を変更する。[続く差し替え](../database/data/2026_12_26_harvest_materials.json)で深海の共通エピックは竜涎香になり、深淵灯の真珠は深海の採集スーパーレアに移る。[11地形の差し替え](../database/data/2026_12_26_terrain_materials_and_epics.json)で霊峰はミスリル、大農場はローヤルゼリーになる。品目IDとコードは引き続き各枠で維持する。
+地形の追加後に[素材への差し替え](../web/database/data/2026_12_25_harvest_materials.json)を適用する。初回は共通エピック12品の名称・説明を変更する。[続く差し替え](../web/database/data/2026_12_26_harvest_materials.json)で深海の共通エピックは竜涎香になり、深淵灯の真珠は深海の採集スーパーレアに移る。[11地形の差し替え](../web/database/data/2026_12_26_terrain_materials_and_epics.json)で霊峰はミスリル、大農場はローヤルゼリーになる。品目IDとコードは引き続き各枠で維持する。
 
 品目名と説明を `items.name`、`items.description` に保存する。分類は収穫物、単体重量は `items.unit_weight` で管理する。地形ごとの収穫品は通常の6枠も共通エピックも `terrain_harvest_items` に置く。共通エピックには `specialty = NULL`、`rarity = 'epic'` を指定し、`item_id` で品目を参照する。一意索引では生成列 `specialty_key` がNULLを0として比較するので、同じ地形に共通エピックを二重登録できない。
 
-共通エピックの現在の割当は `terrain_harvest_items` を `rarity = 'epic'` で絞って確認する。[初期登録SQL](../database/data/2026_12_01_terrain_epics.sql)は移行途中の列を前提とするため、適用済みの環境で直接実行しない。追加分は[6地形の定義](../database/data/2026_12_22_fantasy_terrains.json)・[湖の定義](../database/data/2026_12_22_lake_terrain.json)・[墓地の定義](../database/data/2026_12_22_cemetery_terrain.json)を参照する。
+共通エピックの現在の割当は `terrain_harvest_items` を `rarity = 'epic'` で絞って確認する。[初期登録SQL](../web/database/data/2026_12_01_terrain_epics.sql)は移行途中の列を前提とするため、適用済みの環境で直接実行しない。追加分は[6地形の定義](../web/database/data/2026_12_22_fantasy_terrains.json)・[湖の定義](../web/database/data/2026_12_22_lake_terrain.json)・[墓地の定義](../web/database/data/2026_12_22_cemetery_terrain.json)を参照する。

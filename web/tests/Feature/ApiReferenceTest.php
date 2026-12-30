@@ -9,8 +9,9 @@ final class ApiReferenceTest extends TestCase
 {
     public function test_game_and_settings_api_routes_match_reference_tables(): void
     {
+        // API 仕様は Web・iOS・Android 共通のため Laravel の一階層上に置く。
         // 表の先頭列だけを契約一覧とする。サンプル本文やHorizon等の管理パッケージは数えない。
-        preg_match_all('~^\| `([A-Z]+ /(?:settings/)?api/[^\x60 ]+)` \|~m', file_get_contents(base_path('docs/API.md')), $matches);
+        preg_match_all('~^\| `([A-Z]+ /(?:settings/)?api/[^\x60 ]+)` \|~m', file_get_contents(dirname(base_path()).'/docs/API.md'), $matches);
         $documented = $matches[1];
         $registered = [];
         foreach (Route::getRoutes() as $route) {

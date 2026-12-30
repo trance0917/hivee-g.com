@@ -5,8 +5,8 @@
 <a id="operations"></a>
 ## 開催と再開の手順
 
-1. `2026_12_16_100000_create_world_bosses.php` で素材32品、持ち込み品12品、回復品4品と討伐用テーブルを用意する。[初期素材の改名](../database/migrations/2026_12_17_010000_rename_initial_boss_materials.php)と[妖怪への移行](../database/migrations/2026_12_20_070000_rename_yokai_bosses.php)を含む差分を適用する。旧標準名の素材は倉庫に持っている分も新しい名前になり、開催履歴と獲得結果にも反映される。開催登録は別途行う。持ち込み品と回復品は[初期価格の移行](../database/migrations/2026_12_22_060000_initialize_boss_supply_prices.php)とショップの販売設定で購入できる。
-2. `2026_12_17_020000_create_boss_templates.php` と[村の領域の移行](../database/migrations/2026_12_19_030000_add_village_territories.php)を含む最新の差分を適用する。討伐の地形ボーナス判定には `villages.center_village_id` が必要。管理画面 `/settings/bosses` の開催一覧から「追加」または「複製」を開く。実在するH3マスと初戦を含む期間、予告、強さ、抽選率を確認し、「出現を登録」を押す。同じマスで予告・出現期間は重複できない。
+1. `2026_12_16_100000_create_world_bosses.php` で素材32品、持ち込み品12品、回復品4品と討伐用テーブルを用意する。[初期素材の改名](../web/database/migrations/2026_12_17_010000_rename_initial_boss_materials.php)と[妖怪への移行](../web/database/migrations/2026_12_20_070000_rename_yokai_bosses.php)を含む差分を適用する。旧標準名の素材は倉庫に持っている分も新しい名前になり、開催履歴と獲得結果にも反映される。開催登録は別途行う。持ち込み品と回復品は[初期価格の移行](../web/database/migrations/2026_12_22_060000_initialize_boss_supply_prices.php)とショップの販売設定で購入できる。
+2. `2026_12_17_020000_create_boss_templates.php` と[村の領域の移行](../web/database/migrations/2026_12_19_030000_add_village_territories.php)を含む最新の差分を適用する。討伐の地形ボーナス判定には `villages.center_village_id` が必要。管理画面 `/settings/bosses` の開催一覧から「追加」または「複製」を開く。実在するH3マスと初戦を含む期間、予告、強さ、抽選率を確認し、「出現を登録」を押す。同じマスで予告・出現期間は重複できない。
 3. Laravelのスケジューラを稼働させる。`routes/console.php` が10秒ごとに索引を使う1回の照会で対象の有無を確認し、戦闘・精算・帰着のいずれかが必要な時だけ `php artisan world:bosses` を起動する。停止後もスケジューラ再開で追いつく。単発実行でも同じ未処理分を進められる。既定の `--batch=100 --seconds=8` は各種類の取得件数と次の繰り返しに進む目安。処理中のトランザクションを途中終了させない。
 4. 出現案内にはスケジューラに加えてキューワーカーとReverbが必要。`php artisan schedule:list -v` で `world:boss-appearances`（30秒ごと）を確認する。これは定期処理の名前で、`php artisan world:bosses` の手動実行では案内は流れない。配信時点で出現から120秒以上たっている場合や討伐済みの場合は案内を省く。未配信でも開催中のボスは全国一覧から探せる。
 5. `/world` の地図で予告・ボスを確認する。開催中に派遣し、参加後は「遠征手帳」から履歴、結果、専用チャット、駐屯中の回復を開く。
@@ -38,7 +38,7 @@
 - 管理画面で、出現ごとにボス、マス、出現開始・終了日時、戦闘間隔（15・30・60分）、強さ、ダメージ倍率、攻撃1回のEXP、報酬を設定する。同名のボスでも別の出現ならHP・貢献・報酬を分ける。
 - 出現ごとに管理画面で終了日と終了時刻を指定する。終了時刻は日本時間の0時〜23時から1時間単位で選ぶ（分は00固定、全24択）。21時を含めどの時刻も同じ扱いとし、標準時刻は設けない。戦闘間隔の15・30・60分とは別の設定。
 - 予告ありの場合はボスごとに出現の1〜7日前を1日刻み、または3〜23時間前を1時間刻みで選ぶ。予告なしのゲリラ出現も可能。第一発見者の記録・特典や、ゲリラ限定の報酬補正は設けない。
-- **地図の予告**　予告中のマスには共通の[魔獣アイコン](../public/assets/images/map-markers/boss-preview.png)を黒に近いグレーの単色で表示する。地図上に「出現予告」の文字とHPゲージは出さない。出現後、地図の次の更新で縮尺に応じた開催中の表示に切り替わる。
+- **地図の予告**　予告中のマスには共通の[魔獣アイコン](../web/public/assets/images/map-markers/boss-preview.png)を黒に近いグレーの単色で表示する。地図上に「出現予告」の文字とHPゲージは出さない。出現後、地図の次の更新で縮尺に応じた開催中の表示に切り替わる。
 - **予告中の詳細**　アイコンを選ぶと「出現予告」と表示され、ボス名・出現時刻・HP・[報酬の条件とドロップ率](#drop-guide)を出現前に確認できる。妖精を派遣できるのは出現後。
 - **出現中**　ズーム11以上では強さに応じてボスの大きさを変え、頭上に残りHPゲージを表示する。ボス本体をタップすると威嚇し、詳細を開く。11未満では本体・HP・到着数を隠し、予告と同じ形の赤い魔獣マークをマスの中心に置く。タップすると直接詳細を開く。
 - ボスは精霊樹、待機中の妖精、所属村のユーザーと同じ方角（初期表示で左下）を向く。待機・威嚇ともに地図の回転や傾きに合わせて見える角度が変わる。
@@ -139,7 +139,7 @@
 | 武器・攻撃力 | ＋10% | ＋20% | ＋35% | ＋50% |
 | 防具1部位・最大HP | ＋2% | ＋4% | ＋6% | ＋8% |
 
-- [初期武器4品](INVENTORY.md#武器)には[討伐の初回移行](../database/migrations/2026_12_16_100000_create_world_bosses.php)で `boss_attack_pct` ＋10%を設定する。両系統に適用し、重量上限と得意系統の収穫効果は維持する。
+- [初期武器4品](INVENTORY.md#武器)には[討伐の初回移行](../web/database/migrations/2026_12_16_100000_create_world_bosses.php)で `boss_attack_pct` ＋10%を設定する。両系統に適用し、重量上限と得意系統の収穫効果は維持する。
 - 武器は1回の攻撃力を上げる。攻撃回数による武器の分類は設けない。複数回の攻撃はすべて同じ巡回順で1回ずつ処理する。
 - 防具は頭・服・腕・ベルト・靴の5部位を想定。割合は加算し、エピック5部位なら最大HP＋40%。お守りとセット効果はこの試算に含めない。防具の着用で増えるのは上限だけ。着脱で回復させず、外したときは現在HPを新しい上限以内に収める。
 - 数値は品目ごとの効果として設定する。グレードは初期値の目安で、同じグレードの全装備に計算時に自動加算しない。
@@ -160,7 +160,7 @@
 
 討伐への**出発時**は雫を使う前の装備込み最大HPの50%以上が必要。雫は派遣中の上限だけを増やし、現在HPは増やさない。現地では自然回復しないが、**HPが1以上**あれば次の戦闘に参加できる。例として、最大HP100で戦闘後にHP12が残った妖精は、回復しなくてもHP12で次の戦闘に進める。帰着して再派遣する場合は再びHP50以上が必要。
 
-[討伐詳細](../resources/js/pages/world/components/bosses/BossBoard.tsx)は駐屯中の派遣候補が次に自然回復する時刻に候補を再取得する。サーバーが返したHPと経路・到着条件で派遣可否を更新する。回復待ち中に地図が同じ開催の署名を更新していれば最新の署名を使う。取得できずに期限が切れた場合は地図で選び直す。
+[討伐詳細](../web/resources/js/pages/world/components/bosses/BossBoard.tsx)は駐屯中の派遣候補が次に自然回復する時刻に候補を再取得する。サーバーが返したHPと経路・到着条件で派遣可否を更新する。回復待ち中に地図が同じ開催の署名を更新していれば最新の署名を使う。取得できずに期限が切れた場合は地図で選び直す。
 
 | 状態 | 自然回復 | 回復品の使用 |
 |---|---|---|
@@ -198,7 +198,7 @@
 
 - 攻撃力はレベル、装備、アイテム、所属村の地形に依存する。狩猟系と採集系で基礎攻撃力は同じ。ボスごとの系統相性でダメージを変える。
 - 攻撃ごとに妖精の通常EXPを積み上げ、帰着時にまとめて付与する。討伐成功時に、同一開催・妖精ごとに再派遣分も含めた戦闘EXPを合算し、20%を小数点以下切り捨てで追加付与する。先に帰着していても対象。攻撃できなかった回には戦闘EXPは付かない。
-- 貢献率は、同じ出現個体に対してそのユーザーの全妖精が実際に削ったHPの累計を、ボスの最大HPで割って求める。残りHP10に500ダメージの攻撃を当てても計上は10。とどめは記録する。抽選権は丸め前の値で判定し、0.999%は1%未満として扱う。 本人戦績・個人順位・村別順位は[小数第3位以下を切り捨てて表示](../resources/js/pages/world/components/bosses/bossProgress.ts)する。最大HP100,000なら999ダメージで0.99%、1,000で1.00%。
+- 貢献率は、同じ出現個体に対してそのユーザーの全妖精が実際に削ったHPの累計を、ボスの最大HPで割って求める。残りHP10に500ダメージの攻撃を当てても計上は10。とどめは記録する。抽選権は丸め前の値で判定し、0.999%は1%未満として扱う。 本人戦績・個人順位・村別順位は[小数第3位以下を切り捨てて表示](../web/resources/js/pages/world/components/bosses/bossProgress.ts)する。最大HP100,000なら999ダメージで0.99%、1,000で1.00%。
 - 「参加貢献ドロップ」は参加と貢献で品目を共有し、各列の割合を別々に設定する。「討伐ドロップ」は独立した品目と割合を持つ。各表1品以上。等級ごとの品数や必須等級は設けない。ノーマル1品のみ、ノーマル2品とエピック2品、レア4品とエピック4品などを設定できる。同じ品目IDは同じ表に1度だけ登録でき、両表に指定してもよい。
 - 参加・貢献・討伐の提供割合は各列とも0〜100%を0.1%刻みで設定し、各列の合計を100%にする。開催データの `rules.rates` は百分率のまま保持し、地形補正前の重みは0.1%を1口、100%を1,000口として扱う。抽選とガイドには[地形ボーナス](GAME_RULES.md#territory-bonus)を反映した共通の重みを使う。
 - 標準設定では各表に等級ごと1品ずつを用意する。通常素材はボスの部位や分泌物、身に着けているものを使う。霊的素材はボスの姿や顔を描かず、出現地の色や光、ボスにまつわる現象を意匠にする。
@@ -241,16 +241,16 @@
 
 ## 初期4体と標準設定
 
-数値の出典は[ボスの標準設定](../app/Services/Bosses/Catalog.php)。強さと補正前の提供割合は[開催一覧から登録](#operations)した各開催の設定を使う。
+数値の出典は[ボスの標準設定](../web/app/Services/Bosses/Catalog.php)。強さと補正前の提供割合は[開催一覧から登録](#operations)した各開催の設定を使う。
 
-地図の3Dモデルと討伐画面のイラストは、同じボスコードで選ぶ。[素材の対応表](../resources/boss-assets.json)で既存コードを妖怪名に対応させ、`public/assets/images/bosses/` に同じファイル名でGLBとWebPを置く。妖怪への変更で初期4体のコード・標準地形・戦闘の初期値・抽選率は変わらない。
+地図の3Dモデルと討伐画面のイラストは、同じボスコードで選ぶ。[素材の対応表](../web/resources/boss-assets.json)で既存コードを妖怪名に対応させ、`public/assets/images/bosses/` に同じファイル名でGLBとWebPを置く。妖怪への変更で初期4体のコード・標準地形・戦闘の初期値・抽選率は変わらない。
 
 | 妖怪 | 読み | コード | 地図用モデル | 見分け方 |
 | --- | --- | --- | --- | --- |
-| [衣蛸](../public/assets/images/bosses/koromodako.webp) | ころもだこ | `tomori` | [koromodako.glb](../public/assets/images/bosses/koromodako.glb) | 深海に広がる紫の衣と金色の光 |
-| [栄螺鬼](../public/assets/images/bosses/sazae-oni.webp) | さざえおに | `shio` | [sazae-oni.glb](../public/assets/images/bosses/sazae-oni.glb) | 紅い大ばさみと珊瑚を背負った巻き貝 |
-| [山童](../public/assets/images/bosses/yamawaro.webp) | やまわろ | `gonta` | [yamawaro.glb](../public/assets/images/bosses/yamawaro.glb) | 赤い鉢巻と木の大槌 |
-| [烏天狗](../public/assets/images/bosses/karasu-tengu.webp) | からすてんぐ | `yuki` | [karasu-tengu.glb](../public/assets/images/bosses/karasu-tengu.glb) | 黒い翼と山伏の装束 |
+| [衣蛸](../web/public/assets/images/bosses/koromodako.webp) | ころもだこ | `tomori` | [koromodako.glb](../web/public/assets/images/bosses/koromodako.glb) | 深海に広がる紫の衣と金色の光 |
+| [栄螺鬼](../web/public/assets/images/bosses/sazae-oni.webp) | さざえおに | `shio` | [sazae-oni.glb](../web/public/assets/images/bosses/sazae-oni.glb) | 紅い大ばさみと珊瑚を背負った巻き貝 |
+| [山童](../web/public/assets/images/bosses/yamawaro.webp) | やまわろ | `gonta` | [yamawaro.glb](../web/public/assets/images/bosses/yamawaro.glb) | 赤い鉢巻と木の大槌 |
+| [烏天狗](../web/public/assets/images/bosses/karasu-tengu.webp) | からすてんぐ | `yuki` | [karasu-tengu.glb](../web/public/assets/images/bosses/karasu-tengu.glb) | 黒い翼と山伏の装束 |
 
 | 地形 | ボス | HP | 反撃 | 狩猟倍率 | 採集倍率 | 1撃のEXP | 通常素材（ノーマルから順） |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -307,7 +307,7 @@
 
 ## 検証状況と継続確認
 
-過去の検証では [WorldBossTest.php](../tests/Feature/WorldBossTest.php) で出現範囲、締切、停止中の複数回の再開、戦闘不能、未使用品返却、倉庫付与の失敗と再試行、チャットの権限と閉室などを確認した。SQLiteメモリ上の合成データで500開催×50体×8撃の戦闘計算を実行し、50体の1戦あたりSQLが7回以内であることを検証。実ユーザーの同時接続やMySQLでの配布・通知を含む所要時間は別途測る。
+過去の検証では [WorldBossTest.php](../web/tests/Feature/WorldBossTest.php) で出現範囲、締切、停止中の複数回の再開、戦闘不能、未使用品返却、倉庫付与の失敗と再試行、チャットの権限と閉室などを確認した。SQLiteメモリ上の合成データで500開催×50体×8撃の戦闘計算を実行し、50体の1戦あたりSQLが7回以内であることを検証。実ユーザーの同時接続やMySQLでの配布・通知を含む所要時間は別途測る。
 
 同テストの `test_boss_rates_use_actual_terrain_and_first_dispatch_without_changing_event_rules` は、実際の出現地での補正、0.1%から0.105%への変化、ノーマルが0%になる上限、移籍後の表示と精算、開催設定の不変を対象にする。
 
@@ -321,7 +321,7 @@
 
 | 条件 | 期待する動作と現状 |
 | --- | --- |
-| 帰着処理が遅れている間に移籍 | [移籍処理](../app/Http/Controllers/Api/VillageTransferController.php)で所属を変更する前に、[帰着処理](../app/Services/Bosses/Settlement.php)で帰着予定時刻を過ぎた討伐を精算する。帰着から出発までは旧所属で回復し、移籍中は停止。新村への到着時から所属村の回復率を使う。 |
+| 帰着処理が遅れている間に移籍 | [移籍処理](../web/app/Http/Controllers/Api/VillageTransferController.php)で所属を変更する前に、[帰着処理](../web/app/Services/Bosses/Settlement.php)で帰着予定時刻を過ぎた討伐を精算する。帰着から出発までは旧所属で回復し、移籍中は停止。新村への到着時から所属村の回復率を使う。 |
 
 ### 全国一覧と出現案内の確認
 
@@ -331,7 +331,7 @@
 | 所属村のみ一致、駐屯地のみ一致、両方一致、どちらも一致しない4人で同じ出現を待つ | 前の3人のチャットに各1件。全員が全国一覧から地図に移動できる。村チャットの閲覧範囲は変わらない |
 | 収穫の範囲外にいるボスへ派遣する | 往復経路があって最終戦に間に合えば距離で拒否されない。収穫・駐屯の上限は変わらない |
 
-[一覧と派遣のテスト](../tests/Feature/WorldBossTest.php)・[地域別の配信テスト](../tests/Feature/BossAppearanceTest.php)・[チャット表示のテスト](../tests/bossAppearance.test.mjs)。実環境での確認状況は[ロードマップ](ROADMAP.md)で管理する。
+[一覧と派遣のテスト](../web/tests/Feature/WorldBossTest.php)・[地域別の配信テスト](../web/tests/Feature/BossAppearanceTest.php)・[チャット表示のテスト](../web/tests/bossAppearance.test.mjs)。実環境での確認状況は[ロードマップ](ROADMAP.md)で管理する。
 
 ### 継続して確認するシナリオ
 

@@ -14,22 +14,23 @@ final class ProjectDumpTest extends TestCase
         $root = sys_get_temp_dir().'/hivee-dump-'.bin2hex(random_bytes(8));
         $fs = new Filesystem;
         // 地図生成コードは共有し、実際の地図とプレイ記録のバックアップは共有しない。
-        $included = ['database/export-world-map.mjs', 'README.md', 'composer.lock', 'package-lock.json', 'docs/API.md', 'tests/test.php',
-            'database/schema/current_schema.sql', 'database/data/2026_12_01_terrain_epics.sql', 'public/assets/images/boss.glb'];
-        $excluded = ['storage/app/private/world-map.json', 'storage/app/private/play-backups/hivee.sql',
-            '.env', 'database/database.sqlite', 'database/backup.sql', 'bootstrap/cache/config.php',
-            'public/build/app.js', 'storage/app/public/avatar.png', 'public/assets/images/old.zip', 'docs/.env.local',
-            'database/data/backup.sql', 'resources/js/old.bk'];
+        $included = ['AGENTS.md', 'web/database/export-world-map.mjs', 'README.md', 'web/composer.lock', 'web/package-lock.json', 'docs/API.md', 'web/tests/test.php',
+            'web/database/schema/current_schema.sql', 'web/database/data/2026_12_01_terrain_epics.sql', 'web/public/assets/images/boss.glb'];
+        // モバイル側のファイルや親ディレクトリの設定も収録しない。
+        $excluded = ['.env', 'ios/App.swift', 'android/Main.kt', 'web/storage/app/private/world-map.json', 'web/storage/app/private/play-backups/hivee.sql',
+            'web/.env', 'web/database/database.sqlite', 'web/database/backup.sql', 'web/bootstrap/cache/config.php',
+            'web/public/build/app.js', 'web/storage/app/public/avatar.png', 'web/public/assets/images/old.zip', 'docs/.env.local',
+            'web/database/data/backup.sql', 'web/resources/js/old.bk'];
         try {
             foreach (array_merge($included, $excluded) as $file) {
                 $fs->dumpFile($root.'/'.$file, $file);
             }
-            $fs->symlink($root.'/storage/app/public', $root.'/public/storage');
-            $fs->symlink($root.'/.env', $root.'/docs/link.md');
-            $this->app->setBasePath($root);
-            $this->app->useStoragePath($root.'/storage');
+            $fs->symlink($root.'/web/storage/app/public', $root.'/web/public/storage');
+            $fs->symlink($root.'/web/.env', $root.'/docs/link.md');
+            $this->app->setBasePath($root.'/web');
+            $this->app->useStoragePath($root.'/web/storage');
             $this->artisan('project:dump')->assertSuccessful();
-            $paths = glob($root.'/storage/project-dump_*.zip');
+            $paths = glob($root.'/web/storage/project-dump_*.zip');
             $this->assertCount(1, $paths);
             $this->assertSame(0600, fileperms($paths[0]) & 0777);
             $zip = new ZipArchive;

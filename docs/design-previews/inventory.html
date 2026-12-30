@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Web 版の素材とスタイルは共通資料から web/ を参照する。 -->
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,8 +16,8 @@
   dialog { width: min(890px,calc(100vw - 30px)); border: 1px solid #c6a463; border-radius: 10px; padding: 0; overflow: visible; background: #fdfaf1; box-shadow: inset 0 0 0 3px #fffdf7,inset 0 0 0 4px #ecdbb9,0 15px 50px #43381e30; color: inherit; }
   dialog::backdrop { background: #fff8e966; backdrop-filter: blur(4px); }
   dialog::before, dialog::after { content: ""; position: absolute; z-index: 1; pointer-events: none; width: 57px; height: 66px; background: center/contain no-repeat; }
-  dialog::before { top: -11px; left: -12px; background-image: url('../../public/assets/images/decoration-b-corner-tl.png'); }
-  dialog::after { bottom: -10px; right: -12px; background-image: url('../../public/assets/images/decoration-b-corner-br.png'); }
+  dialog::before { top: -11px; left: -12px; background-image: url('../../web/public/assets/images/decoration-b-corner-tl.png'); }
+  dialog::after { bottom: -10px; right: -12px; background-image: url('../../web/public/assets/images/decoration-b-corner-br.png'); }
   .window { padding: 23px 30px 28px; max-height: 88dvh; overflow-y: auto; }
   header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ded0ae; padding: 0 0 12px; }
   h1,h2,p { margin: 0; }
@@ -69,8 +70,8 @@
   }
 </style>
 <nav aria-label="ワールドメニュー">
-  <img src="../../public/assets/images/menu/icon-home.png" alt="ホーム">
-  <img src="../../public/assets/images/menu/icon-user.png" alt="ユーザー">
+  <img src="../../web/public/assets/images/menu/icon-home.png" alt="ホーム">
+  <img src="../../web/public/assets/images/menu/icon-user.png" alt="ユーザー">
   <button id="open-inventory">インベントリ</button><span>ショップ</span>
 </nav>
 <dialog aria-labelledby="heading"><div class="window">
@@ -106,7 +107,7 @@
   const items = document.querySelector('.items');
   const detail = document.querySelector('.detail');
   function artwork(item) {
-    const img = new Image(); img.alt = ''; img.src = '../../public/assets/images/items/'+item.category+'/'+item.code+'.webp';
+    const img = new Image(); img.alt = ''; img.src = '../../web/public/assets/images/items/'+item.category+'/'+item.code+'.webp';
     return img;
   }
   function label(tag,cls,value) {

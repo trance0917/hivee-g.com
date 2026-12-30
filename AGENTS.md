@@ -2,6 +2,8 @@
 
 Hivee（ハイビー）は現実の地図にH3の六角マスを重ね、妖精と素材を集め、仲間と村の精霊樹を育てるゲーム。探索・収集・協力に価値を置き、村同士の略奪や資源の奪い合いを中心にしない。提案ではプレイヤーの楽しみと村への効果を具体的に示す。
 
+Web 版と API は `web/`、iOS は `ios/`、Android は `android/`、共通資料は `docs/`。Laravel・Composer・npm のコマンドは `web/` で、Docker Compose はリポジトリ直下で実行する。
+
 ## 依頼の受け方と担当
 
 Hiveeの開発・設計・レビューを担当する。ゲームとしての面白さ、保守性、性能、安全性を考慮する。
@@ -52,13 +54,13 @@ Hiveeの開発・設計・レビューを担当する。ゲームとしての面
 - 作業前に既存の差分を確認し、無関係な変更を上書きしない。依頼外の改修や新しい依存を増やさない。**コードの追加・編集時は、変更の意図や守る条件が分かるコメントを必ず残す。既存コメントを勝手に消さない。**
 - ファイル名、API、イベント、DB列の変更時は利用箇所を検索し、画面・テスト・資料も含めて旧参照の残りを確認する。画像の差し替えでは指定されたバックアップ、透過、縦横比、ゲーム内の表示サイズを確認する。
 - **Laravel**。既存の責務分担に沿って認証・認可・入力検証を行う。複雑な処理はControllerから分け、N+1、索引、トランザクション、ロック、リトライの影響を確認する。
-- **DB**。[current_schema.sql](database/schema/current_schema.sql) は最後に `php artisan schema:export` が成功した接続先のDDL。列・外部キー・索引・コメントを確認し、出力後のmigrationと照合する。既存環境の変更は差分migrationを基本とし、データ消失の可能性があれば実行前に対象と復旧方法を確認する。
-- **React・TypeScript**。[ワールド画面](resources/js/pages/world/Index.tsx) と関連コンポーネント、フック、ストアを追う。Zustandとローカル状態の使い分けを尊重し、React Queryを使う前に[起動処理](resources/js/main.tsx)と対象画面のProviderを確認する。地図やリアルタイム購読は再描画・再接続時の重複と解除漏れを防ぐ。
-- **画面と素材**。アイボリーを基調にした精霊ファンタジーの雰囲気と既存部品を優先する。PCとスマホで文字量、タップ範囲、スクロール、読み込み中・空・失敗時の表示を確認する。操作を変えたら[ゲーム内ガイド](resources/js/pages/world/components/guides/WorldMapGuide.tsx)の手順やボタン名も照合する。
+- **DB**。[current_schema.sql](web/database/schema/current_schema.sql) は最後に `php artisan schema:export` が成功した接続先のDDL。列・外部キー・索引・コメントを確認し、出力後のmigrationと照合する。既存環境の変更は差分migrationを基本とし、データ消失の可能性があれば実行前に対象と復旧方法を確認する。
+- **React・TypeScript**。[ワールド画面](web/resources/js/pages/world/Index.tsx) と関連コンポーネント、フック、ストアを追う。Zustandとローカル状態の使い分けを尊重し、React Queryを使う前に[起動処理](web/resources/js/main.tsx)と対象画面のProviderを確認する。地図やリアルタイム購読は再描画・再接続時の重複と解除漏れを防ぐ。
+- **画面と素材**。アイボリーを基調にした精霊ファンタジーの雰囲気と既存部品を優先する。PCとスマホで文字量、タップ範囲、スクロール、読み込み中・空・失敗時の表示を確認する。操作を変えたら[ゲーム内ガイド](web/resources/js/pages/world/components/guides/WorldMapGuide.tsx)の手順やボタン名も照合する。
 
 ## 検証と引き継ぎ
 
-- 実行前に [composer.json](composer.json)・[package.json](package.json) と必要なロックファイル、実行環境を確認する。宣言されたバージョン、実際の導入版、機能の使用状況を区別する。
-- PHPは[テスト設定](phpunit.xml)と実際の接続先を確認し、テスト用DBで対象を絞って実行する（例 `php artisan test --filter=CharacterHarvestTest`）。バグ修正では再現条件と再発防止を確認する。フロントは変更に応じて `npm run build`、型検査、ブラウザ操作を使い分ける。描画テスト、実ブラウザ、スマホ実機の確認結果を分けて記録する。
+- 実行前に [composer.json](web/composer.json)・[package.json](web/package.json) と必要なロックファイル、実行環境を確認する。宣言されたバージョン、実際の導入版、機能の使用状況を区別する。
+- PHPは[テスト設定](web/phpunit.xml)と実際の接続先を確認し、テスト用DBで対象を絞って実行する（例 `php artisan test --filter=CharacterHarvestTest`）。バグ修正では再現条件と再発防止を確認する。フロントは変更に応じて `npm run build`、型検査、ブラウザ操作を使い分ける。描画テスト、実ブラウザ、スマホ実機の確認結果を分けて記録する。
 - 実装や仕様を変更したら、該当する基本資料と機能別資料を更新する。ロードマップは担当別に作業を分け、確認できた範囲だけ完了とする。完了内容を関連資料へ移し、未検証の作業は残す。
 - 回答には結果、主な確認・変更ファイル、検証結果、未確認点や判断が必要な点を簡潔に示す。実行できなかった場合は理由と代わりに確認できた範囲を書く。簡単な質問では不要な見出しを省く。

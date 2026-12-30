@@ -36,13 +36,13 @@
 
 区分の数字は毎分の上限。例として「設定済 30」は `throttle:30,1,用途別の接頭辞`。数字なしは個別指定なし。
 
-**回数制限の単位**　[ゲームルート](../routes/api.php)ではユーザーごとに用途別の枠を設ける。村の候補閲覧は毎分120回。開村・入村は合算で毎分15回、妖精作成とワールドチャット送信はそれぞれ独立して毎分15回。設定変更など、同じ接頭辞のグループ内は枠を共有する。
+**回数制限の単位**　[ゲームルート](../web/routes/api.php)ではユーザーごとに用途別の枠を設ける。村の候補閲覧は毎分120回。開村・入村は合算で毎分15回、妖精作成とワールドチャット送信はそれぞれ独立して毎分15回。設定変更など、同じ接頭辞のグループ内は枠を共有する。
 
 ### 画面からの呼び方
 
-- SPAは同一サイトのログインセッションを使う。[Axiosの初期化](../resources/js/bootstrap.ts)でCookie送信を有効化している。リクエストには `Accept: application/json` を付ける。JSON本文は `Content-Type: application/json`。画像は `FormData` で送り、区切り文字付きのContent-Typeはブラウザに任せる。
-- [管理画面からの代理ログイン](../app/Services/ManagedLogin.php)では、ゲーム用APIは選択したユーザーのセッションで動作する。更新はそのユーザーのデータに反映される。開始から30分で失効し、自動更新通信では延長されない。[セッションの検査](../app/Http/Middleware/CheckManagedLogin.php)で期限切れやユーザー不一致を検出したAPIリクエストには401を返す。
-- セッションを使う更新系通信にはCSRF対策が必要。必要なら同一サイトで `GET /sanctum/csrf-cookie` を呼び、Cookieと対応する `X-XSRF-TOKEN` を送る。ログイン済みの同一オリジンのAxiosでは通常自動で付く。SNSログイン・ログアウト・退会は [Webルート](../routes/web.php) であり、この一覧には含めない。
+- SPAは同一サイトのログインセッションを使う。[Axiosの初期化](../web/resources/js/bootstrap.ts)でCookie送信を有効化している。リクエストには `Accept: application/json` を付ける。JSON本文は `Content-Type: application/json`。画像は `FormData` で送り、区切り文字付きのContent-Typeはブラウザに任せる。
+- [管理画面からの代理ログイン](../web/app/Services/ManagedLogin.php)では、ゲーム用APIは選択したユーザーのセッションで動作する。更新はそのユーザーのデータに反映される。開始から30分で失効し、自動更新通信では延長されない。[セッションの検査](../web/app/Http/Middleware/CheckManagedLogin.php)で期限切れやユーザー不一致を検出したAPIリクエストには401を返す。
+- セッションを使う更新系通信にはCSRF対策が必要。必要なら同一サイトで `GET /sanctum/csrf-cookie` を呼び、Cookieと対応する `X-XSRF-TOKEN` を送る。ログイン済みの同一オリジンのAxiosでは通常自動で付く。SNSログイン・ログアウト・退会は [Webルート](../web/routes/web.php) であり、この一覧には含めない。
 - 村のURL中の `{hex}` は `villages.hex_id`（H3文字列）。Laravelの `{village:hex_id}` を短縮した表記。本文の `village_id` や `origin_id` は数値ID。`{character}` と `{fairy}` は妖精ID、`{user}` はユーザーID、`{id}` は遠征ID。公開ID `text_id` は文字列。
 - 日時はオフセットや `Z` を含む文字列として読み、表示時に変換する。日付のみの項目、秒数、村名の版番号は別。締切・参加可否・所持数・価格はサーバーで再判定する。
 - `reference` は操作単位のUUID。新しい操作は新しいUUID、通信が途切れた同じ操作は**同じUUIDと同じ内容**を使う。注文なら先に照会する。UUIDを受け取らない送信を無条件に再送しない。GETでも到着期限を過ぎた移動や遠征を確定する場合がある。
@@ -85,7 +85,7 @@ console.log(data.name, data.stationed_characters_count, data.stationed_preview);
 { "message": "先にプロフィールを設定してください。" }
 ```
 
-[ルート定義](../routes/api.php) · [セッションとJSONエラー](../bootstrap/app.php) · [プロフィール判定](../app/Http/Middleware/RequireProfileSetup.php)
+[ルート定義](../web/routes/api.php) · [セッションとJSONエラー](../web/bootstrap/app.php) · [プロフィール判定](../web/app/Http/Middleware/RequireProfileSetup.php)
 
 <a id="initial"></a>
 ## 初期データ
@@ -131,11 +131,11 @@ console.log(data.name, data.stationed_characters_count, data.stationed_preview);
 
 ### 初回の村選択と妖精作成
 
-1. `user.village_id` がnullなら[村選択画面](../resources/js/pages/world/components/panels/VillageSelectionPanel.tsx)を表示する。妖精0体で `pending_character` もないときだけ初期妖精を仮選択し、開村・入村を同じ地図から選ぶ。
+1. `user.village_id` がnullなら[村選択画面](../web/resources/js/pages/world/components/panels/VillageSelectionPanel.tsx)を表示する。妖精0体で `pending_character` もないときだけ初期妖精を仮選択し、開村・入村を同じ地図から選ぶ。
 2. `found` または `join` が成功し、応答に確定済み妖精も購入済みの未作成枠もなければ、仮選択した妖精を `POST /api/characters` で作成する。**所属の確定と妖精の作成は別のリクエスト**。後者だけ失敗しても開村・入村をやり直さない。
-3. [ワールド画面](../resources/js/pages/world/Index.tsx)は取得した初期データの `village_naming_pending` が真なら命名か見送りを案内する。初期妖精が未作成なら作成を再開し、`pending_character` が `{id,slot}` なら購入済みの枠を確定する。
+3. [ワールド画面](../web/resources/js/pages/world/Index.tsx)は取得した初期データの `village_naming_pending` が真なら命名か見送りを案内する。初期妖精が未作成なら作成を再開し、`pending_character` が `{id,slot}` なら購入済みの枠を確定する。
 
-[InitialDataController](../app/Http/Controllers/Api/InitialDataController.php) · [CharacterBag](../app/Services/CharacterBag.php)
+[InitialDataController](../web/app/Http/Controllers/Api/InitialDataController.php) · [CharacterBag](../web/app/Services/CharacterBag.php)
 
 <a id="settings"></a>
 ## プロフィールと設定
@@ -183,7 +183,7 @@ Content-Type: application/json
 }
 ```
 
-[プロフィール](../app/Http/Controllers/Api/ProfileSetupController.php) · [名前の規則](../app/Rules/DisplayName.php) · [ワールド設定](../app/Http/Controllers/Api/WorldSettingsController.php) · [通知の既定値](../app/Models/User.php)
+[プロフィール](../web/app/Http/Controllers/Api/ProfileSetupController.php) · [名前の規則](../web/app/Rules/DisplayName.php) · [ワールド設定](../web/app/Http/Controllers/Api/WorldSettingsController.php) · [通知の既定値](../web/app/Models/User.php)
 
 <a id="map"></a>
 ## 地図と村の照会
@@ -205,7 +205,7 @@ Content-Type: application/json
 
 `selection=1` は村選択専用。`hex_id, terrain_code, terrain_name, terrain_color, name, level, is_developable, has_village_items, center_hex_id, can_found` を返す。`can_pass, flag_url` は省略し、`has_village_items` は常にfalse。開村候補の色は `is_developable` で判定しない。
 
-| [村選択用の判定](../app/Services/VillageFounding.php) | 地図と操作 |
+| [村選択用の判定](../web/app/Services/VillageFounding.php) | 地図と操作 |
 | --- | --- |
 | `center_hex_id` がある | 青い縁。中心・周囲のどこからでも既存村を選べる。`is_developable` が真になるのは入村できる中心だけ。 |
 | `center_hex_id` がnull、`can_found` が真 | 緑の光ともや。未占有で中心の条件を満たし、画面外も含めて周囲6マスすべてを編入できる。 |
@@ -245,7 +245,7 @@ Content-Type: application/json
 - `with_hunting_mastery=1` で `travel_bonus` も返す。閲覧者の所属村の周囲から求めた地形分（%）が `terrain_percent`、個人・精霊樹の理解度を足した進入時の短縮率（100で1%、最大8000）が `reduction_bps`。例は10＋10＋5で25%短縮。妖精固有の速度は含まない。所属村の中心にも適用する。
 - `harvest_items` は[図鑑](#collection)と同じ地形枠に、現在入手できる村独自品を連結。独自品は `source:"village", specialty:null, code, name, unit_weight, category_code, rarity, harvest_method` を返す。入手方法は妖精 `fairy`、現地収穫 `gps`、両方 `both`。
 
-[地図](../app/Http/Controllers/Api/VillageController.php) · [村詳細](../app/Http/Controllers/Api/VillageMembershipController.php) · [一覧](../app/Http/Controllers/Api/VillageRosterController.php)
+[地図](../web/app/Http/Controllers/Api/VillageController.php) · [村詳細](../web/app/Http/Controllers/Api/VillageMembershipController.php) · [一覧](../web/app/Http/Controllers/Api/VillageRosterController.php)
 
 <a id="membership"></a>
 ## 村への操作
@@ -272,7 +272,7 @@ Content-Type: application/json
 
 初入村の案内では `{"decision":"name","name":"風の村"}` または `{"decision":"skip"}` を送る。見送り後は村人が村詳細から命名できる。改名例は `{"decision":"rename","name":"風見の村","version":1796000000}`。在籍30日、村全体で前回の命名・改名から14日が必要。村名の競合時は409の `{message,initial_data}` で表示を更新する。
 
-[後任候補](../app/Services/VillageSuccession.php)は精霊樹への熟練度貢献が高い順、同点なら入村が早い順（日時不明は末尾）、最後にユーザーID昇順。村長以外の応答は `{"is_mayor":false,"candidates":[]}`。
+[後任候補](../web/app/Services/VillageSuccession.php)は精霊樹への熟練度貢献が高い順、同点なら入村が早い順（日時不明は末尾）、最後にユーザーID昇順。村長以外の応答は `{"is_mayor":false,"candidates":[]}`。
 
 村長は移籍または `POST /account/withdraw` で、選んだ候補の `id` を `successor_id`（正整数）に指定できる。公開IDが変わっても指名相手は変わらない。省略またはnullなら[村への貢献度をもとに後任を決める](VILLAGE_PROGRESSION.md#village-mayor)。村長以外による指名や、本人・転出済み・退会済みの人の指名は `successor_id` の入力エラーになる。指名が無効なときは自動選出へ切り替えず、後任を選び直す。
 
@@ -287,7 +287,7 @@ Content-Type: application/json
 {"origin_id":8,"previous_transfer":null,"cooldown_hours":168,"seconds":10,"path":["882e60eaa1fffff","882e60eaa3fffff"],"reference":"29e05f61-e868-4caa-a351-9fa4096e09db"}
 ```
 
-[命名条件](../app/Models/Village.php) · [村旗](../app/Http/Controllers/Api/VillageFlagController.php) · [移籍](../app/Http/Controllers/Api/VillageTransferController.php)
+[命名条件](../web/app/Models/Village.php) · [村旗](../web/app/Http/Controllers/Api/VillageFlagController.php) · [移籍](../web/app/Http/Controllers/Api/VillageTransferController.php)
 
 <a id="spirit-tree"></a>
 ## 精霊樹
@@ -308,7 +308,7 @@ Content-Type: application/json
 - **成長上限**　`remaining_exp` は最高レベルまでの残りEXP。0でも `enabled:true` なら奉納できる。本人の功績に全額の `total_exp` を記録し、精霊樹には実際の増分 `tree_exp` を加算する。Lv100なら `tree_exp:0`。
 - **確認と再送**　`enabled` が真のときだけ確定できる。移籍トークンの不一致、在庫不足、単価変更などで409なら候補を再取得する。通信断で結果が不明な場合は同じ `reference`、村、明細で再送する。確定済みなら以前の結果と現在の倉庫使用量を返す。別の村や明細へのUUIDの流用は409。
 
-[詳細・歴史](../app/Http/Controllers/Api/SpiritTreeController.php) · [奉納処理](../app/Services/SpiritTreeOffering.php) · [功績と成長のルール](VILLAGE_PROGRESSION.md#tree-achievements)
+[詳細・歴史](../web/app/Http/Controllers/Api/SpiritTreeController.php) · [奉納処理](../web/app/Services/SpiritTreeOffering.php) · [功績と成長のルール](VILLAGE_PROGRESSION.md#tree-achievements)
 
 <a id="fairies"></a>
 ## 妖精・移動
@@ -345,7 +345,7 @@ Content-Type: application/json
 
 ### 駐屯地移動と帰還
 
-駐屯先は実効 `is_developable` が真のマス。空き地や周囲のマスも対象で、開発不可でも収穫は可能。出発時にサーバーが経路と所要時間を再計算する。帰還時も目的地の駐屯可否を確認する。[到着処理](../app/Services/CharacterArrivals.php)で目的地が存在しないか駐屯不可なら、駐屯地は出発元のまま移動状態を解除する。
+駐屯先は実効 `is_developable` が真のマス。空き地や周囲のマスも対象で、開発不可でも収穫は可能。出発時にサーバーが経路と所要時間を再計算する。帰還時も目的地の駐屯可否を確認する。[到着処理](../web/app/Services/CharacterArrivals.php)で目的地が存在しないか駐屯不可なら、駐屯地は出発元のまま移動状態を解除する。
 
 駐屯は現在地からの `distance` と所属村からの `home_distance` が両方とも `range` 以下（所属村への帰還を除く）。収穫は現在の駐屯地からの `distance` のみを使い、所属村の精霊樹Lv5ごとに `range` が1増える。収穫の範囲外候補は `out_of_range`。ボス討伐は距離上限を設けず、候補に `distance,range` を返さない。経路があれば `seconds`（往路）と `back`（復路）を秒単位で返す。
 
@@ -360,7 +360,7 @@ Content-Type: application/json
 {"origin_id":9,"seconds":10,"path":["882e60eaa3fffff","882e60eaa1fffff"],"return_home":true}
 ```
 
-[作成](../app/Http/Controllers/Api/CreateCharacterController.php) · [詳細と回収](../app/Http/Controllers/Api/CharacterDetailsController.php) · [行き先](../app/Http/Controllers/Api/FairyDestinationsController.php) · [駐屯地移動](../app/Http/Controllers/Api/CharacterTravelController.php)
+[作成](../web/app/Http/Controllers/Api/CreateCharacterController.php) · [詳細と回収](../web/app/Http/Controllers/Api/CharacterDetailsController.php) · [行き先](../web/app/Http/Controllers/Api/FairyDestinationsController.php) · [駐屯地移動](../web/app/Http/Controllers/Api/CharacterTravelController.php)
 
 <a id="bosses"></a>
 ## ワールドボス
@@ -386,8 +386,8 @@ Content-Type: application/json
 - 一覧の `participants` は往路・現地の妖精の所有者を重複なしで数えた現在の人数。地域の出現案内は `chat.user.{userId}` の `.boss-appeared` で `{id,name,place,hex,lat,lng}` だけを送信する。一覧と案内から地図へ移動し、現地のピンを選んで詳細へ進む。初回の詳細取得・派遣には地図の署名が必要。
 
 - 詳細と駐屯地の `fairies[].next_recovery_at` は次の自然回復のUNIX秒。満タンまたは回復開始時刻がない場合は `null`。`status=1` では候補を省略するため、回復時には通常の詳細を再取得する。
-- [詳細](../app/Http/Controllers/Api/BossController.php)の `count` はその開催に派遣された妖精の実数。未攻撃や帰還済みも含み、再派遣は重複して数えない。ランキングの各行の `count` はそのユーザーまたは村の実ダメージが1以上の派遣に限って数えた妖精の実数。村別は派遣ごとの出発時の所属村で集計する。
-- 詳細の `damage` は本人の全派遣の累積実ダメージ。`draws` は最大HPに対して[貢献率の基準](../app/Services/Bosses/Battle.php)（1・3・7・15・25%）を何段階満たしたかを示す。**時間切れでも `draws` は残る**。例えば貢献率7%なら `draws:3` だが、[精算](../app/Services/Bosses/Settlement.php)での貢献抽選は討伐成功なら3回、時間切れなら0回。確定した獲得品は `rewards` で確認する。
+- [詳細](../web/app/Http/Controllers/Api/BossController.php)の `count` はその開催に派遣された妖精の実数。未攻撃や帰還済みも含み、再派遣は重複して数えない。ランキングの各行の `count` はそのユーザーまたは村の実ダメージが1以上の派遣に限って数えた妖精の実数。村別は派遣ごとの出発時の所属村で集計する。
+- 詳細の `damage` は本人の全派遣の累積実ダメージ。`draws` は最大HPに対して[貢献率の基準](../web/app/Services/Bosses/Battle.php)（1・3・7・15・25%）を何段階満たしたかを示す。**時間切れでも `draws` は残る**。例えば貢献率7%なら `draws:3` だが、[精算](../web/app/Services/Bosses/Settlement.php)での貢献抽選は討伐成功なら3回、時間切れなら0回。確定した獲得品は `rewards` で確認する。
 
 `GET /map` の `preview` は出現前なら `true`。予告中も `GET /{event}` で開催時に確定した[ドロップ表](WORLD_BOSSES.md#drop-guide)を取得できる。
 
@@ -424,7 +424,7 @@ Content-Type: application/json
 | `POST /api/world/gps-harvest/preview` | 設定済 20 | 測位値 | 状態取得と同じ項目に `hex_id, name, terrain_name, personal_bps, tree_bps, warehouse_full, special_items, terrain_bonus_percent` を追加。`drop_rates` は現在地と所属村による補正後。在庫や待機時間を消費しない |
 | `POST /api/world/gps-harvest` | 設定済 15 | 新しい測位値と確認済みの `hex_id`、操作ごとのUUID `request_id` | 状態取得と同形式。`last_result` に村名・地形名・成功時刻・獲得品・個人と精霊樹の実増分を含む |
 
-[現地収穫の処理](../app/Services/GpsHarvest.php)で解像度8のマスを計算する。測位値不備・マス変更・対象外は422、別の操作で待機中または倉庫満杯なら409、座標変換を実行できない場合は503。直近の成功と同じ受付IDの再送には保存した結果を返す。[抽選ルール](GAME_RULES.md#gps-harvest)
+[現地収穫の処理](../web/app/Services/GpsHarvest.php)で解像度8のマスを計算する。測位値不備・マス変更・対象外は422、別の操作で待機中または倉庫満杯なら409、座標変換を実行できない場合は503。直近の成功と同じ受付IDの再送には保存した結果を返す。[抽選ルール](GAME_RULES.md#gps-harvest)
 
 - `next_available_at` は全マス共通の期限（最後の成功から5分）、`cell_available_at` は照会・収穫したマスの期限（そのマスの成功から3時間）。期限切れ・未収穫はnull。両者の遅い方から収穫できる。旧記録は場所が不明のため最後の成功から3時間だけ共通制限を維持する。他のマスの期限は返さない。
 - プレビューでの `special_items` は現地収穫で入手可能な独自品の `{code,name,category_code,rarity}` のみ。在庫数や抽選の重みは含まない。
@@ -485,7 +485,7 @@ Content-Type: application/json
 | 帰着した自分の妖精に追加される項目 | `exp, rewards, unloaded_at_return`。最後の値がtrueなら帰着時に倉庫へ、falseならバッグに保管、nullなら記録なし。現在の所在を確認するには[妖精詳細](#fairies)を使う。 |
 | `members[].rewards[]` | `item_id, code, name, category, rarity, quantity, village_bonus`。初収穫には `first_harvest:true`、理解度による追加分には `mastery_bonus`（`personal` または `tree`）が付く。 |
 
-[遠征の入出力](../app/Http/Controllers/Api/ExpeditionController.php) · [予約判定](../app/Services/ExpeditionBooking.php) · [時間・抽選・経験値](HARVEST_EXPEDITIONS.md)
+[遠征の入出力](../web/app/Http/Controllers/Api/ExpeditionController.php) · [予約判定](../web/app/Services/ExpeditionBooking.php) · [時間・抽選・経験値](HARVEST_EXPEDITIONS.md)
 
 <a id="inventory"></a>
 ## アイテムと報酬
@@ -557,7 +557,7 @@ Content-Type: application/json
 }
 ```
 
-[インベントリ](../app/Services/UserInventory.php) · [装備と製作](../app/Http/Controllers/Api/CharacterWeaponController.php) · [図鑑](../app/Services/HarvestCollection.php) · [ログイン報酬](../app/Services/LoginBonus.php) · [所持品の仕様](INVENTORY.md)
+[インベントリ](../web/app/Services/UserInventory.php) · [装備と製作](../web/app/Http/Controllers/Api/CharacterWeaponController.php) · [図鑑](../web/app/Services/HarvestCollection.php) · [ログイン報酬](../web/app/Services/LoginBonus.php) · [所持品の仕様](INVENTORY.md)
 
 ## ガイドの進捗・初回報酬・デイリー・贈り物
 
@@ -644,7 +644,7 @@ Content-Type: application/json
 - 妖精の購入と単一注文の再照会では、未作成枠があれば `pending_character:{id,slot}`、なければnull。履歴にはこの追加項目はない。
 - 同じ注文を同じ `reference` で再送すると既存の明細を返す。内容の異なる使い回しは409。価格変更、残高不足、在庫上限などは422。変更後の条件を確認してから新たに注文する。
 
-[注文API](../app/Http/Controllers/Api/ShopController.php) · [決済](../app/Services/ShopCheckout.php) · [商品仕様](SHOP.md)
+[注文API](../web/app/Http/Controllers/Api/ShopController.php) · [決済](../web/app/Services/ShopCheckout.php) · [商品仕様](SHOP.md)
 
 <a id="chat"></a>
 ## チャット
@@ -696,7 +696,7 @@ Content-Type: application/json
 
 絵文字は `like`（👍）、`thanks`（🙏）、`cheer`（🔥）、`laugh`（😄）、`wow`（✨）、`leaf`（🌱）。同じ発言に1人1種類で、別の値なら変更、nullなら解除。同じ値の再送で反転しない。集計例は `{"chat":{"801":{"counts":{"thanks":2},"mine":"thanks"}},"boss":{}}`。反応ゼロや閲覧対象外の行は一括照会の結果から省く。システム行への操作は422。
 
-`.chat-reaction-changed` の内容は `{source,message_id}`。全体は `chat.global`、ほかは閲覧権限を確認した本人のチャンネルから受け取る。表示中の行だけまとめて再照会する。[部屋と既読](../app/Http/Controllers/Api/ChatRoomController.php)・[リアクション](../app/Http/Controllers/Api/ChatReactionController.php)
+`.chat-reaction-changed` の内容は `{source,message_id}`。全体は `chat.global`、ほかは閲覧権限を確認した本人のチャンネルから受け取る。表示中の行だけまとめて再照会する。[部屋と既読](../web/app/Http/Controllers/Api/ChatRoomController.php)・[リアクション](../web/app/Http/Controllers/Api/ChatReactionController.php)
 
 ### 個人チャットの例
 
@@ -730,7 +730,7 @@ Content-Type: application/json
 
 履歴の `messages[]` も内側のオブジェクトと同じ形。画像はユーザーのプロフィール画像。全体発言の送信者画像と個人宛て以外の受信者画像はnull。個人宛て以外は受信者欄がnullになり得る。受信者が読んだら `PUT /api/chat/messages/read` に `{"ids":[801]}` を送る。通知一覧の既読APIとは別に扱う。
 
-[送信の入力規則](../app/Http/Requests/Api/StoreChatMessageRequest.php) · [履歴と送信](../app/Http/Controllers/Api/ChatController.php) · [応答の組み立て](../app/Models/ChatMessage.php)
+[送信の入力規則](../web/app/Http/Requests/Api/StoreChatMessageRequest.php) · [履歴と送信](../web/app/Http/Controllers/Api/ChatController.php) · [応答の組み立て](../web/app/Models/ChatMessage.php)
 
 <a id="social"></a>
 ## 交流とお知らせ
@@ -758,7 +758,7 @@ Content-Type: application/json
 - `reason` は `abuse`（暴言・誹謗中傷）、`spam`（迷惑行為・連続投稿）、`profile`（不適切な名前・画像・自己紹介）、`solicitation`（出会い目的・勧誘）、`cheating`（不正行為）、`other`（その他）。`details` は任意の補足で1,000文字以内。
 - `source` は `profile`（プロフィール）、`chat`（ワールドチャットの発言）、`boss`（討伐チャットの発言）。プロフィールは `message_id` を省略する。発言では照合用に正整数の `message_id` を渡す。発言本文は送らず、通報に本文や発言IDは保存しない。
 - 自分へのミュート・通報は422。対象者と発言者が違う場合や、発言の閲覧条件を満たさない場合も422。ミュート中でも、閲覧資格があれば発言を通報できる。
-- 通報者・対象者・対象種別・理由・補足がすべて同じ未対応の通報があれば重複扱いにする。旧形式の発言ID付き通報とは区別する。[通報の処理](../app/Http/Controllers/Api/UserModerationController.php)・[発言の照合](../app/Services/ReportEvidence.php)
+- 通報者・対象者・対象種別・理由・補足がすべて同じ未対応の通報があれば重複扱いにする。旧形式の発言ID付き通報とは区別する。[通報の処理](../web/app/Http/Controllers/Api/UserModerationController.php)・[発言の照合](../web/app/Services/ReportEvidence.php)
 
 ### 村民手帳の応答
 
@@ -787,12 +787,12 @@ Content-Type: application/json
 
 この例では通知の既読に `{"ids":[903]}`、収穫結果の表示に `GET /api/expeditions/401/result` を使う。**通知IDと遠征IDは別**。通知・遠征結果・DMの既読は別々に記録する。帰着のお知らせか該当する妖精の結果のどちらかが既読になれば、未送信の帰着メールは止まる。受信設定は[プロフィールと設定](#settings)を参照。
 
-[フォロー](../app/Http/Controllers/Api/UserFollowController.php) · [探索実績](../app/Services/ResidentRecord.php) · [通知API](../app/Http/Controllers/Api/WorldNotificationController.php) · [通知の内容](../app/Models/Notification.php)
+[フォロー](../web/app/Http/Controllers/Api/UserFollowController.php) · [探索実績](../web/app/Services/ResidentRecord.php) · [通知API](../web/app/Http/Controllers/Api/WorldNotificationController.php) · [通知の内容](../web/app/Models/Notification.php)
 
 <a id="admin"></a>
 ## 管理用API
 
-`/settings/api` は [管理ルート](../routes/settings.php) に掲載。管理画面のHTMLやフォームの遷移は対象外。[管理用の認証](../app/Http/Middleware/AuthenticateSettings.php)が必要で、未認証時は401のテキスト応答、認証情報未設定時は503。更新時はWebのCSRFトークンも送る。
+`/settings/api` は [管理ルート](../web/routes/settings.php) に掲載。管理画面のHTMLやフォームの遷移は対象外。[管理用の認証](../web/app/Http/Middleware/AuthenticateSettings.php)が必要で、未認証時は401のテキスト応答、認証情報未設定時は503。更新時はWebのCSRFトークンも送る。
 
 | API | 条件 | 入力 | 成功応答 |
 | --- | --- | --- | --- |
@@ -808,12 +808,12 @@ Content-Type: application/json
 - 一括操作の `mode` は `save` または `delete`。`prefecture_id` は既存の整数ID、`terrain_code` は既存の地形コード。`villages` は1件以上で、各要素は `hex_id`（32文字以内）、`latitude, longitude`（数値）。削除時にもこれらの入力が必要。
 - `save` はH3ごとに登録・更新する。`neighbors` は任意で `[[起点H3,隣接H3],…]`。各文字列は32文字以内。対象内の起点と存在する別の村の組を双方向に登録する。**`delete` は村と関係する隣接情報を削除する**。 開村済みの中心・周囲を含む削除は409。
 
-[地図の取得と管理用更新処理](../app/Http/Controllers/Api/VillageController.php)
+[地図の取得と管理用更新処理](../web/app/Http/Controllers/Api/VillageController.php)
 
 <a id="maintenance"></a>
 ## 更新方法
 
-1. [ゲームルート](../routes/api.php) と [管理ルート](../routes/settings.php) を変更したら、プロジェクト直下のPHP実行環境で登録内容を確認する。
+1. [ゲームルート](../web/routes/api.php) と [管理ルート](../web/routes/settings.php) を変更したら、プロジェクト直下のPHP実行環境で登録内容を確認する。
 2. `php artisan test --filter=ApiReferenceTest` でメソッドとパスの過不足・重複を照合する。入力・権限・応答の変更は次の手順で別途確認する。表示上の `GET|HEAD` はGET 1件、`PUT|DELETE` などは各メソッド1件ずつと数える。URLの `{village:hex_id}` は本書で `{hex}` とする。
 3. 認証・回数制限、入力規則、コントローラとサービスが組み立てるJSON、モデルの公開項目、フロントの受け取りを確認し、表と例を一緒に更新する。特に `null` とキーの省略、204の空応答を区別する。
 4. 本書の例は仕様を読むためのサンプル。購入・付与・削除などを伴う動作確認はテスト環境のデータで行う。
@@ -823,4 +823,4 @@ php artisan route:list --path=api -v
 php artisan route:list --json
 ```
 
-リアルタイム配信先は [チャンネル定義](../routes/channels.php)、画面の全体構成は [技術構成](ARCHITECTURE.md) を参照。
+リアルタイム配信先は [チャンネル定義](../web/routes/channels.php)、画面の全体構成は [技術構成](ARCHITECTURE.md) を参照。

@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Web 版の素材とスタイルは共通資料から web/ を参照する。 -->
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -23,8 +24,8 @@ select { min-height:40px; background:#fbfaf2; border:1px solid #bfbca3; border-r
 .state-name { margin:0 0 14px 5px; font:600 13px/1.5 system-ui,sans-serif; color:#535d4d; letter-spacing:.08em }
 .panel { position:relative; isolation:isolate; padding:11px; max-width:400px; background:linear-gradient(140deg,#fffdfa,#fcf8ed 70%,#faf7eb); border:1px solid #bfa779; border-radius:11px; box-shadow:inset 0 0 0 3px #fffdf5,inset 0 0 0 4px #e8d7ae,0 9px 22px #5a523317 }
 .panel::before,.panel::after { content:""; position:absolute; width:37px; height:43px; pointer-events:none; z-index:2; background: center / contain no-repeat }
-.panel::before { top:-9px; left:-9px; background-image:url('../../public/assets/images/decoration-a-corner-tl.png') }
-.panel::after { bottom:-8px; right:-8px; background-image:url('../../public/assets/images/decoration-a-corner-br.png') }
+.panel::before { top:-9px; left:-9px; background-image:url('../../web/public/assets/images/decoration-a-corner-tl.png') }
+.panel::after { bottom:-8px; right:-8px; background-image:url('../../web/public/assets/images/decoration-a-corner-br.png') }
 .panel-head { display:flex; align-items:center; gap:12px; padding:0 0 6px; margin-bottom:6px; border-bottom:1px solid var(--line) }
 .panel-head h2 { font-size:21px; letter-spacing:.09em }
 .close { display:grid; place-items:center; flex:none; align-self:flex-start; margin-left:auto; width:36px; height:36px; background:none; border:0; border-radius:4px; color:#756c5e; font:23px/1 system-ui,sans-serif }
@@ -89,7 +90,7 @@ select { min-height:40px; background:#fbfaf2; border:1px solid #bfbca3; border-r
   <symbol id="fairies-icon" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="#eadfec"><path d="M10 13C5 13 2 9 2 4c4 .8 7.2 3.6 8.5 7.2m3 0C15 7.6 18 4.8 22 4c0 5-3 9-8 9M9 14c-3 .2-5.4 2.2-5.7 5 2.8.2 5.1-1.1 6.5-3m4.4 0c1.4 1.9 3.7 3.2 6.5 3-.3-2.8-2.7-4.8-5.7-5"/><circle cx="12" cy="7" r="2"/><path d="m12 10-2.2 7h4.4Zm0 7v4"/></g></symbol>
 </svg>
 <script>
-const assets = '../../public/assets/images/';
+const assets = '../../web/public/assets/images/';
 const stages = [null, {name:'種',level:1}, {name:'発芽',level:3}, {name:'双葉',level:6}];
 const residents = [
   {name:'こはる', avatar:'characters/select-gatherer-3.png', portrait:true, joined:'2026-11-12'},
